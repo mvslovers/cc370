@@ -10,11 +10,13 @@ Measurements of the CMS loader and `GENMOD` on VM/370 R6 Community Edition V1 R1
 |---|---|
 | `diskdump.py` | decode a DISK DUMP deck into records, encode records into a deck `DISK LOAD` accepts |
 | `run.sh` | `ld370 --cms-module` regression: links the fixtures and compares the MODULE record by record with the guest's (`sh ld370/tests/cms/run.sh`; also run by CI) |
+| `txtlib.py` | take member TEXT decks out of the DISK DUMP of a CMS TXTLIB (`list`, `split`, `check`); fixture tooling, not an `ar370` reader |
 | `mkprobes.py` | builds the control-card probe decks in `fixtures/probes/` |
 | `fixtures/rc12/` | `LA 15,12` / `BR 14`; console `Ready(00012);` |
 | `fixtures/adcon/` | two decks with an A-constant and a V-constant across the boundary; console `Ready(00007);` |
-| `fixtures/hello/` | open, see its README |
+| `fixtures/hello/` | `hello.c` with 21 GCCLIB members: oracle MODULE, LOAD MAP, console log, and the `ld370` run (see its README) |
 | `fixtures/entry/`, `gap/`, `big/` | decks for the entry-point, gap and large-image probes |
+| `fixtures/probes/pc/` | CSECTs with unnamed PCs and the two MODULEs (PC table entries, symbol counter) |
 | `fixtures/probes/` | guest logs and DISK DUMP decks of the individual probes |
 
 Each fixture directory has the assembler source (`.s`), the as370 TEXT deck (`.text`), the
@@ -53,4 +55,13 @@ listing (`.lst`) and `oracle/`: `*.module.dump` (DISK DUMP of the MODULE), `*.mo
 Send DECK to the guest reader like a TEXT deck (first card `USERID  MAINTC`), then on the
 guest `DISK LOAD`, `MODMAP fn`, and run `fn`. The logs of the two runs are
 `fixtures/rc12/ld370/console.log` (`Ready(00012);`) and `fixtures/adcon/ld370/console.log`
-(`Ready(00007);`).
+(`Ready(00007);`); `fixtures/hello/ld370/console.log` is the `hello` run (`Hello, world`).
+
+## hello
+
+    txtlib.py split gcclib.txtlib.dump -o members MEMBER...   members named in oracle/load.map
+    ar370 rc libgcclib.a members/*.text                       archive in the guest's pull order
+    ld370 --cms-module -o hello.bin hello.text -L DIR -l gcclib
+
+`run.sh` does the last two steps from the checked-in members and compares the result with
+`fixtures/hello/oracle/hello.module.recs`.

@@ -207,7 +207,7 @@ Measured (`probes/genmod-gap/i0`): after a deck that fills storage with `X'FF'`,
 | +8 | 1 | `REFLG1` | flag: `00` defined; `X'80'` undefined (source only; in the MODULE file an undefined name is an all-zero entry, see below); `81` CXD; `82` common; `83` weak extern; `7C..7F` private code (alignment); bit `X'10'` non-obligatory (LIBE) | `LDRST:00085060-00085150` |
 | +9 | 3 | `REFINFO` | relocation factor (SD), or length (common/PR) | `LDRST:00085170` |
 | +12 | 4 | value | absolute address (3 significant bytes; high byte 0) | `LDRST:00085180` (`REFVAL EQU 13`) |
-| +16 | 1 | `REFLG2` | flag byte two: `REFCSD` (CSECT entry), `REFICS` (ICS waiting for a match), `REFNEG` (negative relocation factor), `REFLBT` (found in the library search). Bit values are not in the macro copies read; measured: `X'02'` for CSECT entries, `0` for others, so `REFCSD = X'02'` | `LDRST:00085190`; `DMSLDR:00727500-00727800`, `00879000`, `01414000` (equates not located) |
+| +16 | 1 | `REFLG2` | flag byte two: `REFCSD` (CSECT entry), `REFICS` (ICS waiting for a match), `REFNEG` (negative relocation factor), `REFLBT` (found in the library search). Bit values are not in the macro copies read; measured: `X'02'` for CSECT entries, `0` for others, so `REFCSD = X'02'`; `X'04'` is `REFLBT` (hello: the entry of the name the library phase looked up, once per pulled member; a CSECT found that way is `X'06'`) | `LDRST:00085190`; `DMSLDR:00727500-00727800`, `00879000`, `01414000` (equates not located) |
 | +17 | 3 | `REFADDR` | ICS length while an ICS request waits; else `0` | `DMSLDR:00727200` |
 
 Measured (`adcon`, 100 bytes = 5 entries, table order):
@@ -224,13 +224,15 @@ NUCON    00 000000  00000000  00 000000
 
 **Undefined names in the file** (measured, `fixtures/adcon/oracle/admain-unres.module.*`: `ADMAIN` alone, `ADDAT` and `ADSUB` undefined; `LOAD` ends with RC 4 and `THE FOLLOWING NAMES ARE UNDEFINED`, `GENMOD` writes the module): the header has `UNRES = X'80'` and `TBENT = TBLCT = 5`; the table has the two undefined names as entries in the first-mention positions, but **all 20 bytes are zero except the value word**, which holds `0001F488` and `0001F490` (an address in the loader's work area, 8 apart; not a program address). The names are not in the file; `MODMAP` prints the two values with a blank name. The image is the same as for a defined link: the A-constant `ACON DC A(ADDAT)` stays zero.
 
-The table is also the LOAD MAP source. `LOAD` writes the map to the file `LOAD MAP A` (F 80), not to the terminal unless `TYPE` is set (`TYPE load map a` shows it):
+The table is also the LOAD MAP source. `LOAD` writes the map to the file `LOAD MAP A` (F 100), not to the terminal unless `TYPE` is set (`TYPE load map a` shows it):
 
 ```
  ADMAIN   SD 020000
  ADSUB    SD 020028
  ADDAT       020030
 ```
+
+**Private code.** A PC item (ESD type 4) is loaded like a CSECT. Its table entry has the generated name `.NNNNNN` (a period and the loader's symbol counter, six digits), `REFLG1 00`, `REFINFO` = load address, value = its address, `REFLG2 X'02'`, and its line in the map reads `.NNNNNN  SD address`. Measured with `hello` (`.000003`, the unnamed PC of `hello.text`) and `probes/pc` (`pca`, `pcb`, `pcc`, `mid`). The counter starts at 2 on a fresh system and is not reset by `LOAD`: it carries over within a guest session (`pcm1` got `.000004` and `.000005`, `pcm2` `.000006` to `.000008`). The three header words that hold the symbol state follow it: `DSYM` (+52) = counter × 256 + `X'0C'`, `JSYM` (+56) = counter × 10, `NXTSYM` (+60) = `Z` and the counter in six digits, blank. The `rc12` value (`020C`, `X'14'`, `Z000002`) is the counter 2.
 
 Format: a blank, the 8-byte name, ` SD ` for a section definition or four blanks for other entries, then the 6-hex-digit address (`DMSLIO:00151000-00160000`, `ENTPNT`). Invalid cards appear in the map as ` INVALID CARD - <card>` (`DMSLIO:00388000-00389000`). Undefined names are reported at the end: `THE FOLLOWING NAMES ARE UNDEFINED:` (§8).
 
@@ -414,7 +416,8 @@ All under `ld370/tests/cms/fixtures/`. Each fixture directory has the assembler 
 | `admain-unres` (in `adcon/oracle/`) | `ADMAIN` alone, `ADDAT`/`ADSUB` undefined; dump, decoded records and console log | `LOAD` RC 4; MODULE 80/40/100, undefined entries zero but for the value word (§7) |
 | `probes/genmod-entry/x1`, `x2` | `load e1 e4 e3` (END E4) and `load e1 e2 e3`, then `GENMOD` | full MODULEs with 3 CSECTs: table order, `FLAG1 4C`/`44`, entry (§8); also oracles for `ld370 --cms-module` |
 | `rc12/ld370/`, `adcon/ld370/` | console logs of the `ld370 --cms-module` modules on the guest: `DISK LOAD`, `MODMAP`, run (§15a) | `Ready(00012);` and `Ready(00007);` |
-| `hello` | `hello.c` TEXT with the GCCLIB objects | **open**: not built (§16) |
+| `hello` | `hello.c` TEXT (`cc370 -mcms`, `as370 -I macros/cms`) plus the 21 GCCLIB members the loader pulls, split on the host from the DISK DUMP of the guest TXTLIB (`txtlib.py`, §18); oracle MODULE (4 records: header, 2 image records, 223 table entries), LOAD MAP (221 lines), console log; `hello/ld370/console.log` is the run of the `ld370` module | `Hello, world`; `ld370 --cms-module -l gcclib` identical to the oracle (§15a) |
+| `probes/pc/` | `pca`, `pcb`, `pcc`, `mid`: CSECTs with unnamed PCs; `pcm1`, `pcm2` MODULEs | PC table entry and symbol counter (§7) |
 | `entry/` | `e1..e4`: four 8-byte CSECTs returning 1..4 | entry rules (§8) |
 | `gap/junk` | deck that fills storage with `X'FF'` | gap rules (§6.3) |
 | `big/` | `BIG` (4008-byte image), `HUGE` (70008-byte image) | multi-block and split-record cases |
@@ -432,7 +435,7 @@ Things a host writer cannot derive from the sources of the load and does not nee
 |---|---|---|
 | Header +16 `LDRADDR` (`00F82774`) | stale loader return address of this nucleus build | emit this constant; not read by `LOADMOD` |
 | Header +24..+31 `PSW` (`...0161`) | `R0` at the `START (NO)` call | emit this constant; not read |
-| Header +44..+79 (`GET1`, `DSYM`, `JSYM`, `NXTSYM`, …) | symbol-generator state left over from `DMSLSY` and the last card type | constants of this build; identical in all 28 measured files |
+| Header +44..+79 (`GET1`, `DSYM`, `JSYM`, `NXTSYM`, …) | symbol-generator state left over from `DMSLSY` and the last card type; `DSYM`, `JSYM`, `NXTSYM` follow the loader's symbol counter, which only PC items advance (§7) | `GET1`, `ALIASENT`, `DYNAEND`, `OSMODLDW` are constants of this build; `DSYM`, `JSYM`, `NXTSYM` are computed from the counter (2 + number of PC items) |
 | `FSTFCL`, `FSTYR`, disk block numbers | disk addresses and dates of the dumping system | not part of the MODULE; the deck's end card carries them (`diskdump.py` takes them from the input) |
 | Gap and tail bytes of the image | content of storage before the load | zero (as with `CLEAR`) |
 | LOAD MAP | a separate file, not in the MODULE | n/a |
@@ -461,32 +464,37 @@ Things a host writer cannot derive from the sources of the load and does not nee
 | +36 `PRHOLD` | `0` | constant |
 | +42 `UNRES` | `X'80'` if a name stayed undefined (`--allow-unresolved`), else `0` | computed |
 | +43 `MODFLGS` | `0` | constant |
-| +44..+79 (`GET1`, `DSYM`, `JSYM`, `NXTSYM`, `ALIASENT`, `DYNAEND`, `OSMODLDW`) | `02C5E2C4`, `…020C`, `00000014`, `E9F0F0F0F0F0F240`, zeros | constants of this build (§15) |
+| +44 `GET1` | `02C5E2C4` | constant of this build (§15) |
+| +52 `DSYM`, +56 `JSYM`, +60 `NXTSYM` | with the symbol counter *c* = 2 + number of PC items: `c`×256 + `X'0C'`, `c`×10, `Z` + *c* in six digits + blank (`c` = 2 gives `…020C`, `00000014`, `E9F0F0F0F0F0F240`) | computed (§7) |
+| +64..+79 (`ALIASENT`, `DYNAEND`, `OSMODLDW`) | zeros | constants of this build |
 
-`LOADMOD` does not read the constants (§5): a writer that does not need byte identity with this guest may zero them. `ld370` writes them so that the output is record-for-record the oracle.
+`LOADMOD` does not read the constants and symbol words (§5): a writer that does not need byte identity with this guest may zero them. `ld370` writes them so that the output is record-for-record the oracle.
 
-**Load address and image.** Default `X'20000'` (§11); `--load-address HEX` accepts a multiple of 8 from `X'20000'` to `X'FFFFFF'`. The image is checked against 24-bit addressing and nothing more (the free-storage limit of the target guest is not known to the linker). CSECTs are laid out in command-line order, each on a doubleword, as the objects are stacked by the MVS path; gaps and the tail are zero (like `CLEAR`, §6.3, §15). Every address constant is resolved to the absolute address at the load address (§9); the module has no relocation data. Only CSECTs assembled at origin 0 are placed correctly: for a CSECT that is not, the loader table's relocation factor is the load address of the CSECT minus its assembled address, which the writer does not compute (not checked).
+**Load address and image.** Default `X'20000'` (§11); `--load-address HEX` accepts a multiple of 8 from `X'20000'` to `X'FFFFFF'`. The image is checked against 24-bit addressing and nothing more (the free-storage limit of the target guest is not known to the linker). CSECTs are laid out in command-line order, each on a doubleword, as the objects are stacked by the MVS path; gaps and the tail are zero (like `CLEAR`, §6.3, §15). Every address constant is resolved to the absolute address at the load address (§9); the module has no relocation data. Only CSECTs assembled at origin 0 are placed correctly; `REFINFO` is computed as load address minus assembled address and has not been compared with the guest for a CSECT that is not at 0 (§16).
 
-**Loader table (§7).** One entry per ESD item (SD, LD, ER) in the order the names are first mentioned over all decks (the order of the ESD cards), written **in reverse**, then `SYSREF` (`000600`, value `X'600'`) and `NUCON` as the last two entries.
+**Loader table (§7).** One entry per ESD item (SD, LD, ER, PC) in the order the names are first mentioned over all decks (the order of the ESD cards), written **in reverse**, then `SYSREF` (`000600`, value `X'600'`) and `NUCON` as the last two entries.
 
 | Item | Entry |
 |---|---|
-| SD | `REFLG1 00`, `REFINFO` = load address of the CSECT − assembled address, value = its address, `REFLG2 X'02'` |
+| SD | `REFLG1 00`, `REFINFO` = load address of the CSECT − assembled address (computed, not measured against the guest: every measured CSECT has assembled address 0, so `REFINFO` equals the load address there), value = its address, `REFLG2 X'02'` |
+| PC | like SD, with the generated name `.NNNNNN` (§7); the counter starts at 2 for each link, as on a fresh system. **Divergence:** on the guest it continues across `LOAD`s of one session, so a second link there has higher numbers (the `pcm1`/`pcm2` cases are compared with the counter shifted) |
 | LD | `REFLG1 00`, `REFINFO 0`, value = its address, `REFLG2 0` |
 | ER left undefined | all zero (§7); CMS also puts a loader work-area address in the value word, which a host writer cannot know: **divergence**, value `0` |
 | ER defined by a later CSECT or LD | the entry of the item that defines it, at the position of the first mention |
+| name pulled from a library | the entry gets `REFLG2 \|= X'04'` (`REFLBT`) for the name the library phase looked up, once per pulled member (§ Libraries) |
 
 **Entry rule (§8), in this order:** (1) `--entry NAME` / `-e`; (2) the address of the first END card that carries one, in command-line order; (3) the address of the first TXT card of the load, i.e. of the first deck that has text (the loader's `FSTXTADR`; the first CSECT only if it has text, §17). `LDT`, `ENTRY` and `RESET` cards are not written (an object deck of this toolchain has none). With a `hello` whose entry is set by an END address, that address wins over the first TXT address; a later END address never overrides it.
 
-**What the writer refuses (RC 1, no file written; each message names the item):** private code (PC), common (CM), pseudo-registers (PR), weak externals (WX); Q-type and CXD constants; subtracted address constants (RLD sign bit); a CSECT or an LD entry defined twice (what the CMS loader does with a duplicate was not measured, §16); a link with no text or no entry; more than 3276 loader table entries (the record would exceed 65535 bytes); an image beyond `X'FFFFFF'`. Options of the MVS output are refused with RC 2: `--map`, `--xref`, `-xmit`, `-iebcopy`, `--alias`, `--dsn`, `--name`, `--blocksize`, `--ac`, `--rent`, `--norent`, `--reus`, `--noreus`, `--refr`, `--sparse-text`, `--pack`; `--load-address` without `--cms-module` is refused.
+**What the writer refuses (RC 1, no file written; each message names the item; PC is written, §7):** common (CM), pseudo-registers (PR), weak externals (WX); Q-type and CXD constants; subtracted address constants (RLD sign bit); a CSECT or an LD entry defined twice (what the CMS loader does with a duplicate was not measured, §16); a link with no text or no entry; more than 3276 loader table entries (the record would exceed 65535 bytes); an image beyond `X'FFFFFF'`. Options of the MVS output are refused with RC 2: `--map`, `--xref`, `-xmit`, `-iebcopy`, `--alias`, `--dsn`, `--name`, `--blocksize`, `--ac`, `--rent`, `--norent`, `--reus`, `--noreus`, `--refr`, `--sparse-text`, `--pack`; `--load-address` without `--cms-module` is refused.
 
 **Undefined references.** An unresolved name is an error (RC 1) unless `--allow-unresolved` is given; then the A-constant stays zero, `UNRES` is `X'80'` and the entry is zero. **Divergence from CMS:** CMS loads such a module with RC 4 and allows the run; `ld370` fails by default, as it does for an MVS module (a V-constant to a missing routine is a branch to zero).
 
-**Libraries.** `-l`, `-L` and `--include` work as for an MVS link, in the order of the objects. How the CMS loader orders members that its library phase pulls in (TXTLIB, `AUTO`) is not modeled and not measured; a TXTLIB reader belongs to `ar370` (not done).
+**Libraries.** `-l`, `-L` and `--include` work as for an MVS link, with one change in `--cms-module` mode (measured with `hello` only): after a member has been pulled in, the search restarts at the first unresolved name in table (first-mention) order and pulls that name's definer. This reproduces the guest's order of the 21 members that its library phase (`GLOBAL TXTLIB GCCLIB`, `LOAD hello`) pulls for `hello`, and the 21 names it looked them up by (the `REFLBT` flags). The MVS path keeps its single sweep. With the members in an `ar370` archive of the 21 (`-l gcclib`), `ld370` writes a MODULE byte-identical to the oracle. With the same 21 members named on the command line in the guest's order, image, header and table order are identical and only `REFLBT` is missing on those 21 entries, because the loader sets it only for library hits: **divergence**, accepted for explicit members (§17). The restart rule is a model that explains the one measured case; whether it holds for other link shapes (a later member that needs an earlier-looked-up name, `AUTO` off, several TXTLIBs, `LIBE`/`NOAUTO`) is not measured (§16). A TXTLIB reader belongs to `ar370` (not done; layout in §18).
 
 **Registers at entry.** Only `R15` = entry address is evidenced (§8). The writer relies on nothing else.
 
-**Checked against the guest (`ld370/tests/cms/run.sh`).** `rc12`, `adcon`, `probes/genmod-entry/x1` and `x2` (three CSECTs, END address and none) are record-for-record identical to the oracle (the `# fst` line, DISK DUMP metadata, is not compared). `admain-unres` is identical except for the two loader work-area addresses. `rc12` and `adcon` modules written by `ld370` were DISK LOADed and run on the guest: `Ready(00012);` and `Ready(00007);` (`fixtures/rc12/ld370/console.log`, `fixtures/adcon/ld370/console.log`). `hello` is open (§16).
+**Checked against the guest (`ld370/tests/cms/run.sh`).** Record for record identical to the oracle (the `# fst` line, DISK DUMP metadata, is not compared): `rc12`, `adcon`, `probes/genmod-entry/x1` and `x2` (three CSECTs, END address and none), `big` (4008-byte image) and `huge` (65535-byte record plus one more; the LOAD options are in `probes/genmod-big.log`), and `hello` (`ld370 --cms-module hello.text -l gcclib`, a 108184-byte image in two records and 223 table entries, the PC `.000003` and 21 library members). `admain-unres` is identical except for the two loader work-area addresses. `probes/pc` `pcm1` and `pcm2` are identical with the symbol counter shifted back to the oracle's session state. Modules written by `ld370` were DISK LOADed and run on the guest: `rc12` `Ready(00012);`, `adcon` `Ready(00007);`, `hello` `Hello, world` with a `MODMAP` identical to the oracle's (`fixtures/*/ld370/console.log`).
+
 
 ---
 
@@ -494,19 +502,19 @@ Things a host writer cannot derive from the sources of the load and does not nee
 
 | # | Question | Why open |
 |---|---|---|
-| 1 | `hello` fixture: TEXT of `hello.c` plus GCCLIB objects, oracle MODULE | the GCCLIB objects are TEXT/TXTLIB built on the guest; a host link needs them as `ld370` inputs (objects or an `ar370` TXTLIB reader) and a `-mcms` `hello.c` deck; not available in this work |
+| 1 | `hello` fixture | **closed**: oracle MODULE, LOAD MAP and console log in `fixtures/hello/`; `ld370` output identical (§15a), ran on the guest. Remaining: the library members come from a one-time host split of the guest TXTLIB (`txtlib.py`), not from an `ar370` reader |
 | 2 | ESD/TXT/RLD card column layouts are documented from `DMSLDR` only (§10); only `rc12`/`adcon` decks were measured | the as370 decks are the oracle for these cards (`internals/object-module-format.md`) |
 | 3 | `ICS` without a comma (match-waiting mode) | not measured; logic read in `DMSLDR:00727300-00727500` |
-| 4 | `LDT` in a non-TEXT file, `LIBRARY`, `NOAUTO`/`LIBE` behaviour, text libraries | not measured; not needed for a link without libraries |
+| 4 | `LDT` in a non-TEXT file, `LIBRARY`, `NOAUTO`/`LIBE` behaviour, several TXTLIBs | not measured; the TXTLIB case of `hello` is measured (§15a, §18) |
 | 5 | `LOADMOD` of a header whose `STRTADDR` lies outside the image (`FROM ADSUB`) | produced (`g1`), not executed |
 | 6 | F-format non-transient module | not producible with `GENMOD` (the F form is only for transient `SYSTEM`) |
 | 7 | Precedence between `LDT name` and an END-card address in the same load | source only (`LDT` writes `BRAD` unconditionally, END only if `ENDCDADR` is clear) |
-| 8 | `REFLG2` bit values other than `X'02'` | equates not in the macro copies read |
+| 8 | `REFLG2` bit values other than `X'02'` and `X'04'` (`REFICS`, `REFNEG`) | equates not in the macro copies read; `X'04'` measured with `hello` |
 | 9 | `DMSLIO`/`DMSLSB`/`DMSLOA`/`DMSLGT` update texts were not read in detail | only the sections that define the MODULE content were needed |
 | 10 | Behaviour when the module is run from a different user area (SUBSET) | `DMSMOD:00375000-00383000`, not measured |
 | 11 | Duplicate CSECT or entry names across decks | `ld370 --cms-module` refuses them (§15a); the loader's behaviour (message 202W, `NODUP`) was not measured |
-| 12 | Library member order (TXTLIB, autocall) and CSECTs not assembled at origin 0 | not modeled, not measured (§15a) |
-| 13 | MAP/ALL/SYSTEM/NOMAP variants, transient F form, TXTLIB | not written by `ld370` (`TODO.md`, "CMS MODULE output") |
+| 12 | Library member order beyond `hello`, and CSECTs not assembled at origin 0 (`REFINFO`) | the restart rule (§15a) explains `hello` only; not measured elsewhere |
+| 13 | MAP/ALL/SYSTEM/NOMAP variants, transient F form, TXTLIB writer | not written by `ld370` (`TODO.md`, "CMS MODULE output") |
 | 14 | The value word of an undefined table entry (`0001F488` …) | a loader work-area address; written as `0`; no consumer known (`MODMAP` prints it) |
 
 ---
@@ -520,13 +528,35 @@ Things a host writer cannot derive from the sources of the load and does not nee
 | `GENMOD FROM`/`TO` | addresses | **entry names** only; hex addresses are `ENTRY POINT … NOT FOUND` | use names, or no options |
 | Default `FROM` | lowest address | **third loader-table entry**, or the entry named like the module (§6.1) | a module whose name matches a later CSECT starts there |
 | `GENMOD SYSTEM` | own flag | sets `FLAG1 X'01'`, the same bit as `NODUP` | emit as observed |
-| LOAD MAP | console | a file `LOAD MAP A` (F 80), typed only with `TYPE` | n/a |
+| LOAD MAP | console | a file `LOAD MAP A` (F 100), typed only with `TYPE` | n/a |
 | `SYM` card | accepted | **invalid card**, reported in the map, ignored | do not emit `SYM` cards |
 | Sequence number in DISK DUMP | monotonic | **modulo 1000**, four digits | `diskdump.py` wraps |
 | Undefined names (`ld370 --cms-module`) | CMS loads with RC 4 and allows the run | `ld370` fails (RC 1) unless `--allow-unresolved`; the undefined table entry is all zero, CMS adds a loader work-area address in the value word | §15a |
-| Duplicate definitions, PC/CM/PR/WX, Q/CXD, subtracted adcons | the CMS loader accepts or handles them | `ld370 --cms-module` refuses them (not measured) | §15a |
+| Duplicate definitions, CM/PR/WX, Q/CXD, subtracted adcons | the CMS loader accepts or handles them | `ld370 --cms-module` refuses them (not measured) | §15a |
+| PC symbol counter | continues across `LOAD`s of a guest session | `ld370` numbers from 2 for each link | §7, §15a |
+| Library members named on the command line | the loader sets `REFLBT` (`X'04'`) on the looked-up name only for library hits | no `REFLBT` on explicit members; image, header and table order identical | §15a |
 | MODULE form | a CMS file with DISK DUMP framing | `ld370` writes the V-record stream only; `diskdump.py` frames it | §15a |
 | Entry when the first CSECT has no text | "first CSECT" | first TXT address of the load | §8, §15a |
+
+---
+
+## 18. TXTLIB layout
+
+Measured on the GCCLIB TXTLIB (`GCCLIB TXTLIB A1`, F 80, 2741 records, 26 members, 251 directory entries) of the guest, taken as a DISK DUMP and read by `ld370/tests/cms/txtlib.py` (`list`, `split`, `check`; `check` verifies the assumptions below on the whole file). The DISK DUMP records concatenated have `sha256 5decc99d...070c93` (`fixtures/hello/oracle/gcclib.txtlib.sha256`; `gcclib.txtlib.list` is the directory listing). Only the layout that this file shows is stated; what `TXTLIB ADD` does with other inputs is not measured.
+
+| Part | Content |
+|---|---|
+| record 1 | `DMSLIB` and 74 bytes: `+6` halfword = number of the first directory record (2700 here); `+8` word `X'00000BC4'` = 251 × 12; `+12` word `X'0000002A'` = the number of directory records (42); `+16` word `X'000001F8'` = 42 × 12. The three words fit the directory size; which of them `DMSLIO`/`DMSLIB` reads was not checked |
+| members | records 2 up to the directory: each member is its ESD/TXT/RLD cards (`X'02'` in column 1) up to and including the END card, then an `LDT` card, then a record `X'61FFFF61'` and a second `LDT` card; the next member follows at once. The members tile the records without a gap (`check`) |
+| directory | from the record named in the header to the last record: 12-byte entries (8-byte EBCDIC name, halfword record number of the member's first card, halfword `X'0080'`), 6 per record, the last 8 bytes of a record repeat the first name of the next record; unused entries are zero. Entries are in member order: the member's SD name first, then its entry names (for `CMSRUNT@`: `@@CSTART MORESTAK LESSSTAK`) |
+
+`txtlib.py split` writes a member as its cards ESD up to END (the `LDT` card and the `X'61FFFF61'` record belong to the library, not to the member); 21 of the 26 are the `hello` members under `fixtures/hello/members/`, which `ld370` links.
+
+**Library phase (what the order of the `hello` members shows).** `GLOBAL TXTLIB GCCLIB` then `LOAD hello` loads the deck, then pulls members for the names still undefined at the end of the file. After each pulled member the search starts again at the first undefined name in table order (§15a). The entry names of a member are what `AUTO` looks up in the directory; a name found that way gets `REFLBT` in the table (§7). Measured with `hello` only.
+
+**What this means for `ar370`.** An `ar370` archive (what `ld370 -l` reads) and a TXTLIB have the same job, name to member, in different containers. A reader (directory of 12-byte entries, members as record ranges, check of the `LDT`/`X'61FFFF61'` trailer) is what `txtlib.py` does in about 100 lines of Python. A writer must produce the `DMSLIB` header with the directory size words, the trailer records, the directory with its repeated-name tail and the entry names of every member; the header words and the `LDT` card contents are fixed by this measurement for GCCLIB-like members only. The library-phase order of `ld370` (§15a) is independent of the container.
+
+---
 
 ---
 

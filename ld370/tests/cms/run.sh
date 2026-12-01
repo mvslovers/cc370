@@ -22,6 +22,8 @@ COMMON="common/src/mvs370.c common/src/obj370.c"
 CF="-O2 -Wall -Wextra -Werror -Icommon/include"
 [ -x "$AS" ] || gcc $CF -Ias370/include -o "$AS" as370/src/as370.c $COMMON || exit 2
 gcc $CF -o "$LD" ld370/src/ld370.c $COMMON || exit 2
+AR="$TMP/ar370"
+gcc $CF -o "$AR" ar370/src/ar370.c $COMMON || exit 2
 
 fails=0
 
@@ -72,12 +74,102 @@ else
     echo "DIFFERS"; diff "$TMP/admu.want" "$TMP/admu.got" | head -20; fails=$((fails + 1))
 fi
 
-# hello needs GCCLIB objects (no fixtures yet): fixtures/hello/README.md
-[ -f "$FIX/hello/oracle/hello.module.recs" ] || echo "=== hello: skipped (no oracle fixture yet)"
+# BIG (4008-byte image) and HUGE (70008 bytes: the image record is split at 65535)
+run_case big   BIG  probes/genmod-big/big.module.recs  big/big.s
+run_case huge  HUGE probes/genmod-big/huge.module.recs big/huge.s
+
+# compare NAME WANT GOT : record by record, the "# fst" line aside
+compare() {
+    grep -v '^# fst ' "$2" > "$TMP/$1.want"; grep -v '^# fst ' "$3" > "$TMP/$1.got"
+    printf '=== %s: ' "$1"
+    if cmp -s "$TMP/$1.want" "$TMP/$1.got"; then
+        echo "identical to the VM/370 oracle ($(grep -vc '^#' "$TMP/$1.got") records)"
+    else
+        echo "DIFFERS"; diff "$TMP/$1.want" "$TMP/$1.got" | cut -c1-200 | head -20; fails=$((fails + 1))
+    fi
+}
+
+# hello: hello.c (cc370 -mcms) and 21 GCCLIB members.  The members are in the guest's LOAD
+# MAP; the archive is made from them with ar370 and ld370 pulls them with -l, in the order
+# the CMS library phase did (internals/cms-module-format.md, "Library phase").
+H=$FIX/hello
+mkdir -p "$TMP/lib"
+MEMBERS=$(awk '$2 == "SD" && $1 !~ /^\./ { print $1 }' "$H/oracle/load.map")
+LISTED=""
+for m in $MEMBERS; do LISTED="$LISTED $H/members/$m.text"; done
+# shellcheck disable=SC2086
+"$AR" rc "$TMP/lib/libgcclib.a" $LISTED >/dev/null || { echo "ar370 failed"; fails=$((fails + 1)); }
+"$LD" --cms-module -o "$TMP/hello.bin" "$H/hello.text" -L "$TMP/lib" -l gcclib \
+    || { echo "ld370 --cms-module failed: hello"; fails=$((fails + 1)); }
+$DD recs --bin "$TMP/hello.bin" --fileid HELLO MODULE A1 > "$TMP/hello.recs"
+compare hello "$H/oracle/hello.module.recs" "$TMP/hello.recs"
+
+# The same members named on the command line in LOAD MAP order: image, header and table
+# order are the same; only REFLG2 X'04' (REFLBT, "found by the library search") is missing
+# on the 21 entries whose name made the loader fetch a member (§15a).
+# shellcheck disable=SC2086
+"$LD" --cms-module -o "$TMP/hello-x.bin" "$H/hello.text" $LISTED \
+    || { echo "ld370 --cms-module failed: hello, members listed"; fails=$((fails + 1)); }
+$DD recs --bin "$TMP/hello-x.bin" --fileid HELLO MODULE A1 > "$TMP/hello-x.recs"
+python3 - "$TMP/hello.recs" "$TMP/hello-x.recs" <<'PY' || fails=$((fails + 1))
+import sys
+def recs(p):
+    return [bytes.fromhex(l) for l in open(p).read().split('\n') if l and l[0] != '#']
+a, b = recs(sys.argv[1]), recs(sys.argv[2])
+bad = len(a) != len(b) or a[:-1] != b[:-1] or len(a[-1]) != len(b[-1])
+n = 0
+if not bad:
+    for i in range(0, len(a[-1]), 20):
+        x, y = a[-1][i:i + 20], b[-1][i:i + 20]
+        if x == y: continue
+        if x[:16] == y[:16] and x[16] == (y[16] | 4) and x[17:] == y[17:]: n += 1
+        else: bad = True
+print('=== hello, members on the command line: ' + ('DIFFERS' if bad else
+      'same as -l but for REFLBT on %d table entries' % n))
+sys.exit(1 if bad or n != 21 else 0)
+PY
+
+# PC: a blank-name CSECT gets a generated table name ".000003" on a fresh system, and the
+# header symbol state moves with it.  The probes ran after hello in one guest session, whose
+# symbol counter had already advanced, so the oracle is shifted back by that many names.
+pc_case() {   # pc_case NAME SHIFT ORACLE OBJ...
+    local name="$1" shift_by="$2" oracle="$3"; shift 3
+    "$LD" --cms-module -o "$TMP/$name.bin" "$@" || { echo "ld370 failed: $name"; fails=$((fails + 1)); return; }
+    $DD recs --bin "$TMP/$name.bin" --fileid "$(echo "$name" | tr a-z A-Z)" MODULE A1 > "$TMP/$name.recs"
+    python3 - "$FIX/$oracle" "$shift_by" > "$TMP/$name.shifted" <<'PY'
+import sys
+want, k = sys.argv[1], int(sys.argv[2])
+lines = [l.rstrip('\n') for l in open(want)]
+data = [i for i, l in enumerate(lines) if l and l[0] != '#']
+for i, l in enumerate(lines):
+    if i not in (data[0], data[-1]):
+        print(l); continue
+    b = bytearray.fromhex(l)
+    if i == data[0]:                       # header: DSYM, JSYM, NXTSYM
+        n = (int.from_bytes(b[52:56], 'big') >> 8) - k
+        b[52:56] = (n * 256 + 0x0C).to_bytes(4, 'big')
+        b[56:60] = (n * 10).to_bytes(4, 'big')
+        b[60:68] = ('Z%06d' % n).encode('cp037').ljust(8, b'\x40')
+    else:                                  # loader table: generated names
+        for e in range(0, len(b), 20):
+            if b[e:e + 1] == '.'.encode('cp037'):
+                n = int(b[e + 1:e + 7].decode('cp037')) - k
+                b[e:e + 8] = ('.%06d' % n).encode('cp037').ljust(8, b'\x40')
+    print(b.hex())
+PY
+    grep -v '^# fst ' "$TMP/$name.recs" > "$TMP/$name.got"
+    grep -v '^# fst ' "$TMP/$name.shifted" > "$TMP/$name.want"
+    printf '=== %s: ' "$name"
+    if cmp -s "$TMP/$name.want" "$TMP/$name.got"; then echo "identical to the VM/370 oracle (symbol counter shifted by $shift_by)"
+    else echo DIFFERS; diff "$TMP/$name.want" "$TMP/$name.got" | cut -c1-200 | head; fails=$((fails + 1)); fi
+}
+for f in pca pcb pcc mid; do "$AS" -o "$TMP/$f.text" "$FIX/probes/pc/$f.s" || fails=$((fails + 1)); done
+pc_case pcm1 1 probes/pc/pcm1.module.recs "$TMP/pca.text" "$TMP/pcb.text"
+pc_case pcm2 3 probes/pc/pcm2.module.recs "$TMP/pca.text" "$TMP/mid.text" "$TMP/pcb.text" "$TMP/pcc.text"
 
 # --- the writer's own rules (internals/cms-module-format.md, "Writer rules") ---
 expect() {   # expect "what" RC cmd... : the command must exit with RC
-    what=$1; want=$2; shift 2
+    local what="$1" want="$2" got; shift 2
     "$@" >"$TMP/out" 2>&1; got=$?
     if [ "$got" -eq "$want" ]; then echo "ok   $what"
     else echo "FAIL $what: rc $got, wanted $want"; sed 's/^/     /' "$TMP/out"; fails=$((fails + 1)); fi
@@ -93,6 +185,9 @@ expect "--cms-module refuses --pack"       2 "$LD" --cms-module --pack -o "$TMP/
 expect "--load-address below X'20000'"     2 "$LD" --cms-module --load-address 10000 -o "$TMP/x" "$R"
 expect "--load-address not a doubleword"   2 "$LD" --cms-module --load-address 20004 -o "$TMP/x" "$R"
 expect "--load-address garbage"            2 "$LD" --cms-module --load-address 20x00 -o "$TMP/x" "$R"
+expect "--load-address 0x prefix"          2 "$LD" --cms-module --load-address 0x20000 -o "$TMP/x" "$R"
+expect "--load-address leading blank"      2 "$LD" --cms-module --load-address " 20000" -o "$TMP/x" "$R"
+expect "--load-address sign"               2 "$LD" --cms-module --load-address +20000 -o "$TMP/x" "$R"
 expect "unresolved external is an error"   1 "$LD" --cms-module -o "$TMP/x" "$A"
 expect "--allow-unresolved links"          0 "$LD" --cms-module --allow-unresolved -o "$TMP/u" "$A"
 printf 'T1       CSECT\n         BR    14\nCOMX     COM\n         DS    CL8\n         END\n' > "$TMP/cm.s"
