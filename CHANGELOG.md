@@ -40,6 +40,13 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
+- **`as370`: a source longer than 131,072 statements is no longer cut off**
+  (#955). The statement arrays had a fixed size and every store into them
+  stopped at the limit without a word, so the rest of the source was dropped:
+  symbols defined past the cut came out undefined, or, with none there, the
+  assembly ended at return code 0 with a truncated object. The limit is now
+  1,048,576 statements, and a source or macro expansion past it is return
+  code 16 with a message.
 - **`cc370`: a test of an integer sum or difference keeps its `LTR`** (#951).
   At `-O1` the compiler reused the condition code of `A`, `S`, `LCR` or `LPR`
   for a following sign or zero test and dropped the `LTR`. On fixed-point
