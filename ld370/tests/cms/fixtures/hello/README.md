@@ -34,6 +34,9 @@ The members come from the guest's `GCCLIB TXTLIB` (DISK DUMP, 2741 records, sha2
 
 Only the members named in `oracle/load.map` are checked in; the full TXTLIB dump is not.
 
+`members/*.text` are third-party content: objects of the CMS-370-GCCLIB runtime, taken from the
+`GCCLIB TXTLIB` that ships in the VM/370 Community Edition image (Unlicense).
+
 ## Result
 
     ld370 --cms-module -o hello.bin hello.text -L DIR -l gcclib

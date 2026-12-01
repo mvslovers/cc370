@@ -2524,17 +2524,18 @@ int main(int argc, char **argv)
         return 2;
     }
     if (cms_module) {
-        const struct { const char *name; const int *set; } not_for_cms[] = {
-            { "--pack", &pack_mode }, { "-xmit", &want_xmit }, { "-iebcopy", &want_unload },
-            { "--alias", &naliasv }, { "--xref", &want_xref }, { "--sparse-text", &sparse_text },
-            { "--ac", &ac_given }, { "--rent", &set_rent }, { "--norent", &no_rent },
-            { "--reus", &set_reus }, { "--noreus", &no_reus }, { "--refr", &set_refr },
-            { "--blocksize", &blk_given },
+        const struct { const char *name; int set; } not_for_cms[] = {
+            { "--map", mapfile != NULL }, { "--dsn", dsn != NULL }, { "--name", mname != NULL },
+            { "--pack", pack_mode != 0 }, { "-xmit", want_xmit != 0 }, { "-iebcopy", want_unload != 0 },
+            { "--alias", naliasv != 0 }, { "--xref", want_xref != 0 }, { "--sparse-text", sparse_text != 0 },
+            { "--ac", ac_given != 0 }, { "--rent", set_rent != 0 }, { "--norent", no_rent != 0 },
+            { "--reus", set_reus != 0 }, { "--noreus", no_reus != 0 }, { "--refr", set_refr != 0 },
+            { "--blocksize", blk_given != 0 },
         };
-        const char *bad = mapfile ? "--map" : dsn ? "--dsn" : mname ? "--name" : NULL;
+        const char *bad = NULL;
         size_t nb;
         for (nb = 0; !bad && nb < sizeof not_for_cms / sizeof *not_for_cms; nb++)
-            if (*not_for_cms[nb].set) bad = not_for_cms[nb].name;
+            if (not_for_cms[nb].set) bad = not_for_cms[nb].name;
         if (bad) {
             fprintf(stderr, "ld370: %s is a load-module option and does not apply to --cms-module\n", bad);
             return 2;

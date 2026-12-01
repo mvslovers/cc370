@@ -29,8 +29,7 @@ fails=0
 
 # run_case NAME FILEID ORACLE.recs SRC.s...   (the first source's CSECT is the entry)
 run_case() {
-    name=$1; fn=$2; oracle=$3; shift 3
-    objs=""
+    local name="$1" fn="$2" oracle="$3" objs="" s o; shift 3
     for s in "$@"; do
         o="$TMP/$name.$(basename "$s" .s).text"
         "$AS" -o "$o" "$FIX/$s" || { echo "as370 failed: $s"; fails=$((fails + 1)); return; }
@@ -80,12 +79,13 @@ run_case huge  HUGE probes/genmod-big/huge.module.recs big/huge.s
 
 # compare NAME WANT GOT : record by record, the "# fst" line aside
 compare() {
-    grep -v '^# fst ' "$2" > "$TMP/$1.want"; grep -v '^# fst ' "$3" > "$TMP/$1.got"
-    printf '=== %s: ' "$1"
-    if cmp -s "$TMP/$1.want" "$TMP/$1.got"; then
-        echo "identical to the VM/370 oracle ($(grep -vc '^#' "$TMP/$1.got") records)"
+    local name="$1" want="$2" got="$3"
+    grep -v '^# fst ' "$want" > "$TMP/$name.want"; grep -v '^# fst ' "$got" > "$TMP/$name.got"
+    printf '=== %s: ' "$name"
+    if cmp -s "$TMP/$name.want" "$TMP/$name.got"; then
+        echo "identical to the VM/370 oracle ($(grep -vc '^#' "$TMP/$name.got") records)"
     else
-        echo "DIFFERS"; diff "$TMP/$1.want" "$TMP/$1.got" | cut -c1-200 | head -20; fails=$((fails + 1))
+        echo "DIFFERS"; diff "$TMP/$name.want" "$TMP/$name.got" | cut -c1-200 | head -20; fails=$((fails + 1))
     fi
 }
 
@@ -103,6 +103,21 @@ for m in $MEMBERS; do LISTED="$LISTED $H/members/$m.text"; done
     || { echo "ld370 --cms-module failed: hello"; fails=$((fails + 1)); }
 $DD recs --bin "$TMP/hello.bin" --fileid HELLO MODULE A1 > "$TMP/hello.recs"
 compare hello "$H/oracle/hello.module.recs" "$TMP/hello.recs"
+
+# The member order must come from the library-phase rule, not from the archive being built
+# in LOAD MAP order: the same members archived in reverse and in name order give the same MODULE.
+mkdir -p "$TMP/librev" "$TMP/libsrt"
+REV=""; for m in $MEMBERS; do REV="$H/members/$m.text $REV"; done
+SRT=""; for m in $(printf '%s\n' $MEMBERS | sort); do SRT="$SRT $H/members/$m.text"; done
+# shellcheck disable=SC2086
+"$AR" rc "$TMP/librev/libgcclib.a" $REV >/dev/null && "$AR" rc "$TMP/libsrt/libgcclib.a" $SRT >/dev/null \
+    || { echo "ar370 failed"; fails=$((fails + 1)); }
+for v in rev srt; do
+    "$LD" --cms-module -o "$TMP/hello-$v.bin" "$H/hello.text" -L "$TMP/lib$v" -l gcclib \
+        || { echo "ld370 --cms-module failed: hello, archive $v"; fails=$((fails + 1)); }
+    $DD recs --bin "$TMP/hello-$v.bin" --fileid HELLO MODULE A1 > "$TMP/hello-$v.recs"
+    compare "hello (archive $v)" "$H/oracle/hello.module.recs" "$TMP/hello-$v.recs"
+done
 
 # The same members named on the command line in LOAD MAP order: image, header and table
 # order are the same; only REFLG2 X'04' (REFLBT, "found by the library search") is missing
