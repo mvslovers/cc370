@@ -20,6 +20,25 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Added
+- **`xmit370`: object libraries and aliases** (#954). `xmit370 create
+  --binary` takes every file as raw fixed-length records, without translation
+  — the shape of a library of object decks for the linkage editor's `SYSLIB`;
+  ISPF statistics default to off there. `--alias ALIAS=MEMBER` adds an alias
+  entry, and `--esd-aliases` makes every SD and LD name in a deck an alias of
+  its member, which is how the linkage editor's automatic call finds a routine
+  by an entry name. When names collide, an `--alias` beats an entry name, an
+  entry name that is already a member's name makes no alias, and an entry two
+  members define is an error until an `--alias` chooses. `extract --binary`
+  writes members back byte for byte.
+
+### Changed
+- **`xmit370 list` and `extract` recognise alias entries** in any
+  transmission, load libraries included (#954). `list` shows an alias as
+  `alias of MEMBER` instead of decoding its user data as ISPF statistics, and
+  `extract` no longer writes a second copy of a member under each alias name. Verified on MVS 3.8j: libraries received with `RECEIVE`, and the
+  linkage editor resolved calls through aliases alone.
+
 ### Fixed
 - **`cc370`: a test of an integer sum or difference keeps its `LTR`** (#951).
   At `-O1` the compiler reused the condition code of `A`, `S`, `LCR` or `LPR`

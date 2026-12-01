@@ -1,6 +1,6 @@
 =head1 NAME
 
-xmit370 - host-native TSO TRANSMIT / RECEIVE for MVS source libraries
+xmit370 - host-native TSO TRANSMIT / RECEIVE for MVS source and object libraries
 
 =head1 SYNOPSIS
 
@@ -8,7 +8,7 @@ B<xmit370 create> B<-o> I<out>F<.xmit> B<--dsn> I<name> [I<options>] I<dir>
 
 B<xmit370 list> [B<-v>] I<file>F<.xmit>
 
-B<xmit370 extract> [B<-C> I<dir>] [B<-v>] I<file>F<.xmit>
+B<xmit370 extract> [B<-C> I<dir>] [B<--binary>] [B<-v>] I<file>F<.xmit>
 
 =head1 DESCRIPTION
 
@@ -35,8 +35,13 @@ blanks.  Anything that cannot be represented -- a line longer than LRECL, a
 control character, a byte outside ASCII -- is an error naming file, line and
 column, never a silent substitution.
 
+With B<--binary> the files are taken as they are, as raw fixed-length records
+already in EBCDIC -- the shape of an object library of decks from B<as370> or
+B<cc370 -c>.  B<--alias> and B<--esd-aliases> add alias entries, which is how
+IEWL's automatic call finds a member by an entry name rather than its own.
+
 For B<ld370>-linked I<load> libraries use C<ld370 --pack> instead; this tool
-covers the source-library case ld370 does not.
+covers the source- and object-library cases ld370 does not.
 
 =head1 COMMANDS
 
@@ -49,24 +54,26 @@ Pack I<dir> into I<out>F<.xmit>.
 =item B<list>
 
 Show the transmission's control records, the source DCB, and every member with
-its TTR, size and ISPF statistics.
+its TTR, size and ISPF statistics.  An alias is shown with the member it names.
 
 =item B<extract>
 
 Write each member as a file.  Fixed-length text members are deblocked,
-translated to ASCII and given line endings; members of any other record format
-are written as raw bytes -- useful for inspection and archiving, but not a form
-C<ld370 --pack> can re-ingest, since a load module's entry point and attributes
-live only in the directory entry.
+translated to ASCII and given line endings, unless B<--binary> asks for the
+records as they are; members of any other record format are written as raw
+bytes -- useful for inspection and archiving, but not a form C<ld370 --pack> can
+re-ingest, since a load module's entry point and attributes live only in the
+directory entry.  An alias is not written as a file of its own: it names a
+member that is extracted anyway (B<-v> says which).
 
 =back
 
 =head1 OPTIONS
 
-Each option belongs to one command -- B<-C> to B<extract>, everything from
-B<--dsn> to B<--latin1> to B<create> -- and given to another it is a usage
-error. B<-v>, B<--help> and B<--version> apply anywhere. A numeric value must be
-a whole number.
+Each option belongs to one command -- B<-C> to B<extract>, B<--binary> to
+B<create> and B<extract>, everything else from B<--dsn> to B<--esd-aliases> to
+B<create> -- and given to another it is a usage error. B<-v>, B<--help> and
+B<--version> apply anywhere. A numeric value must be a whole number.
 
 =over 4
 
@@ -102,8 +109,9 @@ that differs from it is refused.
 
 =item B<--stats>, B<--no-stats>
 
-Write ISPF statistics into the directory entries (default on).  With statistics
-an entry is 42 bytes and the C byte is X'0F'; without, 12 bytes and X'00'.
+Write ISPF statistics into the directory entries (default on, but off with
+B<--binary>, where a line count means nothing).  With statistics an entry is 42
+bytes and the C byte is X'0F'; without, 12 bytes and X'00'.
 
 =item B<--userid> I<name>
 
@@ -140,9 +148,40 @@ ASCII; not what you want for a UTF-8 file, whose multi-byte characters it maps
 byte by byte.  Without B<--latin1> such a file is refused; with it, a UTF-8 file
 that has non-ASCII characters gets a warning naming it.
 
+=item B<--binary>
+
+For B<create>: take every file as raw records -- no translation, no padding, no
+line handling.  A file must be a whole number of LRECL-byte records; anything
+else is refused, not cut or padded.  For B<extract>: write each member's records
+as they are instead of translating them to text.
+
+=item B<--alias> I<alias>B<=>I<member>
+
+Add I<alias> as an alias of I<member>: a second directory entry with the
+member's TTR and the alias bit (X'80' in the C byte).  Repeatable.  Both names
+are upper-cased.  An alias carries its member's user data, so with statistics
+its C byte is X'8F'; without, it is X'80' and nothing else.
+
+=item B<--esd-aliases>
+
+With B<--binary> (and LRECL 80): read each member's ESD cards and make every SD
+and LD name other than the member's own an alias of it.  These are the names
+IEWL's automatic call looks a member up by, so the library resolves an external
+reference to any entry point, not only to the member named after it.  A name
+that is not a valid member name is skipped with a warning.
+
+When names collide: an B<--alias> beats an ESD name.  An ESD name that is
+already a member's name makes no alias -- that member defines the symbol too,
+so the automatic call still finds a definer (B<-v> says so).  An entry that two
+members define is an error naming both, until an B<--alias> names the member
+it should be.  An B<--alias> must name a member of the library, may not be a
+member's own name, and two B<--alias> for different members are an error.  The
+same alias for the same member twice is one entry.
+
 =item B<-v>, B<--verbose>
 
-List members as they are packed or extracted.
+List members, and aliases with where they came from, as they are packed or
+extracted.
 
 =item B<-h>, B<--help>
 
@@ -170,6 +209,16 @@ from the transmission's own attributes:
   //SYSUT2   DD DSN=your.SAMPLIB,DISP=(,CATLG),UNIT=SYSDA,
   //            SPACE=(CYL,(1,1,20),RLSE)
 
+An object library receives the same way.  With aliases, IEWL finds a routine by
+any of its entry names:
+
+  //LKED     EXEC PGM=IEWL,PARM='MAP,XREF,LIST'
+  //SYSLIB   DD DSN=your.OBJLIB,DISP=SHR
+  //SYSLIN   DD DSN=your.MAIN.OBJ,DISP=SHR
+  //SYSLMOD  DD DSN=your.LOADLIB(MAIN),DISP=SHR
+  //SYSUT1   DD UNIT=SYSDA,SPACE=(TRK,(10,10))
+  //SYSPRINT DD SYSOUT=*
+
 =head1 EXIT STATUS
 
 =over 4
@@ -182,15 +231,17 @@ Success.
 
 A member was rejected or a file could not be read: a derived member name that is
 not valid (longer than 8 characters included -- it is never cut), a file that
-cannot be stat'ed or converted, or, for B<list>/B<extract>, a file that cannot
-be read or is not a TSO transmission (it says so).
+cannot be stat'ed or converted, a B<--binary> file that is not a whole number of
+records, an alias that cannot be resolved, or, for B<list>/B<extract>, a file
+that cannot be read or is not a TSO transmission (it says so).
 
 =item B<2>
 
 A usage error or a refusal of the whole command: an unknown option or command,
 an option given to the wrong command or without its value, a value out of range
-or not a number, a B<--member> name not 1-8 characters, a duplicate member name,
-no members found, or an output that cannot be written.
+or not a number, a B<--member> or B<--alias> name that is not a member name,
+B<--esd-aliases> without B<--binary> or with an LRECL other than 80, a
+duplicate member name, no members found, or an output that cannot be written.
 
 =back
 

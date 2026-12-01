@@ -3,8 +3,11 @@
  * Packs a host directory into a TSO TRANSMIT (NETDATA) file holding a
  * partitioned dataset with fixed-length records -- the shape a samplib, a JCL
  * library or a macro library has -- so a distribution can be built entirely on
- * the host and installed with one RECV370 step on MVS.  Also lists and extracts
- * XMIT files, including ones produced by real TSO TRANSMIT / XMIT370.
+ * the host and installed with one RECV370 step on MVS.  With --binary the
+ * members are taken as raw records instead of text, which is the shape of an
+ * object library (#954); --alias and --esd-aliases add alias entries, which is
+ * how IEWL's automatic call finds a member by an entry name.  Also lists and
+ * extracts XMIT files, including ones produced by real TSO TRANSMIT / XMIT370.
  *
  *   xmit370 create -o OUT.xmit --dsn HLQ.SAMPLIB [options] DIR
  *   xmit370 list    [-v] FILE.xmit
@@ -34,6 +37,7 @@
 #include <time.h>
 
 #include "mvs370.h"
+#include "obj370.h"
 
 #include "cc370-version.h"   /* CC370_VERSION, CC370_COMMIT (common/mkversion.sh) */
 #define VERSION_STR "xmit370 " CC370_VERSION " (" CC370_COMMIT ")"
@@ -74,6 +78,9 @@ static int  opt_recfm   = MVS_RECFM_FB;
 static int  opt_stats   = 1;
 static int  opt_tabs    = 8;         /* 0 = reject tabs */
 static int  opt_latin1  = 0;         /* map bytes >= 0x80 through CP037 */
+static int  opt_binary  = 0;         /* members are raw records, not text (#954) */
+static int  opt_esd_aliases = 0;     /* every SD/LD name of an object deck becomes an alias */
+static int  stats_given = 0;         /* --stats/--no-stats was given: --binary does not default it */
 static int  blksize_given = 0;       /* --blocksize was given: RECFM=F does not default it */
 static int  verbose     = 0;
 static char opt_userid[9];
@@ -87,6 +94,8 @@ static int nexcl;
 struct mapping { char *name; const char *path; };   /* name points into argv, upper-cased in place */
 static struct mapping *maps;
 static int nmaps;
+static struct mapping *amaps;        /* --alias ALIAS=MEMBER: name is the alias, path the member */
+static int namaps;
 
 static void die(const char *fmt, ...)
 {
@@ -116,6 +125,28 @@ struct member {
 
 static struct member *mem;
 static int nmem, memcap;
+
+/* An alias: a second directory entry with its member's TTR and the alias bit
+ * (#954).  `deck' is the object deck it was read from, NULL for an --alias;
+ * the diagnostics say which. */
+struct alias {
+    char name[9];
+    unsigned char ebc[8];
+    char target[9];
+    const char *deck;
+    int m;                        /* index of the member, once resolved */
+};
+static struct alias *als;
+static int nals, alscap;
+
+/* One directory entry, member or alias, in EBCDIC name order. */
+struct dent {
+    unsigned char ebc[8];
+    const struct member *m;       /* the member it points at (its TTR, its statistics) */
+    int alias;
+};
+static struct dent *dents;
+static int ndent;
 
 static struct member *add_member(void)
 {
@@ -303,6 +334,219 @@ static int text_to_records(struct member *m, const char *path)
 #undef MAXDIAG
 }
 
+/* ---- binary members ------------------------------------------------------ */
+
+/* --binary: the file IS the member's records, byte for byte -- an object deck,
+ * or anything else already in EBCDIC.  Nothing is translated, padded or cut, so
+ * a length that is not a whole number of records is an error rather than a
+ * guess at what the last record should have been. */
+static int binary_to_records(struct member *m, const char *path)
+{
+    long len;
+    unsigned char *raw = mvs_read_file(path, &len);
+    if (!raw) { fprintf(stderr, "xmit370: %s: cannot read\n", path); return 1; }
+    if (len % opt_lrecl) {
+        fprintf(stderr, "xmit370: %s: %ld bytes is not a whole number of %ld-byte records\n",
+                path, len, opt_lrecl);
+        free(raw);
+        return 1;
+    }
+    m->data = raw;
+    m->nrec = len / opt_lrecl;
+    return 0;
+}
+
+/* ---- aliases ---------------------------------------------------------------*/
+
+static void add_alias(const char *name, const char *target, const char *deck)
+{
+    struct alias *a;
+    if (nals >= alscap) {
+        alscap = alscap ? alscap * 2 : 64;
+        als = realloc(als, (size_t)alscap * sizeof *als);
+        if (!als) die("out of memory");
+    }
+    a = &als[nals++];
+    memset(a, 0, sizeof *a);
+    snprintf(a->name, sizeof a->name, "%s", name);
+    snprintf(a->target, sizeof a->target, "%s", target);
+    a->deck = deck;
+    mvs_name8(a->ebc, a->name);
+    a->m = -1;
+}
+
+/* --esd-aliases: an object deck's SD and LD names are what IEWL's automatic
+ * call looks a member up by, so each one that is not the member's own name
+ * becomes an alias.  ER, WX, CM and PR name nothing a reference can be
+ * resolved to in this member, and private code has no name. */
+struct esd_ctx { const struct member *m; };
+
+static int esd_alias_fn(const struct obj_esd *e, void *ctx)
+{
+    struct esd_ctx *x = ctx;
+    char nm[9];
+    int k;
+    if (e->type != OBJ_SD && e->type != OBJ_LD) return 1;
+    for (k = 0; k < 8; k++) nm[k] = (char)mvs_e2a(e->name[k]);
+    nm[8] = 0;
+    for (k = 7; k >= 0 && nm[k] == ' '; k--) nm[k] = 0;
+    if (!nm[0] || !strcmp(nm, x->m->name)) return 1;
+    if (!valid_member_name(nm)) {
+        fprintf(stderr, "xmit370: %s: warning: ESD name '%s' is not a member name; no alias for it\n",
+                x->m->path, nm);
+        return 1;
+    }
+    add_alias(nm, x->m->name, x->m->path);
+    return 1;
+}
+
+static void esd_aliases(const struct member *m)
+{
+    struct esd_ctx x;
+    long i;
+    x.m = m;
+    for (i = 0; i < m->nrec; i++) {
+        const unsigned char *c = m->data + i * OBJ_CARD_LEN;
+        if (obj_card_type(c) == OBJ_ESD) obj_esd_walk(c, esd_alias_fn, &x);
+    }
+}
+
+/* Where an alias came from, for a diagnostic: its deck, or the option. */
+static void put_origin(FILE *f, const struct alias *a)
+{
+    if (a->deck) fprintf(f, "an ESD name in %s", a->deck);
+    else fprintf(f, "--alias %s=%s", a->name, a->target);
+}
+
+static int cmp_alias(const void *a, const void *b)
+{
+    const struct alias *x = a, *y = b;
+    int c = memcmp(x->ebc, y->ebc, 8);
+    return c ? c : strcmp(x->target, y->target);
+}
+
+static int find_member(const unsigned char ebc[8])
+{
+    int lo = 0;
+    int hi = nmem - 1;                             /* mem[] is sorted by EBCDIC name */
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        int c = memcmp(mem[mid].ebc, ebc, 8);
+        if (!c) return mid;
+        if (c < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return -1;
+}
+
+/* One alias name, every request for it: als[lo..hi), sorted by target.  The
+ * rules (#954):
+ *   - an --alias beats an ESD name; two --alias for different members is an error;
+ *   - an ESD name that is already a member's name is no alias: that member
+ *     defines the symbol too, so the automatic call still finds a definer
+ *     (libc370: @@CRT0 is defined by @@CRT1 and @@CRTM as well as by @@CRT0);
+ *   - an ESD name two members define is an error, unless an --alias names the
+ *     one it should be: an alias that resolves to the wrong member links the
+ *     wrong code, and nothing would say so until the program ran.
+ * Keeps the surviving entry at als[*n].  Returns the number of errors. */
+static int resolve_group(int lo, int hi, int *n)
+{
+    struct alias *pick = NULL;
+    const struct alias *other = NULL;
+    unsigned char t[8];
+    int i;
+    int mi;
+    for (i = lo; i < hi; i++)                      /* an explicit request first */
+        if (!als[i].deck) {
+            if (pick && strcmp(pick->target, als[i].target)) other = &als[i];
+            else if (!pick) pick = &als[i];
+        }
+    if (!pick) {
+        if (find_member(als[lo].ebc) >= 0) {
+            if (verbose) printf("%-8s an ESD name in %s: the member of that name wins, no alias\n",
+                                als[lo].name, als[lo].deck);
+            return 0;
+        }
+        pick = &als[lo];
+        for (i = lo + 1; i < hi && !other; i++)
+            if (strcmp(als[i].target, pick->target)) other = &als[i];
+    }
+    if (other) {
+        fprintf(stderr, "xmit370: alias %s names two members: %s (", pick->name, pick->target);
+        put_origin(stderr, pick);
+        fprintf(stderr, ") and %s (", other->target);
+        put_origin(stderr, other);
+        fprintf(stderr, ")%s\n", pick->deck ? "; --alias NAME=MEMBER chooses one" : "");
+        return 1;
+    }
+    if (find_member(pick->ebc) >= 0) {
+        fprintf(stderr, "xmit370: alias %s (", pick->name);
+        put_origin(stderr, pick);
+        fputs(") is also the name of a member\n", stderr);
+        return 1;
+    }
+    mvs_name8(t, pick->target);
+    mi = find_member(t);
+    if (mi < 0) {
+        fprintf(stderr, "xmit370: alias %s (", pick->name);
+        put_origin(stderr, pick);
+        fprintf(stderr, ") names %s, which is not a member\n", pick->target);
+        return 1;
+    }
+    for (i = lo; verbose && pick->deck == NULL && i < hi; i++)
+        if (als[i].deck && strcmp(als[i].target, pick->target))
+            printf("%-8s an ESD name in %s: --alias %s=%s wins\n",
+                   als[i].name, als[i].deck, pick->name, pick->target);
+    pick->m = mi;
+    als[(*n)++] = *pick;
+    return 0;
+}
+
+static int resolve_aliases(void)
+{
+    int lo = 0;
+    int n = 0;
+    int errs = 0;
+    if (nals == 0) return 0;
+    qsort(als, (size_t)nals, sizeof *als, cmp_alias);
+    while (lo < nals) {
+        int hi = lo + 1;
+        while (hi < nals && !memcmp(als[hi].ebc, als[lo].ebc, 8)) hi++;
+        errs += resolve_group(lo, hi, &n);
+        lo = hi;
+    }
+    nals = n;
+    return errs;
+}
+
+static int cmp_dent(const void *a, const void *b)
+{
+    const struct dent *x = a, *y = b;
+    return memcmp(x->ebc, y->ebc, 8);
+}
+
+/* The directory: every member, and every alias with its member's TTR and user
+ * data, in EBCDIC name order.  An alias carries the same statistics as its
+ * member, as ISPF keeps them, so every entry has the same length. */
+static void build_dents(void)
+{
+    int i;
+    ndent = nmem + nals;
+    dents = malloc((size_t)ndent * sizeof *dents);
+    if (!dents) die("out of memory");
+    for (i = 0; i < nmem; i++) {
+        memcpy(dents[i].ebc, mem[i].ebc, 8);
+        dents[i].m = &mem[i];
+        dents[i].alias = 0;
+    }
+    for (i = 0; i < nals; i++) {
+        memcpy(dents[nmem + i].ebc, als[i].ebc, 8);
+        dents[nmem + i].m = &mem[als[i].m];
+        dents[nmem + i].alias = 1;
+    }
+    qsort(dents, (size_t)ndent, sizeof *dents, cmp_dent);
+}
+
 /* ---- ISPF statistics ------------------------------------------------------*/
 
 /* Packed 0cyydddF as ISPF stores creation/modification dates. */
@@ -355,7 +599,7 @@ static int dir_cbyte(void)
 {
     /* alias(0x80) | number of TTRs in user data (bits 6-5) | halfwords (bits 4-0).
      * A source member's user data holds no TTR, so the load-module 0x2C becomes
-     * 0x0F with ISPF statistics and 0x00 without. */
+     * 0x0F with ISPF statistics and 0x00 without.  An alias adds X'80'. */
     return (ud_len() / 2) & 0x1f;
 }
 
@@ -367,7 +611,7 @@ static int per_last(void) { return (DIR_BLK - 2 - 12) / ent_len(); }
 static int count_dir_blocks(void)
 {
     int i = 0, n = 1;
-    while (nmem - i > per_last()) { i += per_full(); n++; }
+    while (ndent - i > per_last()) { i += per_full(); n++; }
     return n;
 }
 
@@ -485,24 +729,25 @@ static long emit_unload(unsigned char *o, long *bounds)
         unsigned char dir[DIR_BLK];
         int lo = 0;
         for (;;) {
-            int last = (nmem - lo <= per_last());
-            int hi = last ? nmem : lo + per_full();
+            int last = (ndent - lo <= per_last());
+            int hi = last ? ndent : lo + per_full();
             int used = 2;
             memset(dir, 0, sizeof dir);
             for (i = lo; i < hi; i++) {
                 unsigned char *e = dir + used;
-                memcpy(e, mem[i].ebc, 8);
-                mvs_put16(e + 8, mem[i].first_tt);
-                e[10] = (unsigned char)mem[i].first_r;
-                e[11] = (unsigned char)dir_cbyte();
-                if (opt_stats) build_ispf_stats(e + 12, &mem[i]);
+                const struct member *m = dents[i].m;
+                memcpy(e, dents[i].ebc, 8);
+                mvs_put16(e + 8, m->first_tt);
+                e[10] = (unsigned char)m->first_r;
+                e[11] = (unsigned char)(dir_cbyte() | (dents[i].alias ? 0x80 : 0));
+                if (opt_stats) build_ispf_stats(e + 12, m);
                 used += esz;
             }
             if (last) { memset(dir + used, 0xff, 8); used += 12; }
             mvs_put16(dir, used);
             mvs_put_count(o + p, 0, 0, 0, 8, DIR_BLK); p += 12;
             if (last) memset(o + p, 0xff, 8);              /* key = high values */
-            else memcpy(o + p, mem[hi - 1].ebc, 8);        /* key = high name   */
+            else memcpy(o + p, dents[hi - 1].ebc, 8);      /* key = high name   */
             p += 8;
             memcpy(o + p, dir, DIR_BLK); p += DIR_BLK;
             if (last) break;
@@ -726,6 +971,13 @@ static int do_create(const char *dir)
     if (opt_blksize > MVS_TRK_MAXBLK_3350)
         die("--blocksize %ld exceeds %d, the largest block that fits one track",
             opt_blksize, MVS_TRK_MAXBLK_3350);
+    if (opt_esd_aliases && !opt_binary)
+        die("--esd-aliases reads object decks: it needs --binary");
+    if (opt_esd_aliases && opt_lrecl != OBJ_CARD_LEN)
+        die("--esd-aliases reads object decks: --lrecl must be %d, not %ld", OBJ_CARD_LEN, opt_lrecl);
+    /* A line count means nothing on an object deck, so --binary leaves the
+     * statistics out unless they are asked for. */
+    if (opt_binary && !stats_given) opt_stats = 0;
 
     /* The userid defaults to the high-level qualifier of --dsn, which is
      * required; the $USER fallback the manual named could not be reached. */
@@ -771,10 +1023,28 @@ static int do_create(const char *dir)
         if (memcmp(mem[i - 1].ebc, mem[i].ebc, 8) == 0)
             die("duplicate member name %s (%s and %s)", mem[i].name, mem[i - 1].path, mem[i].path);
 
-    for (i = 0; i < nmem; i++) errs += text_to_records(&mem[i], mem[i].path);
+    for (i = 0; i < nmem; i++)
+        errs += opt_binary ? binary_to_records(&mem[i], mem[i].path)
+                           : text_to_records(&mem[i], mem[i].path);
     if (errs) { fprintf(stderr, "xmit370: %d error(s), no output written\n", errs); return 1; }
 
+    for (i = 0; i < namaps; i++) {
+        for (char *c = amaps[i].name; *c; c++) *c = (char)toupper((unsigned char)*c);
+        if (!valid_member_name(amaps[i].name))
+            die("--alias: '%s' is not a member name (1-8 of A-Z 0-9 @ # $, first not a digit)", amaps[i].name);
+        /* the member may carry a non-standard name (--member allows one), but
+         * never a longer one: cut to 8 it could name a different member */
+        if (strlen(amaps[i].path) > 8)
+            die("--alias %s: '%s' is %d characters, a member name is 1-8",
+                amaps[i].name, amaps[i].path, (int)strlen(amaps[i].path));
+        add_alias(amaps[i].name, amaps[i].path, NULL);
+    }
+    if (opt_esd_aliases)
+        for (i = 0; i < nmem; i++) esd_aliases(&mem[i]);
+    if (resolve_aliases()) { fprintf(stderr, "xmit370: no output written\n"); return 1; }
+
     assign_geometry();
+    build_dents();
     usize = unload_size();
     unl = malloc((size_t)usize + 64);
     if (!unl) die("out of memory");
@@ -793,9 +1063,15 @@ static int do_create(const char *dir)
 
     if (verbose) {
         for (i = 0; i < nmem; i++)
-            printf("%-8s %6ld lines %4d block(s) TTR=%04X%02X  %s\n",
-                   mem[i].name, mem[i].nrec, mem[i].nblk,
+            printf("%-8s %6ld %s %4d block(s) TTR=%04X%02X  %s\n",
+                   mem[i].name, mem[i].nrec, opt_binary ? "records" : "lines", mem[i].nblk,
                    mem[i].first_tt, mem[i].first_r, mem[i].path);
+        for (i = 0; i < nals; i++) {
+            printf("%-8s alias of %-8s  (", als[i].name, mem[als[i].m].name);
+            put_origin(stdout, &als[i]);
+            puts(")");
+        }
+        if (nals) printf("%s: %d alias(es)\n", opt_out, nals);
         printf("%s: %d member(s), %d directory block(s), RECFM=%s LRECL=%ld BLKSIZE=%ld, %ld bytes\n",
                opt_out, nmem, count_dir_blocks(),
                opt_recfm == MVS_RECFM_FB ? "FB" : "F", opt_lrecl, opt_blksize, xlen);
@@ -1082,6 +1358,15 @@ static unsigned char *member_bytes(const unsigned char *u, long ulen, long data_
     return b;
 }
 
+/* The member an alias entry points at: the non-alias entry with its TTR. */
+static const struct dirent370 *alias_target(const struct dirent370 *e, int n, const struct dirent370 *a)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (!(e[i].cbyte & 0x80) && e[i].tt == a->tt && e[i].r == a->r) return &e[i];
+    return NULL;
+}
+
 static int do_list(const char *path)
 {
     struct logrec *recs;
@@ -1118,10 +1403,24 @@ static int do_list(const char *path)
 
     g = read_geom(u);
     nent = read_directory(u, plen, hdrlen, &ents, &data_off);
-    printf("  %d member(s):\n", nent);
+    {
+        int na = 0;
+        for (i = 0; i < nent; i++) na += (ents[i].cbyte & 0x80) != 0;
+        if (na) printf("  %d member(s), %d alias(es):\n", nent - na, na);
+        else printf("  %d member(s):\n", nent);
+    }
     for (i = 0; i < nent; i++) {
         long mlen;
-        unsigned char *b = member_bytes(u, plen, data_off, &g, ents[i].tt, ents[i].r, &mlen);
+        unsigned char *b;
+        if (ents[i].cbyte & 0x80) {                    /* an alias (#954) */
+            const struct dirent370 *t = alias_target(ents, nent, &ents[i]);
+            printf("    %-8s TTR=%04X%02X alias of ", mvs_nm(ents[i].name), ents[i].tt, ents[i].r);
+            printf("%s", t ? mvs_nm(t->name) : "?");
+            if (verbose) printf(" C=%02X ud=%d", ents[i].cbyte, ents[i].udlen);
+            putchar('\n');
+            continue;
+        }
+        b = member_bytes(u, plen, data_off, &g, ents[i].tt, ents[i].r, &mlen);
         printf("    %-8s TTR=%04X%02X %7ld bytes", mvs_nm(ents[i].name),
                ents[i].tt, ents[i].r, mlen);
         if (verbose) printf(" C=%02X ud=%d", ents[i].cbyte, ents[i].udlen);
@@ -1160,13 +1459,24 @@ static int do_extract(const char *path)
     nent = read_directory(u, plen, hdrlen, &ents, &data_off);
     for (i = 0; i < nent; i++) {
         long mlen;
-        unsigned char *b = member_bytes(u, plen, data_off, &g, ents[i].tt, ents[i].r, &mlen);
+        unsigned char *b;
         char out[4096];
         FILE *f;
+        /* An alias is a second name for a member that is extracted anyway; a
+         * copy under the alias would come back as a second member (#954). */
+        if (ents[i].cbyte & 0x80) {
+            const struct dirent370 *t = alias_target(ents, nent, &ents[i]);
+            if (verbose) {                         /* mvs_nm() returns one static buffer: two calls, two printfs */
+                printf("%s: alias of ", mvs_nm(ents[i].name));
+                printf("%s, not extracted\n", t ? mvs_nm(t->name) : "?");
+            }
+            continue;
+        }
+        b = member_bytes(u, plen, data_off, &g, ents[i].tt, ents[i].r, &mlen);
         snprintf(out, sizeof out, "%s/%s", opt_outdir, mvs_nm(ents[i].name));
         f = fopen(out, "wb");
         if (!f) { fprintf(stderr, "xmit370: %s: cannot write\n", out); rc = 1; free(b); continue; }
-        if ((recfm & 0x80) && lrecl > 0) {
+        if ((recfm & 0x80) && lrecl > 0 && !opt_binary) {
             long o;
             for (o = 0; o + lrecl <= mlen; o += lrecl) {
                 long k = lrecl, x;
@@ -1175,7 +1485,7 @@ static int do_extract(const char *path)
                 fputc('\n', f);
             }
         } else {
-            /* RECFM=U (or anything not fixed-length text): raw bytes.  This is
+            /* RECFM=U, or --binary (an object library): raw bytes.  This is
              * for inspection and archiving -- it is NOT a form ld370 --pack can
              * re-ingest, which needs the directory's entry point and attributes. */
             if (mlen) fwrite(b, 1, (size_t)mlen, f);
@@ -1214,9 +1524,15 @@ static void usage(FILE *f)
 "  --exclude GLOB      skip matching files (repeatable)\n"
 "  --tabs N            expand tabs to N columns (default 8; 0 rejects tabs)\n"
 "  --latin1            map bytes >= 0x80 through CP037 instead of refusing them\n"
+"  --binary            members are raw records (object decks), not text;\n"
+"                      ISPF statistics then default to off\n"
+"  --alias ALIAS=NAME  add ALIAS as an alias of member NAME (repeatable)\n"
+"  --esd-aliases       with --binary: every SD/LD name of a deck becomes an\n"
+"                      alias of its member, for IEWL's automatic call\n"
 "\n"
 "extract options:\n"
 "  -C DIR              directory to extract into (default: the current one)\n"
+"  --binary            write members as raw records, without translation\n"
 "\n"
 "all commands:\n"
 "  -v, --verbose       list members as they are packed or extracted\n"
@@ -1257,9 +1573,10 @@ static int option_applies(const char *cmd, const char *a)
 {
     static const char *const create_only[] = { "-o", "--dsn", "--lrecl", "--blocksize", "--tabs",
         "--no-tabs", "--latin1", "--stats", "--no-stats", "--userid", "--stats-date", "--recfm",
-        "--member", "--exclude", NULL };
+        "--member", "--exclude", "--alias", "--esd-aliases", NULL };
     if (!strcmp(a, "-v") || !strcmp(a, "--verbose")) return 1;
     if (!strcmp(a, "-C")) return !strcmp(cmd, "extract");
+    if (!strcmp(a, "--binary")) return strcmp(cmd, "list") != 0;
     for (int k = 0; create_only[k]; k++)
         if (!strcmp(a, create_only[k])) return !strcmp(cmd, "create");
     return 1;                                   /* unknown: reported as such */
@@ -1268,7 +1585,7 @@ static int option_applies(const char *cmd, const char *a)
 static int takes_value(const char *a)
 {
     static const char *const v[] = { "-o", "--dsn", "-C", "--lrecl", "--blocksize", "--tabs",
-        "--userid", "--stats-date", "--recfm", "--member", "--exclude", NULL };
+        "--userid", "--stats-date", "--recfm", "--member", "--exclude", "--alias", NULL };
     for (int k = 0; v[k]; k++) if (!strcmp(a, v[k])) return 1;
     return 0;
 }
@@ -1303,7 +1620,8 @@ int main(int argc, char **argv)
 
     excl = malloc((size_t)argc * sizeof *excl);
     maps = malloc((size_t)argc * sizeof *maps);
-    if (!excl || !maps) die("out of memory");
+    amaps = malloc((size_t)argc * sizeof *amaps);
+    if (!excl || !maps || !amaps) die("out of memory");
 
     for (i = 2; i < argc; i++) {
         const char *a = argv[i];
@@ -1320,8 +1638,18 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--tabs")) opt_tabs = (int)number_arg(a, argv[++i]);   /* "abc" was 0 (#804) */
         else if (!strcmp(a, "--no-tabs")) opt_tabs = 0;
         else if (!strcmp(a, "--latin1")) opt_latin1 = 1;
-        else if (!strcmp(a, "--stats")) opt_stats = 1;
-        else if (!strcmp(a, "--no-stats")) opt_stats = 0;
+        else if (!strcmp(a, "--stats")) { opt_stats = 1; stats_given = 1; }
+        else if (!strcmp(a, "--no-stats")) { opt_stats = 0; stats_given = 1; }
+        else if (!strcmp(a, "--binary")) opt_binary = 1;
+        else if (!strcmp(a, "--esd-aliases")) opt_esd_aliases = 1;
+        else if (!strcmp(a, "--alias")) {
+            char *sp = argv[++i];
+            char *eq = strchr(sp, '=');
+            if (!eq || eq == sp || !eq[1]) die("--alias: expected ALIAS=MEMBER, got '%s'", sp);
+            *eq = 0;
+            for (char *c = eq + 1; *c; c++) *c = (char)toupper((unsigned char)*c);
+            amaps[namaps].name = sp; amaps[namaps].path = eq + 1; namaps++;
+        }
         else if (!strcmp(a, "--userid")) {
             const char *u = argv[++i];
             /* cut to 8 without a word (#804) */

@@ -1,4 +1,4 @@
-# XMIT of a Source PDS (the host→MVS distribution transport)
+# XMIT of a Source or Object PDS (the host→MVS distribution transport)
 
 **Producer:** `xmit370 create` (`xmit370/src/xmit370.c`).
 **Consumer on MVS:** `RECV370` (`PGM=RECV370`), the same batch unpacker the
@@ -120,6 +120,12 @@ exercises it at `--blocksize 800`.
 The largest permitted block is **19069** = 19254 − 185, which is exactly the
 `UMBLK` the 3350 device table in COPYR1 carries.
 
+Put the other way round, as the reporter of #954 derived it independently: a
+record goes on a track only if **185 bytes stay free after it**, room for one
+more record's overhead — and that includes the `DL=0` end-of-member record,
+which is placed by the same rule.  `assign_geometry()` tests
+`used + 185 + DL > 19069`, which is the same inequality.
+
 **`--blocksize` default 3120.** Since RECV370 creates the target from COPYR1 on
 the DCB-less path, `--blocksize` decides what the library is allocated as. 3120
 (39 × 80) is to a source library what 15040 is to a LINKLIB: it fits anywhere.
@@ -131,6 +137,13 @@ the DCB-less path, `--blocksize` decides what the library is allocated as. 3120
 Member data goes into logical records that always **end at each member's `DL=0`
 end-of-member record** — the rule whose violation loses every member packed
 behind an earlier one on reload (`IEB183I`).
+
+A logical record also never grows past `BLKSIZE + 20`.  One consequence (#954):
+after a **short** last block the 12-byte `DL=0` record shares that block's
+logical record, while after a **full** last block (`12 + BLKSIZE`, plus 12 would
+be `BLKSIZE + 24`) the `DL=0` record is a logical record of its own.
+
+`INMR02 #1 INMDIR` is `max(10, directory blocks + 5)`.
 
 The ceiling on a logical record is **32764 bytes**, not `ld370`'s 18432:
 `RECVRCPY` GETMAINs a fixed 32 KiB buffer (`L R0,=A(32*1024)`, *"max QSAM
@@ -177,7 +190,59 @@ is correct behaviour; those files want cleaning.
 
 ---
 
-## 7. Status
+## 7. Object libraries and aliases (#954)
+
+`--binary` takes each file as the member's records, byte for byte: no CP037
+translation, no padding, no line handling, and a length that is not a whole
+number of LRECL-byte records is refused.  That is the shape of a library of
+object decks (`RECFM=FB LRECL=80`) for IEWL's `SYSLIB`.  ISPF statistics default
+to off there, since a line count means nothing on an object deck.
+
+An **alias** is a second directory entry with its member's TTR and X'80' in the
+C byte.  It carries its member's user data, so the entry length stays the same
+for every entry and the directory blocks split exactly as before:
+
+| library | member C | alias C | alias user data |
+|---|---|---|---|
+| object, `--binary` (no statistics) | `00` | `80` | none |
+| text with ISPF statistics | `0F` | `8F` | the member's 30 bytes |
+
+`--esd-aliases` reads each deck's ESD cards and makes every SD and LD name other
+than the member's own an alias of it — the names IEWL's automatic call resolves
+an external reference by.  ER, WX, CM and PR name nothing in the deck a
+reference could resolve to; private code has no name.
+
+When names collide, the rules are these.  An `--alias` beats an ESD name.  An
+ESD name that is already a member's name makes no alias: that member defines
+the symbol too, so the automatic call still finds a definer.  An entry two
+members define is an error until an `--alias` names the member it should be,
+because an alias resolving to the wrong member links the wrong code silently.
+Over libc370's 783 objects that is exactly what happens: `@@CRT0` and `@@EXITA`
+(defined by startup variants as well as by their own members) make no alias,
+and `@@CTEXIT`/`CTHREAD` (in both `@@CRT1` and `@@CTHRD`) need two `--alias`.
+
+`list` shows an alias as `alias of NAME` (the member with the same TTR) in any
+transmission — IEWL's load-library aliases included, whose PDS2 user data the
+listing used to decode as ISPF statistics — and `extract` skips aliases, since
+each names a member that is extracted anyway.
+
+**Measured on MVS (TK5 throwaway guest, 2026-12-01, JOB00043).**  Three
+transmissions received with NJE38 `RECEIVE`, each `IEB147I … -00`:
+
+* an object library of three decks with three ESD aliases (`IEB154I` for every
+  member and every alias);
+* 80 decks with 160 aliases, 12 directory blocks;
+* a text library with statistics and one `--alias` (`C=X'8F'`).
+
+IEWL with only the two object libraries as `SYSLIB` linked a main program that
+calls `SQRTB`, `POWRX` and `M55C` — none of them a member name — and the map
+shows each resolved in the member behind the alias (`SQRTA`, `POWR`, `M55A`).
+Run, the module ended `COND CODE 0071` = 7 + 9 + 55, the three routines' return
+values.  `IEBGENER` reading the text alias `UFSDX` printed `UFSDPRM0`'s content.
+
+---
+
+## 8. Status
 
 * **Host-validated.** `list` decodes the real TSO TRANSMIT oracle exactly —
   DCB, directory split, every member's ISPF statistics, and every member's byte
@@ -210,5 +275,6 @@ is correct behaviour; those files want cleaning.
   This went through **TSO/NJE38 `RECEIVE`, not `RECV370`**, which is the
   stricter of the two: `RECEIVE` allocates the target from `INMR02` itself,
   whereas `RECV370` with a DCB in the JCL would never look at those fields.
-* **Not implemented:** sequential (PS) datasets, binary members from a
-  directory, and more than one dataset per file (`INMNUMF > 1`).
+* **Object libraries and aliases:** §7, measured on MVS.
+* **Not implemented:** sequential (PS) datasets, and more than one dataset per
+  file (`INMNUMF > 1`).

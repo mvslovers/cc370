@@ -6,7 +6,7 @@ rules RECV370 depends on, that the blocking matches the declared DCB, and that
 the CKD track packing is physically possible on the device the header claims.
 
 usage: xmit_check.py FILE.xmit [--lrecl N] [--blocksize N] [--recfm FB|F]
-                               [--members N] [--stats|--no-stats]
+                               [--members N] [--aliases N] [--stats|--no-stats]
 """
 import sys
 
@@ -79,7 +79,7 @@ def main():
         return 2
     path = args[0]
     want = {"lrecl": 80, "blocksize": 3120, "recfm": "FB",
-            "members": None, "stats": True}
+            "members": None, "aliases": None, "stats": True}
     i = 1
     while i < len(args):
         a = args[i]
@@ -87,6 +87,7 @@ def main():
         elif a == "--blocksize": want["blocksize"] = int(args[i + 1]); i += 2
         elif a == "--recfm":     want["recfm"] = args[i + 1].upper(); i += 2
         elif a == "--members":   want["members"] = int(args[i + 1]); i += 2
+        elif a == "--aliases":   want["aliases"] = int(args[i + 1]); i += 2
         elif a == "--stats":     want["stats"] = True; i += 1
         elif a == "--no-stats":  want["stats"] = False; i += 1
         else:
@@ -188,10 +189,12 @@ def main():
         if big + 4 > dlrecl:
             fail("a transmitted record of %d bytes (+4 RDW) exceeds the declared LRECL %d" % (big, dlrecl))
 
-    # 5. directory: entry size must agree with the C byte
+    # 5. directory: entry size must agree with the C byte.  An alias (#954) has
+    # the same C byte plus X'80' and its member's TTR.
     entsz = 12 + (30 if want["stats"] else 0)
     cbyte = 0x0F if want["stats"] else 0x00
     p, nent, ndb = hdrlen, 0, 0
+    member_ttrs, alias_ttrs = set(), []
     while p + 12 <= len(u) and u[p + 9] == 8 and be16(u, p + 10) == 256:
         ndb += 1
         blk = u[p + 20:p + 20 + 256]
@@ -201,10 +204,15 @@ def main():
         while o + 12 <= used:
             if blk[o:o + 8] == b"\xff" * 8:
                 break
-            if blk[o + 11] != cbyte:
+            if blk[o + 11] & 0x7F != cbyte:
                 fail("member %r C byte is %02X, expected %02X"
                      % (bytes(blk[o:o + 8]).decode("cp037"), blk[o + 11], cbyte))
-            nent += 1
+            ttr = bytes(blk[o + 8:o + 11])
+            if blk[o + 11] & 0x80:
+                alias_ttrs.append((bytes(blk[o:o + 8]).decode("cp037"), ttr))
+            else:
+                member_ttrs.add(ttr)
+                nent += 1
             o += 12 + (blk[o + 11] & 0x1F) * 2
         p += 12 + 8 + 256
     while p + 12 <= len(u) and u[p + 9] == 0 and be16(u, p + 10) == 0 and u[p + 4:p + 9] == b"\0" * 5:
@@ -212,6 +220,11 @@ def main():
     data_off = p
     if want["members"] is not None and nent != want["members"]:
         fail("directory holds %d members, expected %d" % (nent, want["members"]))
+    if want["aliases"] is not None and len(alias_ttrs) != want["aliases"]:
+        fail("directory holds %d aliases, expected %d" % (len(alias_ttrs), want["aliases"]))
+    for name, ttr in alias_ttrs:
+        if ttr not in member_ttrs:
+            fail("alias %r points at TTR %s, which no member has" % (name, ttr.hex()))
     if entsz != 12 + (cbyte & 0x1F) * 2:
         fail("internal: entry size mismatch")
 
