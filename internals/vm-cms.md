@@ -1046,7 +1046,7 @@ carry a binary deck. The option list of the device can be changed while the
 guest runs: `devinit` is a command of the Hercules console, not of CP, and
 here it binds the same device 000C again, with `EBCDIC` instead of `ASCII`. It
 is not a second reader and `hercules.conf` is not changed. The reader had been
-started before, as `OPERATOR` (`start c`, as in section 10). The deck was made
+started before, as `OPERATOR` (`start c`; section 10 writes `start 00C`). The deck was made
 on the host: `hello.o`, from a C `hello` through `cc370 -mcms` and `as370`,
 640 bytes, 8 cards. In front of it went one `USERID` card for `MAINTC`, written
 in EBCDIC and padded with blanks to 80 bytes, because nothing is translated
@@ -1085,9 +1085,8 @@ Ready; T=0.01/0.01 15:15:45
 
 The first command was typed at the Hercules console, the others at the guest's
 console. The `$` line is the host side. The `HHCSD018I` and `HHCRD012I` lines
-are shown at the send, where they stand in the repeat by a second person; the
-log of the first run has them after the later commands, where the console
-printed them. The spool file has 8 records: CP consumes the `USERID` card, as in
+stand in the same place in the log of the first run, after the `Ready;` of the
+command before, without a marker for the send. The spool file has 8 records: CP consumes the `USERID` card, as in
 the run above, and the 8 cards of the deck remain. `readcard hello text a`
 with a fixed name stored them as `HELLO TEXT A1`, `F 80`, 8 records. The
 `Ready;` line is kept for the last command: it has no number in brackets, so
