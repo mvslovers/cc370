@@ -1737,10 +1737,10 @@ Observations from sections 1 to 8 only. No design decisions.
    manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
    point (UG p. 239); the register dumps of the `SVC 202` probe (section 7)
    show R0 and R1 set on entry; R12 and R15 on entry were not recorded. The
-   return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO` macros; CMS library calls
-   (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI` macros that expand to
-   `SVC 202` (or another SVC) with an inline parameter list and an error
-   address.
+   return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO` macros; CMS
+   library calls (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI` macros that
+   expand to `SVC 202` (or another SVC) with an inline parameter list and an
+   error address.
 3. **There is no load module and no linkage editor on CMS for this path.** A
    `MODULE` is a storage image at the fixed address it was loaded at (X'20000'
    by default, `origin` changes it) made by `GENMOD`; the `LOAD` map is the
