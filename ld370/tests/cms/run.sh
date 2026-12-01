@@ -121,7 +121,7 @@ done
 
 # The same members named on the command line in LOAD MAP order: image, header and table
 # order are the same; only REFLG2 X'04' (REFLBT, "found by the library search") is missing
-# on the 21 entries whose name made the loader fetch a member (§15a).
+# on the 21 entries whose name made the loader fetch a member (§15.2).
 # shellcheck disable=SC2086
 "$LD" --cms-module -o "$TMP/hello-x.bin" "$H/hello.text" $LISTED \
     || { echo "ld370 --cms-module failed: hello, members listed"; fails=$((fails + 1)); }

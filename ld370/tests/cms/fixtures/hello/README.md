@@ -46,5 +46,5 @@ records (`run.sh`). The members named on the command line in the guest's order g
 image, header and table order; only `REFLG2 X'04'` (`REFLBT`, "found in the library search")
 is missing on 21 entries. The reasons for the member order, the entry address (`END` address
 `X'20018'`, not the first TXT address `X'20000'`) and the table order are in
-`internals/cms-module-format.md` §7, §8 and §15a. The `ld370` module ran on the guest and
+`internals/cms-module-format.md` §7, §8 and §15.2. The `ld370` module ran on the guest and
 printed `Hello, world`, with a `MODMAP` identical to the oracle's (`ld370/console.log`).

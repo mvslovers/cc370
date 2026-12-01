@@ -2,7 +2,8 @@
 
 Measurements of the CMS loader and `GENMOD` on VM/370 R6 Community Edition V1 R1.2
 (image `rosspatterson/vm370:1.6.12`, Hercules 3.13+H0782). The format is described in
-`internals/cms-module-format.md`.
+`internals/cms-module-format.md`; its section "CMS terms for MVS readers" explains the CMS
+terms used here (minidisk, `fn ft fm`, `READCARD`, `GENMOD`, `DISK DUMP`, ...).
 
 ## Layout
 
@@ -25,15 +26,18 @@ listing (`.lst`) and `oracle/`: `*.module.dump` (DISK DUMP of the MODULE), `*.mo
 
 ## Procedure on the guest
 
-1. Reader: `devinit 00c localhost:3505 sockdev ebcdic eof` and `CP START 00C` inside the
-   container (the port is not reachable from outside). Send `ID MAINT`, then the 80-byte
-   EBCDIC cards of the deck; on the guest `READCARD fn TEXT A`.
+The container, the card reader (device 00C, `devinit` and the port) and the punch (device
+00D) are set up as `internals/vm-cms.md` describes ("Spool, reader, punch, printer, console"
+and "Build and test from the host"). The steps that belong to these fixtures:
+
+1. Send `ID MAINT`, then the 80-byte EBCDIC cards of the deck, to the reader; on the guest
+   `READCARD fn TEXT A`.
 2. `LOAD fn ... (CLEAR MAP`, `GENMOD name`, run `name`, `MODMAP name`.
 3. Punch: `devinit 00d io/<tag>.ebc ebcdic` (fresh file per capture), `CP SPOOL PUN CLASS P`,
    `DISK DUMP fn MODULE A`, `CP CLOSE PUN`, then `devinit 00d io/null.ebc ebcdic` to flush.
    (The punch is started by the operator for one spool class, `START D CLASS A`: spool the
-   file to that class.)  The spool adds banner cards before and a blank card after the deck; `diskdump.py` keeps
-   them apart from the format.
+   file to that class.) The spool adds banner cards before and a blank card after the deck;
+   `diskdump.py` keeps them apart from the format.
 
 ## diskdump.py
 

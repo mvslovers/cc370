@@ -124,7 +124,7 @@ front of you, the second is nineteen-twentieths unattributable.
 ## CMS MODULE output (spike, mvslovers/cc370#957, 2026-12-01)
 
 `ld370 --cms-module` writes a VM/370 R6 CMS MODULE (rules: `internals/cms-module-format.md`
-§15a; oracle fixtures and `ld370/tests/cms/run.sh`). `rc12`, `adcon`, two entry cases,
+§15; oracle fixtures and `ld370/tests/cms/run.sh`). `rc12`, `adcon`, two entry cases,
 `big`/`huge` and `hello` (with the GCCLIB runtime through `-l` and an `ar370` archive) are
 record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`, `adcon` and
 `hello` ran on the guest. Open:

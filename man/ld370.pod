@@ -246,8 +246,12 @@ to be dropped without a word.
 
 =item B<--cms-module>
 
-Write a B<VM/370 CMS MODULE> instead of an MVS load module: the file CMS
-C<GENMOD> writes and C<LOADMOD> reads. I<out> is the module as a stream of
+Write a B<VM/370 CMS MODULE> instead of an MVS load module. CMS is the
+single-user system that runs in a VM/370 virtual machine. A MODULE is a CMS
+file that holds a program as a storage image: CMS loads it at the address
+stored in the file and runs it when its name is typed as a command. It is the
+file that the CMS command C<GENMOD> (save a loaded program) writes and
+C<LOADMOD> reads. I<out> is the module as a stream of
 records, each a 2-byte big-endian length and its data, with nothing before or
 after (RECFM V; no file-label record). The module is an 80-byte header, the image
 linked for the load address, and the loader table. It holds no relocation data:
@@ -257,14 +261,17 @@ at load time and stores the result.
 The sections are placed in command-line order, each on a doubleword, from
 C<X'20000'> (or B<--load-address>). The entry point is, in order: B<--entry>; the
 address of the first C<END> card that carries one; the first text card of the
-load. For a module that CMS must load from a deck, wrap it with
-F<ld370/tests/cms/diskdump.py>.
+load. To get the module onto a CMS disk, wrap it with
+F<ld370/tests/cms/diskdump.py>: it makes a card deck that the CMS command
+C<DISK LOAD> reads from the virtual card reader.
 
 References left unresolved are an error (RC=1), where CMS would load the module
 and report RC 4; with B<--allow-unresolved> the constant stays zero, as CMS
 leaves it. Private code is loaded like a section under a generated name
 (C<.NNNNNN>), as the CMS loader does. With B<-l>, members are pulled in the order
-the CMS library phase uses (restart at the first unresolved name). What the
+the CMS library phase uses (the loader's search of its text libraries, TXTLIB,
+for the names still undefined: after each member, restart at the first
+unresolved name). What the
 writer does not carry is refused, never dropped: common, pseudo-registers, weak externals, Q-type and C<CXD> constants,
 subtracted address constants, a section or entry defined twice. The MVS-only
 options (B<--map>, B<--xref>, B<-xmit>, B<-iebcopy>, B<--alias>, B<--dsn>,
@@ -276,8 +283,10 @@ rules".
 =item B<--load-address> I<hex>
 
 With B<--cms-module>: the address the module is linked for, in hexadecimal, a
-multiple of 8, from C<20000> (the start of the CMS user area) to C<FFFFFF>.
-Default C<20000>. A module that CMS loads elsewhere is not the same module.
+multiple of 8, from C<20000> (the start of the area where CMS loads user
+programs) to C<FFFFFF>. Default C<20000>. A MODULE is not relocatable: it runs
+only at the address it was linked for, so a module that CMS loads elsewhere is
+not the same module.
 
 =item B<-v>, B<--verbose>
 
