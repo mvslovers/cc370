@@ -28,16 +28,32 @@ listing (`.lst`) and `oracle/`: `*.module.dump` (DISK DUMP of the MODULE), `*.mo
 
 The container, the card reader (device 00C, `devinit` and the port) and the punch (device
 00D) are set up as `internals/vm-cms.md` describes ("Spool, reader, punch, printer, console"
-and "Build and test from the host"). The steps that belong to these fixtures:
+and "Build and test from the host"; the file is on branch `spike/vm-cms` until it lands,
+PR #962). The steps that belong to these fixtures:
 
 1. Send `ID MAINT`, then the 80-byte EBCDIC cards of the deck, to the reader; on the guest
    `READCARD fn TEXT A`.
 2. `LOAD fn ... (CLEAR MAP`, `GENMOD name`, run `name`, `MODMAP name`.
-3. Punch: `devinit 00d io/<tag>.ebc ebcdic` (fresh file per capture), `CP SPOOL PUN CLASS P`,
+3. Punch: `devinit 00d io/<tag>.ebc ebcdic` (fresh file per capture), `CP SPOOL PUN CLASS x`,
    `DISK DUMP fn MODULE A`, `CP CLOSE PUN`, then `devinit 00d io/null.ebc ebcdic` to flush.
-   (The punch is started by the operator for one spool class, `START D CLASS A`: spool the
-   file to that class.) The spool adds banner cards before and a blank card after the deck;
-   `diskdump.py` keeps them apart from the format.
+   The spool adds banner cards before and a blank card after the deck; `diskdump.py` keeps
+   them apart from the format.
+
+   The punch device writes only the files of the class the operator started it for, so `x`
+   must be that class. A file in another class stays in the punch queue after `CP CLOSE PUN`
+   and no card file is written (`fixtures/adcon/oracle/admain-unres.console.log`: the class P
+   file `MAINTC 1213 P PUN` stays, and the dump is repeated with `cp spool pun class a`).
+   Two operator starts were used:
+
+   | Operator (logged on as `OPERATOR`) | `CP SPOOL PUN` | Captures |
+   |---|---|---|
+   | `START D` (no class; a fresh instance shows `PUN 00D DRAINED SYSTEM CLASS = P`) | `CLASS P` | `rc12`, `adcon` (`oracle/console.log`, the `admain` dumps), `probes/genmod-*` |
+   | `START D CLASS A` | `CLASS A` | `hello`, `probes/pc`, `adcon/oracle/admain-unres.*` |
+
+   The operator console of the class P runs was not logged. The banner of every dump
+   (`USERID ... CLASS P NAME ...`) names the class of the punched file, and a file is
+   punched only in the class the device was started for, so each dump shows which row of
+   the table produced it.
 
 ## diskdump.py
 

@@ -26,7 +26,7 @@
 | `fn ft fm` | file identifier: filename, filetype, filemode (disk letter and a digit). `name MODULE A1` is the file `name` of type `MODULE` on the disk accessed as `A`. The type says what the file is (`TEXT`, `MODULE`, `TXTLIB`); there is no hierarchy and no catalog | a data set name, with the filetype in the place of the last qualifier |
 | TEXT deck | a file of 80-byte object-deck cards (`fn TEXT`), the output of `as370` | an object module (`SYSLIN` input) |
 | `READCARD` | CMS command that reads a card deck from the virtual card reader into a file (`READCARD fn TEXT A`) | the JES2 reader, which reads a deck into a job stream and not into a data set |
-| `LOAD`, `INCLUDE` | read TEXT decks, resolve the references between them and put the program into storage; they also build the loader table (below). The program is not saved; only the load map file is written (§7) | the linkage editor and program fetch in one step, without a load module |
+| `LOAD`, `INCLUDE` | read TEXT decks, resolve the references between them and put the program into storage; they also build the loader table (below). The program is not saved; only the load map file is written (§7) | the Loader (`IEWLDRGO`, link and go): it resolves the references and places the program in storage without writing a load module; the linkage editor plus program fetch in one step |
 | `GENMOD` | saves the loaded storage image as a `MODULE` file | the `SYSLMOD` output of a link-edit step |
 | `LOADMOD` | reads a `MODULE` file back into storage, at the address in its header (§9). A module is run by typing its name as a command (§8) | program fetch |
 | `MODMAP` | types the loader table of a `MODULE` | the module map of a link-edit listing |
@@ -52,10 +52,10 @@
 | Terminal | 3270 scripted with `s3270` |
 | Container | removed after the measurements |
 
-A measurement run has four steps. The set-up of the devices (the container, the card reader 00C and the punch 00D, how a deck is sent) is described in `internals/vm-cms.md` ("Spool, reader, punch, printer, console" and "Build and test from the host"). The commands of these runs are in `ld370/tests/cms/README.md`, "Procedure on the guest".
+A measurement run has four steps. The set-up of the devices (the container, the card reader 00C and the punch 00D, how a deck is sent) is described in `internals/vm-cms.md` (on branch `spike/vm-cms` until it lands, PR #962; "Spool, reader, punch, printer, console" and "Build and test from the host"). The commands of these runs are in `ld370/tests/cms/README.md`, "Procedure on the guest".
 
 1. Cards in: the TEXT deck goes to the guest's card reader as 80-byte EBCDIC cards behind a header card (`ID MAINT`). On the guest, `READCARD fn TEXT A` stores it as a file.
-2. Run: `LOAD fn … (CLEAR MAP` (CMS options follow a `(`; `CLEAR` zeroes the storage that the load does not write, §6.3), `GENMOD name`, run the module by name (the console shows `Ready(rrrrr);`, the return code), `MODMAP name`.
+2. Run: `LOAD fn … (CLEAR MAP` (CMS options follow a `(`; `CLEAR` zeroes the user area before the load, so gaps stay zero, §6.3), `GENMOD name`, run the module by name (the console shows `Ready(rrrrr);`, the return code), `MODMAP name`.
 3. Cards out: `DISK DUMP fn MODULE A` punches the file as cards. The punch writes them raw (binary-safe in both directions) to a file in the container, which is copied to the host.
 4. `ld370/tests/cms/diskdump.py` decodes the card file into records (§13).
 
@@ -65,7 +65,7 @@ The spool punch adds four banner cards and a `USERID` card in front of the DISK 
 
 ## 2. Source modules (fn ft fm, minidisk, user)
 
-All under user `MAINT`, minidisk 393 (label `MNT393`, accessed as mode H) unless noted. Read `DMSMOD ASSEMBLE H1` as: the file `DMSMOD` of type `ASSEMBLE` (assembler source) on the disk accessed as `H`, category 1; the type `MACRO` is a macro source. The cited sequence numbers come from the listing after the update files are applied (`<fn> UPDATES H1` names the applied updates; `<fn> UPDLOG H1` is the apply log).
+All under user `MAINT`, minidisk 393 (label `MNT393`, accessed as mode H) unless noted. Read `DMSMOD ASSEMBLE H1` as: the file `DMSMOD` of type `ASSEMBLE` (assembler source) on the disk accessed as `H`, filemode number 1; the type `MACRO` is a macro source. The cited sequence numbers come from the listing after the update files are applied (`<fn> UPDATES H1` names the applied updates; `<fn> UPDLOG H1` is the apply log).
 
 | fn ft fm | Role | Applied updates (disk) |
 |---|---|---|
@@ -323,7 +323,7 @@ To produce such a file a linker must lay out the CSECTs from `20000` upwards (ea
 
 ## 10. Loader input: TEXT deck cards
 
-The loader reads 80-byte records of a `TEXT` file. `ESD`, `TXT`, `RLD` and `END` are the cards of an MVS object deck as well (`internals/object-module-format.md`). The other types are loader control cards: they patch storage (`REP`), set the location counter (`SLC`, `SPB`), reserve a named area (`ICS`) or set the entry (`LDT`). A loader card has `X'02'` in column 1 and a three-letter type in columns 2-4; the type constants are compared as four-byte words (`DMSLDR:01706000-01726150`). The dispatch order in the card loop is SLC, ICS, ESD, TXT, REP, RLD, END, LDT, SPB, then anything else (`CTLCRD1`).
+The loader reads 80-byte records of a `TEXT` file. `ESD`, `TXT`, `RLD` and `END` are the cards of an MVS object deck as well (`internals/object-module-format.md`). The other types are loader control cards: they patch storage (`REP`), set the location counter (`SLC`, `SPB`), reserve a named area (`ICS`), or end a library member and, with a name, set the entry (`LDT`). A loader card has `X'02'` in column 1 and a three-letter type in columns 2-4; the type constants are compared as four-byte words (`DMSLDR:01706000-01726150`). The dispatch order in the card loop is SLC, ICS, ESD, TXT, REP, RLD, END, LDT, SPB, then anything else (`CTLCRD1`).
 
 | Card (cols 1-4) | Accepted? | Effect | Source | Measured |
 |---|---|---|---|---|
