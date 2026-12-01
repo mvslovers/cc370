@@ -1062,8 +1062,9 @@ sockets, when CMS runs as a guest under CP?
 Everything here was measured in throwaway containers on one day. Each
 measurement is named M1 to M6 and names the log it comes from (`log-m1` to
 `log-m6`, kept with the records of the spike, not in this repository). M2,
-M3 and M4 were afterwards repeated by a second person from the recipe and
-gave the same results. M1, M5 and M6 were not repeated.
+M3 and M4 were afterwards repeated by a second person from the recipe. M2
+and M3 gave the same host interrupt and the same guest `PROG 0001`, and M4
+gave the same console output. M1, M5 and M6 were not repeated.
 
 ### The answer
 
@@ -1100,8 +1101,8 @@ available.)
 | M5 (`log-m5`) | same Hyperion | both | RECV of 400 bytes across a page boundary is correct, see finding 4 |
 | M6 (`log-m6`) | same Hyperion | both | Socket numbers are global to the emulator and survive LOGOFF, see finding 3 |
 
-The Hyperion banner of M2 to M6 reads `Hercules version
-4.10.0.11783-SDL-DEV-ga7423980`. After the start, `facility query` reports
+The Hyperion banner of M2 to M6 reads
+`Hercules version 4.10.0.11783-SDL-DEV-ga7423980`. After the start, `facility query` reports
 both facilities as `Disabled for S/370`.
 
 The facility messages in M3 and M4 show the switch (M4):
@@ -1310,8 +1311,8 @@ What libc370 sees under CP that it does not see under MVS.
 ### Open points
 
 - One of about eight M3 runs ended with `DMSFRE161T` and `ABEND 0F8`
-  instead of `DMSITP141T`. The log of that run was lost. The run was not
-  repeated in M3 (the repeats m3b, m3c, m3x, m3y, m3z and the clean M3 all
+  instead of `DMSITP141T`. The log of that run was lost. The abort did
+  not recur in the repeats (m3b, m3c, m3x, m3y, m3z and the clean M3 all
   show `DMSITP141T`). It is not counted as a measurement. The logs of m3b to
   m3z are not part of the records, only their extracts.
 - The CP mechanism that turns the host's 0002 into the guest's 0001 (M3) is
@@ -1394,7 +1395,11 @@ forms and the marker method are from reading the sources of mbt and
 - **A program interrupt on CMS** appears as `DMSITP141T OPERATION EXCEPTION
   OCCURRED AT 0203AE IN ROUTINE USER PGM.` (the `141` is the operation
   exception, `DMSITP14nT` is the family of messages). The design classes
-  this as abend. Whether a `Ready` line follows was not looked at.
+  this as abend. In `log-m1` to `log-m3` the line after `DMSITP141T` is
+  `CMS`, not a `Ready` line, also after an empty input. This was seen only
+  with the machine stopped by `TRACE PROG` and continued with `BEGIN`.
+  Waiting for `^Ready` alone would therefore last until the time limit, so
+  the class `abend` has to be recognised from `DMSITP14nT`.
 
 ### What a plugin can do today
 
@@ -1501,7 +1506,7 @@ the plugin. The plugin knows the protocol only.
 
 1. **Bring the decks over.** For each deck: read it (`ctx.fs.read`), build
    the card file, write it (`ctx.fs.write`), punch it to the reader, then
-   run `READCARD <fn> <ft> A` on the guest through `ready`. A deck replaces
+   run `READCARD <fn> <ft>` on the guest through `ready`. A deck replaces
    one of the same name on the A disk. An `ERASE` in `setup` is the
    project's choice.
 2. **`setup`.** Each line through `ready`. The RC is logged, not checked.
