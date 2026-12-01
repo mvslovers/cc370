@@ -21,6 +21,15 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Fixed
+- **`cc370`: a test of an integer sum or difference keeps its `LTR`** (#951).
+  At `-O1` the compiler reused the condition code of `A`, `S`, `LCR` or `LPR`
+  for a following sign or zero test and dropped the `LTR`. On fixed-point
+  overflow those instructions set condition code 3, which says nothing about
+  the wrapped result, so `((a - b) & 0x80000000u) != 0` returned 0 for
+  `a - b == 0x80000000`, as did `(int)(a - b) < 0` and `a + b == 0` for a sum
+  that wraps to zero. Unsigned arithmetic wraps by definition, so the test now
+  always stays. Floating point, which has no condition code 3, is unchanged.
+  Over libc370, 14 places gain one `LTR` each and nothing else moves.
 - **`as370`: a malformed machine-instruction operand is diagnosed and the
   instruction zeroed, as IFOX00 does** (#946). The expression evaluator stopped
   at the first character it could not use and the rest of the operand was
