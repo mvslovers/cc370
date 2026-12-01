@@ -1892,6 +1892,23 @@ static int syn_field(const char *f) {
     }
     return (expect && d == 0) ? SYN_234 : SYN_OK;
 }
+/* IFO208.  A displacement is twelve bits, and the one an instruction ends up
+ * with -- after the base is chosen -- must lie in 0..4095.  Only an ABSOLUTE
+ * displacement can miss: a relocatable one takes its base from a USING that
+ * covers it, or is IFO209.  as370 masked the value with & 0xfff, so `LA 2,-1'
+ * assembled to 4120 0FFF and `LA 2,4096' to 4120 0000, silently at rc 0.
+ *
+ * Measured against IFOX00 (tests/dispr.s, TK5 JOB00043): RX, RS, the RS shift
+ * form, SI, S and both SS operands, too large and negative, fifteen statements
+ * flagged at severity 8, each zeroed at its full length; ADDR shows the value
+ * cut to 24 bits (FFFFFF for -1).  4095 assembles, and so does `LA 2,5000'
+ * under `USING 4096,9' -- the check is on the displacement, not the value. */
+static int disp_out(long d) { return d < 0 || d > 4095; }
+static int note_dispbad(long d, int line) {
+    if (!disp_out(d)) return 0;
+    note_operr("Displacement greater than X'FFF' (IFOX00 IFO208; instruction zeroed)", 8, line);
+    return 1;
+}
 static int scan_operand_syntax(const char *opnd, int line) {
     static const char *const msg[] = { NULL,
         "Two adjacent binary operators, or binary operator expected but not found (IFOX00 IFO170; instruction zeroed)",
@@ -6899,6 +6916,7 @@ static void do_pass(int pass, char **lines, int nlines) {
                     if (!r_addrok) {   /* relocatable implicit base, no covering USING -> IFO209 */
                         note_addrerr(op, i); put(lc, 0, 4); lc += 4;
                         lrecs[i].a1 = 0; lrecs[i].hasa1 = 1; break; }
+                    if (note_dispbad(d, i)) { put(lc, 0, 4); lc += 4; lrecs[i].a1 = d & 0xffffffL; lrecs[i].hasa1 = 1; break; }   /* IFO208 (#959) */
                     put(lc, ((long)o->op << 24) | ((long)r1 << 20) | ((long)x << 16) | ((long)b << 12) | (d & 0xfff), 4); lc += 4;
                     lrecs[i].a1 = (d & 0xfffL) + using_base_of(b); lrecs[i].hasa1 = 1;
                     note_align(op, sy, lrecs[i].a1, i); break; }
@@ -6913,6 +6931,7 @@ static void do_pass(int pass, char **lines, int nlines) {
                     if (!r_addrok) {   /* relocatable implicit base, no covering USING -> IFO209 */
                         note_addrerr(op, i); put(lc, 0, 4); lc += 4;
                         lrecs[i].a1 = 0; lrecs[i].hasa1 = 1; break; }
+                    if (note_dispbad(d, i)) { put(lc, 0, 4); lc += 4; lrecs[i].a1 = d & 0xffffffL; lrecs[i].hasa1 = 1; break; }   /* IFO208 (#959) */
                     put(lc, ((long)o->op << 24) | ((long)r1 << 20) | ((long)r3 << 16) | ((long)b << 12) | (d & 0xfff), 4); lc += 4;
                     lrecs[i].a1 = (d & 0xfffL) + using_base_of(b); lrecs[i].hasa1 = 1;
                     note_align(op, sy, lrecs[i].a1, i); break; }
@@ -6923,6 +6942,7 @@ static void do_pass(int pass, char **lines, int nlines) {
                     if (!r_addrok) {   /* relocatable implicit base, no covering USING -> IFO209 */
                         note_addrerr(op, i); put(lc, 0, 4); lc += 4;
                         lrecs[i].a1 = 0; lrecs[i].hasa1 = 1; break; }
+                    if (note_dispbad(d, i)) { put(lc, 0, 4); lc += 4; lrecs[i].a1 = d & 0xffffffL; lrecs[i].hasa1 = 1; break; }   /* IFO208 (#959) */
                     put(lc, ((long)o->op << 24) | ((long)(im & 0xff) << 16) | ((long)b << 12) | (d & 0xfff), 4); lc += 4;
                     lrecs[i].a1 = (d & 0xfffL) + using_base_of(b); lrecs[i].hasa1 = 1; break; }
                 case F_S0:   /* no operand: 2-byte opcode + a zero halfword, and the operand field was blanked above because it is a remark */
@@ -6943,6 +6963,7 @@ static void do_pass(int pass, char **lines, int nlines) {
                     if (!r_addrok) {   /* relocatable implicit base, no covering USING -> IFO209 */
                         note_addrerr(op, i); put(lc, 0, 4); lc += 4;
                         lrecs[i].a1 = 0; lrecs[i].hasa1 = 1; break; }
+                    if (note_dispbad(d, i)) { put(lc, 0, 4); lc += 4; lrecs[i].a1 = d & 0xffffffL; lrecs[i].hasa1 = 1; break; }   /* IFO208 (#959) */
                     put(lc, o->op, 2); put(lc + 2, ((long)b << 12) | (d & 0xfff), 2); lc += 4;
                     lrecs[i].a1 = (d & 0xfffL) + using_base_of(b); lrecs[i].hasa1 = 1; break; }
                 case F_SSE: {   /* TPROT: 2-byte opcode, D1(B1), D2(B2) -- six bytes (#56, JOB00321) */
@@ -6956,6 +6977,9 @@ static void do_pass(int pass, char **lines, int nlines) {
                         bb[k2] = b; dd[k2] = dk;
                     }
                     if (bad) { put(lc, 0, 6); lc += 6; lrecs[i].a1 = 0; lrecs[i].hasa1 = 1; lrecs[i].a2 = 0; lrecs[i].hasa2 = 1; break; }
+                    if (disp_out(dd[0]) || disp_out(dd[1])) {   /* IFO208 (#959) */
+                        note_dispbad(disp_out(dd[0]) ? dd[0] : dd[1], i); put(lc, 0, 6); lc += 6;
+                        lrecs[i].a1 = dd[0] & 0xffffffL; lrecs[i].hasa1 = 1; lrecs[i].a2 = dd[1] & 0xffffffL; lrecs[i].hasa2 = 1; break; }
                     put(lc, o->op, 2); put(lc + 2, ((long)bb[0] << 12) | (dd[0] & 0xfff), 2);
                     put(lc + 4, ((long)bb[1] << 12) | (dd[1] & 0xfff), 2); lc += 6;
                     lrecs[i].a1 = (dd[0] & 0xfffL) + using_base_of(bb[0]); lrecs[i].hasa1 = 1;
@@ -7037,6 +7061,10 @@ static void do_pass(int pass, char **lines, int nlines) {
                         note_addrerr(op, i); put(lc, 0, 6); lc += 6;
                         lrecs[i].a1 = 0; lrecs[i].hasa1 = 1;
                         lrecs[i].a2 = 0; lrecs[i].hasa2 = 1; break; }
+                    if (disp_out(d) || disp_out(d2)) {   /* IFO208 (#959): either operand; ADDR as IFOX00 lists it */
+                        note_dispbad(disp_out(d) ? d : d2, i); put(lc, 0, 6); lc += 6;
+                        lrecs[i].a1 = disp_out(d)  ? (d  & 0xffffffL) : ((d  & 0xfffL) + using_base_of(b1)); lrecs[i].hasa1 = 1;
+                        lrecs[i].a2 = disp_out(d2) ? (d2 & 0xffffffL) : ((d2 & 0xfffL) + using_base_of(b2)); lrecs[i].hasa2 = 1; break; }
                     /* the machine length field is (length-1); an explicitly-coded length of 0
                      * (the `*-*` self-modify idiom) is emitted as field 0, not 0xFF */
                     int lenb;
@@ -7417,7 +7445,19 @@ static void do_pass(int pass, char **lines, int nlines) {
                      * then addressed R2+16 where IFOX00 reads absolute 16, the
                      * CVT pointer. 52 decks lost their identity to that before
                      * the gate caught it. */
-                    isabs = !brel && bs && bs->defined && bs->type == S_ABS; }
+                    isabs = !brel && bs && bs->defined && bs->type == S_ABS;
+                    /* A self-defining term is absolute too: `USING 4096,9' makes
+                     * register 9 cover 4096..8191, and IFOX00 assembles `LA
+                     * 2,5000' under it as 4120 9388 (tests/dispr.s, TK5
+                     * JOB00043).  The scan above finds no symbol in "4096", so
+                     * the domain was dropped and the operand came out 4120 0388
+                     * -- base 0, the displacement cut to twelve bits, silently.
+                     * Only a term that starts like a number or a self-defining
+                     * term counts, and only with nothing undefined in the
+                     * operand: the IFFAAA01 trap above is an undefined NAME. */
+                    if (!bs && !brel && nundef_seen == undef0 &&
+                        (isdigit((unsigned char)nm[0]) || (strchr("XCB", nm[0]) && nm[0] && nm[1] == '\'')))
+                        isabs = 1; }
                 /* USING is keyed by BASE REGISTER: a second USING naming a
                  * register that is already in a domain REPLACES it -- IFOX00
                  * does so quietly, with no diagnostic on the replacing card
@@ -9151,8 +9191,14 @@ static void a_src_section(char **lines, int nl) {
         if (show_obj) { char hex[40]; a_objcode(loc, len, is_instr, hex);
             if (!hex[0] && !strcmp(op, "CXD") && !noasm) strcpy(hex, "00000000");   /* listed, though never punched (JOB00350) */
             if (hex[0]) memcpy(ln + 7, hex, strlen(hex)); }
-        if (!noasm && lrecs[i].hasa1) { char b[16]; sprintf(b, "%05lX", lrecs[i].a1 & 0xfffffL); memcpy(ln + 22, b, 5); }
-        if (!noasm && lrecs[i].hasa2) { char b[16]; sprintf(b, "%05lX", lrecs[i].a2 & 0xfffffL); memcpy(ln + 28, b, 5); }
+        /* An address above X'FFFFF' takes six digits and IFOX00 keeps the same
+         * last column, so the sixth runs into the blank before it: an IFO208
+         * operand of -1 lists as FFFFFF, and on an SS instruction the two
+         * columns touch, `00000FFFFFF' (tests/dispr.s, #959). */
+        if (!noasm && lrecs[i].hasa1) { char b[16]; long v = lrecs[i].a1 & 0xffffffL; int w = v > 0xfffffL ? 6 : 5;
+            snprintf(b, sizeof b, "%0*lX", w, v); memcpy(ln + 27 - w, b, (size_t)w); }
+        if (!noasm && lrecs[i].hasa2) { char b[16]; long v = lrecs[i].a2 & 0xffffffL; int w = v > 0xfffffL ? 6 : 5;
+            snprintf(b, sizeof b, "%0*lX", w, v); memcpy(ln + 33 - w, b, (size_t)w); }
         /* A duplicate EQU (IFO196) prints ITS OWN value, not the surviving
          * symbol's: `DUPE EQU 5' / `DUPE EQU 6' lists 00006 on the second
          * (MVSTK5-REF JOB00302, tests/xrefcov.s case 5; #582). The rejected

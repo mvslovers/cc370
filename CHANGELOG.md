@@ -40,6 +40,15 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
+- **`as370`: a displacement outside 0 to 4095 is diagnosed** (#959). An
+  absolute displacement was cut to twelve bits without a word, so `LA 2,-1`
+  assembled to `4120 0FFF` and `LA 2,4096` to `4120 0000` at return code 0.
+  It is now IFO208 at severity 8 with the instruction written as zeros, as
+  IFOX00 does, in every instruction format with a storage operand, and the
+  listing shows the value in six digits as IFOX00 prints it. In the same
+  change, a `USING` whose base is a self-defining term (`USING 4096,9`) now
+  covers absolute operands: `LA 2,5000` under it assembled with base 0 and a
+  truncated displacement instead of `4120 9388`.
 - **`as370`: a source longer than 131,072 statements is no longer cut off**
   (#955). The statement arrays had a fixed size and every store into them
   stopped at the limit without a word, so the rest of the source was dropped:
