@@ -141,7 +141,23 @@ What the run shows:
   minidisk; the message calls that a "non-shared copy". With 15360K of virtual
   storage it failed with `DMSINI260T` and left the machine in a disabled wait.
   `ipl cms` recovered it. The start-up then accessed the extension disks
-  (`Y (19E) R/O`, `U (19D) R/O`).
+  (`Y (19E) R/O`, `U (19D) R/O`). *Not explained:* why 15360K is too small for
+  a non-shared copy. The message is in none of the manuals listed above nor in
+  the system messages manual (GC20-1808-11, PLC 17), and no run used another
+  storage size.
+- **Two views of the same disk.** `q virtual` is CP's view and `q disk`
+  (section 2) is CMS's. CP lists each virtual disk with the volume serial of
+  the real pack it lies on and the size of the minidisk in cylinders (`GCCBRX`,
+  0050 CYL for 191; `VM50-1`, 0061 CYL for 190; CPR `QUERY` p. 116). CMS lists
+  a label and a cylinder count of its own (`MNT191`, 50 for 191; `CMSDSK`, 59
+  for 190). `FORMAT` writes a six-character label into the virtual disk and
+  makes available the number of cylinders it was given, which can be fewer than
+  the minidisk has (CMR `FORMAT` p. 97). So two labels for one disk are not a
+  contradiction: one names the pack, the other the CMS disk. *Not explained:*
+  that the `Label` column of `q disk` is the `FORMAT` label (the description of
+  `QUERY DISK` in CMR p. 150 shows no label column; this is a reading, not a
+  documented statement), and why 190 shows 59 cylinders against 61: no run
+  looked at how that disk was formatted.
 - **A trap for readers used to TSO.** CMS `QUERY` passes an operand it does not
   know on to CP, and CP then reads the word as a userid: `q release` replies
   `RELEASE NOT LOGGED ON` with return code 45. A reply of the form *`word` NOT
@@ -378,7 +394,7 @@ printed `Hello, world` (section 8). The reader as the image configures it
 | On MVS 3.8j | On CMS |
 |---|---|
 | `SYS1.MACLIB`, `SYSLIB DD` concatenation | A **MACLIB** file (`CMSLIB MACLIB S2`); the list in force is set with `global maclib ...` |
-| `SYS1.LINKLIB`/`SYSLIB` for the linkage editor's automatic call | A **TXTLIB** file; `global txtlib ...` |
+| `SYSLIB DD` of the link-edit step, for the linkage editor's automatic call | A **TXTLIB** file; `global txtlib ...` |
 | IEBUPDTE / IEBCOPY into a library | `maclib gen`, `maclib add`, `maclib del`, `maclib comp`, `txtlib gen`, `txtlib add` |
 | Member list | `maclib map`, `txtlib map`; `q maclib`, `q txtlib` show the active list |
 
@@ -573,7 +589,7 @@ What the run shows:
   `GREETSUB TEXT A` still existed and no TXTLIB was set, the same `LOAD` also
   resolved `GREETSUB`. The `AUTO` option (the default) searches the accessed
   disks for a `TEXT` file named like the unresolved reference, and `NOAUTO`
-  suppresses it (CMR `LOAD`, p. 121). That is why the negative run
+  suppresses it (CMR `LOAD`, option descriptions on p. 121). That is why the negative run
   above erased the `TEXT` file first.
 
 *Run: GCCLIB's own GLOBAL line.* GCCLIB's `tools/gccasm.exec` and
@@ -612,7 +628,7 @@ error (`IFO217`) on the `USING CMSCRAB,R13` line, all of which follow from the
 missing macros. No statement that calls a CMS system macro was flagged.
 
 *Manual:* CMR `GLOBAL` p. 104, `MACLIB` p. 130, `TXTLIB` pp. 197-198,
-`LOAD` p. 120; UG p. 243 (introduces `CMSLIB MACLIB`).
+`LOAD` pp. 120-128; UG p. 243 (introduces `CMSLIB MACLIB`).
 
 ## 5. LOAD, INCLUDE, START, GENMOD, MODULE
 
@@ -689,7 +705,7 @@ What the run shows:
   `FILEDEF MODULE S2`, `LISTFILE MODULE S2` and many more. Many CMS commands are
   MODULE files on the system disk.
 
-*Manual:* CMR `LOAD` p. 120, `INCLUDE` p. 106, `START` p. 175, `GENMOD` p. 101,
+*Manual:* CMR `LOAD` pp. 120-128, `INCLUDE` p. 106, `START` p. 175, `GENMOD` p. 101,
 `LOADMOD` p. 129; UG pp. 239-243.
 
 ## 6. FILEDEF
@@ -920,7 +936,7 @@ and *CMS Program Logic* would be the place.
 | JES2 input reader (`SYSIN` in), JES2 SYSOUT queue | CP spool files in the user's reader, printer, punch queues |
 | `//SYSOUT=A`, `$P`, an external writer | `cp spool prt ...`, `cp close prt`, the real printer (00E) that an *operator* has to start |
 | Input stream with `/*` cards | A deck of card images sent to the reader (00C), with a CP header card |
-| `TSO TRANSMIT`/`RECEIVE` | `punch`/`readcard`: a file goes out as cards, and comes in as a reader file |
+| `IEBGENER` from a data set to a `SYSOUT` DD | `punch`/`readcard`: a file goes out as cards, and comes in as a reader file |
 | Console stack / `TGET` | The **console stack** (`&STACK`, `&READ`) |
 
 A CMS user's `punch`, `print` and `type` write to **virtual devices**: 00D,
@@ -1086,8 +1102,9 @@ Ready; T=0.01/0.01 15:15:45
 The first command was typed at the Hercules console, the others at the guest's
 console. The `$` line is the host side. The `HHCSD018I` and `HHCRD012I` lines
 stand in the same place in the log of the first run, after the `Ready;` of the
-command before, without a marker for the send. The spool file has 8 records: CP consumes the `USERID` card, as in
-the run above, and the 8 cards of the deck remain. `readcard hello text a`
+command before, without a marker for the send. The spool file has 8 records: CP
+consumes the `USERID` card, as in the run above, and the 8 cards of the deck
+remain. `readcard hello text a`
 with a fixed name stored them as `HELLO TEXT A1`, `F 80`, 8 records. The
 `Ready;` line is kept for the last command: it has no number in brackets, so
 the return code was 0. The other commands ended the same way. `LOAD` resolved
@@ -1717,7 +1734,7 @@ Observations from sections 1 to 8 only. No design decisions.
 2. **A CMS program is entered with the OS-style register conventions.** The
    manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
    point (UG p. 239); the register dumps of the `SVC 202` probe (section 7)
-   show R0 and R1 set on entry; R15 on entry was not recorded. The return code
+   show R0 and R1 set on entry; R12 and R15 on entry were not recorded. The return code
    leaves in R15. `SAVE`/`RETURN` are `OSMACRO` macros; CMS library calls
    (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI` macros that expand to
    `SVC 202` (or another SVC) with an inline parameter list and an error
