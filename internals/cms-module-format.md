@@ -1,0 +1,486 @@
+# CMS MODULE-File Format (VM/370 R6) — Reference for a host-native MODULE writer
+
+**Target product:** VM/370 **Release 6 Community Edition V1 R1.2** CMS (`query cmslevel` → `VM/370 CMS Community Edition Version 1 Release 1.2`), S/370, 24-bit. The file is a CMS file of type `MODULE`, written by `GENMOD` (`DMSMOD`) from a storage image that the CMS loader (`LOAD`, `DMSLDR`) built from TEXT decks, and read back by `LOADMOD` (`DMSMOD`) and `MODMAP` (`DMSMDP`).
+
+**Authority rule:** the CMS source (`DMSMOD`, `DMSLDR`, `DMSLIO`, `DMSLSB`, `DMSDSK`, `DMSMDP`, macros `NUCON`, `LDRST`, `FSTB`, `FVS`) is authoritative, and every claim that can be measured was measured on a running guest (§14). The public manuals (GC20-1818, SY20-0887) are cross-reference only; where they differ the source wins (§17). Every field below is cited to a source sequence number as `module:seq`, with `seq` the eight-digit sequence field in columns 73-80 of the assembler source (not a file line number; the update files insert lines between existing sequence numbers). Where a rule is only read from source and was not measured, the text says "source only". Where a rule was measured on the guest, it names the fixture or probe log under `ld370/tests/cms/fixtures/`.
+
+**What the file is not:** there is no object/loader record format (no ESD/TXT/RLD/END cards) in a MODULE. A MODULE is a header, a flat memory image, and an optional table of the loader's symbol entries. Relocation is not stored (§9).
+
+---
+
+## 1. Environment and procedure used for the measurements
+
+| Item | Value |
+|---|---|
+| Docker image | `rosspatterson/vm370:1.6.12` (image ID `6b6794532b30`) |
+| System | VM/370 R6 Community Edition V1 R1.2 |
+| Emulator | Hercules 3.13+H0782 |
+| CMS user | `MAINT`; minidisk A (work), H = MAINT 393 `MNT393` (source), E1 = MAINT 193 and K1 = MAINT 093 (update files) |
+| Terminal | 3270 scripted with `s3270` |
+| Container | removed after the measurements |
+
+Card path (binary-safe in both directions):
+
+1. Reader: `devinit 00c localhost:3505 sockdev ebcdic eof`, `CP START 00C`. Cards are pushed from inside the container to `127.0.0.1:3505` (the sockdev port is not reachable from outside). The first card of every file is `ID MAINT`; then the 80-byte EBCDIC cards of the TEXT deck. On the guest: `READCARD fn TEXT A`.
+2. Run: `LOAD fn … (CLEAR MAP`, `GENMOD name`, run the module by name (the console shows `Ready(rrrrr);`), `MODMAP name`.
+3. Punch: `devinit 00d io/<tag>.ebc ebcdic` (a fresh file per capture, raw 80-byte EBCDIC cards), `CP SPOOL PUN CLASS P`, `DISK DUMP fn MODULE A`, `CP CLOSE PUN`; then `devinit 00d io/null.ebc ebcdic` to flush and copy the card file to the host.
+4. `ld370/tests/cms/diskdump.py` decodes the card file into records (§13).
+
+The spool punch adds four banner cards and a `USERID` card in front of the DISK DUMP deck and a blank card after it. These are not part of the DISK DUMP format (`diskdump.py` keeps them as `pre`/`post`).
+
+---
+
+## 2. Source modules (fn ft fm, minidisk, user)
+
+All under user `MAINT`, minidisk 393 (label `MNT393`, accessed as mode H) unless noted. The cited sequence numbers come from the listing after the update files are applied (`<fn> UPDATES H1` names the applied updates; `<fn> UPDLOG H1` is the apply log).
+
+| fn ft fm | Role | Applied updates (disk) |
+|---|---|---|
+| `DMSMOD ASSEMBLE H1` | `GENMOD` (writes MODULE), `LOADMOD` (reads it) | R09142DS, R13683DS, R14823DS (E1 = MAINT 193) |
+| `DMSLDR ASSEMBLE H1` | loader proper: reads TEXT-deck cards, builds the image, the loader table, start address; terminate | R08891DS … R14133DS (14, E1), HRC006DS, HRC309DS (K1 = MAINT 093) |
+| `DMSLSB ASSEMBLE H1` | `LOAD`/`INCLUDE` option parsing (`CONSPAR`), `RESET`, `ORIGIN` | E1/K1 updates exist, not read in detail |
+| `DMSLIO ASSEMBLE H1` | loader I/O: LOAD MAP lines and messages (`ENTPNT`, `INVTXT`) | E1/K1 updates exist, not read in detail |
+| `DMSLGT ASSEMBLE H1`, `DMSLOA ASSEMBLE H1` | loader helpers (text-library access, option parsing glue) | E1/K1 updates exist, not read in detail |
+| `DMSDSK ASSEMBLE H1` | `DISK DUMP` / `DISK LOAD` | R10475DS (E1) |
+| `DMSMDP ASSEMBLE H1` | `MODMAP` (types the loader table of a MODULE) | none |
+| `DMSLSY ASSEMBLE H1` | private-code symbol generator (`Z000001`…); no effect on the file apart from header bytes +44…+67 (§5) | none |
+| `NUCON MACRO H1` | nucleus constants: loader fields that form the header (§5) | |
+| `LDRST MACRO H1`, `FSTB MACRO H1`, `FVS MACRO H1` | loader work area/flag equates, FST layout, file-variable section | |
+
+Not found on the guest: no RLDSAVE option in any of these sources (§9).
+
+---
+
+## 3. File attributes
+
+| Attribute | Value | Source |
+|---|---|---|
+| fn ft fm | `name MODULE A1` by default; name from the command, or (no name given) the name of the first defined loader-table entry (§6); mode `A1` unless a mode is given | `DMSMOD:00158000-00202000`, `DMSMOD:00330000` (`AONE`) |
+| ft | must be `MODULE` if a type is given, else `INVALID FILETYPE` | `DMSMOD:00185000-00186000` |
+| Record format | **V** (variable) by default; **F** only for a transient system module (§12) | `DMSMOD:00662000` (`DSKFV DC CL2'V'`), `DMSMOD:00287000` |
+| Written by | `WRBUF` calls, one record per call: header (80 bytes), image chunks, table | `DMSMOD:00289000-00322000` |
+| Maximum image record | 65535 bytes (`F65535`); a longer image is split | `DMSMOD:00300000-00311000` |
+| LRECL as shown by `LISTFILE (FORMAT` | the longest record: 80, or 100 (table of 5 entries), or 65535 for large images | measured: `rc12` V 80, `adcon` V 100, `huge` V 65535 |
+| Existing file | an existing `name MODULE` is erased first (`GENMOD` replaces it) | `DMSMOD:00265000-00269000` |
+| Read-only disk | `DISK 'MODE' IS READ/ONLY` (037E) | `DMSMOD:00326000-00327000` |
+| Disk blocks | 800-byte blocks; V file records are stored back to back with a 2-byte length prefix (§13) | `FSTB` / measured |
+
+---
+
+## 4. Record order
+
+A non-transient MODULE has **two or three** records, in this order:
+
+| # | Record | Length | Present | Source |
+|---|---|---|---|---|
+| 1 | header | exactly 80 | always | `DMSMOD:00289000-00299000` |
+| 2 | image `FROM..TO` | `TO-FROM`, split in records of at most 65535 | always (TO > FROM, else error 84) | `DMSMOD:00300000-00311000` |
+| 3 | loader table | `TBENT × 20` | only if `TBENT ≠ 0` (not for `NOMAP`) | `DMSMOD:00312000-00322000` |
+
+The first record is read into a buffer first; its fields decide how many bytes the image and table records contain (§5). A reader must therefore walk records by the header, not by count: `LOADMOD` reads `LASTLOC-FRSTLOC` bytes in chunks of at most 65535, then `TBENT × 20` bytes (`DMSMOD:00443000-00466000`).
+
+Measured record lengths: `rc12` 80/8/60; `adcon` 80/56/100; `big` 80/4008/60; `huge` 80/65535/4473/60 (the image is split in two records). `NOMAP`: 80/56 (`probes/genmod-opts/g3`). Records of one file are stored in this order and nothing else follows: the last record is the table (or the image).
+
+---
+
+## 5. Header record (80 bytes)
+
+The header is a verbatim copy of 80 bytes of the CMS nucleus constant area starting at `STRTADDR`, with `TBENT` replaced by the count from the register: `MVC 0(80,R9),STRTADDR` (`DMSMOD:00293000`), `STH R8,TBENT-STRTADDR(R9)` (`DMSMOD:00294000`), written as 80 bytes (`DMSMOD:00295000`). `LOADMOD` copies only some of the fields back (last column); everything else is ignored on read.
+
+| off | len | field | content (measured) | read by `LOADMOD` | source |
+|---|---|---|---|---|---|
+| +0 | 4 | `STRTADDR` | start/entry address (§8) | yes → `STRTADDR` | `NUCON:00252100`; `DMSMOD:00375000`, `00430000` |
+| +4 | 4 | `FRSTLOC` | address of the first image byte | yes (load address) | `NUCON:00252200`; `DMSMOD:00376000`, `00442000` |
+| +8 | 4 | `LASTLOC` | address after the last image byte (exclusive) | yes | `NUCON:00252300`; `DMSMOD:00376000`, `00442000` |
+| +12 | 4 | `LOCCNT` | loader location counter, the end of the loaded area (doubleword aligned) | yes → `LOCCNT` | `NUCON:00252400`; `DMSMOD:00431000` |
+| +16 | 4 | `LDRADDR` | stale loader return address; constant `00F82774` in every file of this build | no | `NUCON:00252500` |
+| +20 | 4 | `LDRRTCD` | loader return code; `0` in all measured files | no | `NUCON:00252600` |
+| +24 | 8 | `PSW` | `0000000000000161` in all measured files; `EXEC2` stores R0 into `PSW+4` (+28..+31), so the value is a stale R0 from the `START (NO` call | no | `NUCON:00252700`; `DMSLDR:00262000` |
+| +32 | 1 | `FLAG1` | see below | bit `X'01'` (`SYSTEM`) tested | `LDRST:00010000-00018100`; `DMSMOD:00479000` |
+| +33 | 1 | `FLAG2` | see below | bit `X'80'` (`STRINITC`) tested | `LDRST:00020000-00029000`; `DMSMOD:00467000` |
+| +34 | 2 | `TBLCT` | loader-table count during the load (3 for one deck: `NUCON`, `SYSREF`, the CSECT); equals `TBENT` unless `NOMAP` | no | `DMSLDR:01382000`, `NUCON:00252800` |
+| +36 | 4 | `PRHOLD` | pseudo-register counter; `0` | no | `NUCON:00252900`; `DMSLDR:01402000` |
+| +40 | 2 | `TBENT` | number of 20-byte entries in record 3; `0` with `NOMAP` or transient | yes | `NUCON:00262000`; `DMSMOD:00294000`, `00432000` |
+| +42 | 1 | `UNRES` | `X'80'` if undefined names remained at the end of the load; `0` otherwise | no | `NUCON:00263050`; `DMSLDR:01413000` |
+| +43 | 1 | `MODFLGS` | see below | yes (DOS/OS check) | `NUCON:00263150-00263450`; `DMSMOD:00629000-00631000` |
+| +44 | 4 | `GET1` | stale; `02C5E2C4` (`X'02' 'ESD'`, the last card type seen) in every measured file | no | `NUCON:00264000` |
+| +48 | 8 | `DSYM` | private-code symbol work area; `000000000000020C` | no | `NUCON:00265000` |
+| +56 | 4 | `JSYM` | `00000014` | no | `NUCON:00266000` |
+| +60 | 8 | `NXTSYM` | next unique symbol, `Z000002 ` (`E9F0F0F0F0F0F240`) | no | `NUCON:00267000` |
+| +68 | 4 | `ALIASENT` | `0` | no | `NUCON:00269000` |
+| +72 | 4 | `DYNAEND` | `0` | no | `NUCON:00269100` |
+| +76 | 4 | `OSMODLDW` | `0` | no | `NUCON:00271100` |
+
+Bytes +16..+39 and +44..+79 were bit-identical in all 28 measured MODULE files (`fixtures/**/*.module.dump`), apart from the fields in the table that vary by design (`+0..+15`, `FLAG1/2`, `TBLCT`, `TBENT`, `MODFLGS`). A writer that needs byte-identity with this guest emits them as constants (§15).
+
+**`FLAG1`** (`LDRST:00010000-00018100`; written from the loader at the end of the load, `DMSLDR:01380000-01381000`):
+
+| bit | name | meaning | observed |
+|---|---|---|---|
+| `X'80'` | `ABSOLUTE` | absolute load | never set |
+| `X'40'` | `FSTXTADR` | first text address saved (set at the first TXT card, `DMSLDR:01092000-01095000`) | set in every file |
+| `X'20'` | `COMMONEX` | common entries exist | never |
+| `X'10'` | `PREXIST` | private-code entries exist | never |
+| `X'08'` | `ENDCDADR` | an END-card address or `RESET` fixed the entry (§8) | set for `END E4` and `RESET` (`FLAG1 = 4C`) |
+| `X'04'` | `NOERASE` | do not erase the LOAD MAP | set (`FLAG1 = 44`), set by `LOADMOD` for the running state too (`DMSMOD:00441000`) |
+| `X'02'` | `WORKFILE` | work file exists | never |
+| `X'01'` | `NODUP` | no message 202W; **GENMOD `(SYSTEM` sets this same bit** (`OI LDRFLAGS,SYSTEM`, `SYSTEM EQU X'01'`) | `FLAG1 = 45` with `SYSTEM` |
+
+**`FLAG2`** (`LDRST:00020000-00029000`): `X'80'` `STRINITC` call `STRINIT` at `LOADMOD` time; `X'40'` `NOMAP`; `X'20'` `APRILB`; `X'10'` `NOAUTO`; `X'08'` `TYPE`; `X'04'` `NOREP`; `X'02'` `NOINV`; `X'01'` `NOLIBE`. Measured: `X'80'` when the image starts at the user area (`FROM` not given, or the first entry is at `X'20000'`), `X'00'` otherwise (§6).
+
+**`MODFLGS`** (`NUCON:00263200-00263450`): `X'80'` `NOMAP`, `X'40'` `CLEAR` option, `X'20'` module generated with `DOS`, `X'10'` generated with `ALL`, `X'08'` `SYSLOAD`, `X'04'` call from `DMSMDP`. GENMOD sets the byte to `0` and then applies `NOMAP`/`MAP`/`DOS`/`OS`/`ALL` (`DMSMOD:00169000`, `00680000-00695000`). Measured: `NOMAP` → `X'80'`, `ALL` → `X'10'`, `DOS` → `X'20'`, `OS`, `STR`, `NOSTR`, `MAP` → `X'00'`.
+
+Example, `rc12` (`fixtures/rc12/oracle/rc12.module.recs`, record 1, 80 bytes):
+
+```
+00020000 00020000 00020008 00020008   STRTADDR FRSTLOC LASTLOC LOCCNT
+00F82774 00000000 00000000 00000161   LDRADDR LDRRTCD PSW
+44 80 0003 00000000                    FLAG1 FLAG2 TBLCT PRHOLD
+0003 00 00 02C5E2C4                    TBENT UNRES MODFLGS GET1
+000000000000020C 00000014 E9F0F0F0F0F0F240  DSYM JSYM NXTSYM
+00000000 00000000 00000000             ALIASENT DYNAEND OSMODLDW
+```
+
+---
+
+## 6. Image records: `FROM`..`TO`, gaps
+
+The image is the storage content from `FRSTLOC` up to, not including, `LASTLOC`. It is copied from storage at the address, not rebuilt from the TEXT decks, so it contains what the loader and the earlier storage state left in it.
+
+### 6.1 `FROM` and `TO`
+
+| Rule | Source |
+|---|---|
+| `FROM` and `TO` take **loader-table entry names**, not addresses. A hex address gives `ENTRY POINT … NOT FOUND` (RC 40). | `DMSMOD:00224000-00238000`, `00563000` |
+| `TO` default is `LOCCNT` (end of the loaded area) | `DMSMOD:00204000` |
+| `FROM` default: if no `FROM`, **the entry whose name equals the module name**, if there is one; else the **third entry from the top of the loader table** (`ALDRTBLS-60`), the first *defined* entry (entries 1 and 2 are `NUCON` and `SYSREF`). With no module name given, the module name becomes that entry's name. | `DMSMOD:00242000-00259000` |
+| `TO ≤ FROM` → `INVALID USE OF FROM AND TO OPTIONS` (RC 24) | `DMSMOD:00261000-00264000`, `00581000` |
+| nothing loaded (table count ≤ 2) or location counter not moved → `NO FILES LOADED` (RC 40) | `DMSMOD:00162000-00166000` |
+| image length > 65535 → several records of 65535, last one the remainder | `DMSMOD:00300000-00311000` |
+| `FROM`/`TO` use the entry's address value, high byte cleared | `DMSMOD:00230000-00231000`, `00236000-00237000` |
+
+Measured (`probes/genmod-opts`, `genmod-name`, `genmod-entry`; `adcon` image 0x38 bytes at `X'20000'`: ADMAIN 20000, ADSUB 20028, ADDAT 20030):
+
+| Variant | `FRSTLOC` | `LASTLOC` | `FLAG2` | records |
+|---|---|---|---|---|
+| default | 20000 | 20038 | `80` | 80/56/100 |
+| `FROM ADSUB` | 20028 | 20038 | `00` | 80/16/100 |
+| `FROM ADSUB TO ADDAT` | 20028 | 20030 | `00` | 80/8/100 |
+| `FROM ADDAT` | 20030 | 20038 | `00` | 80/8/100 |
+| `TO ADDAT` | 20000 | 20030 | `80` | 80/48/100 |
+| `FROM ADDAT TO ADDAT` | error: `INVALID USE OF FROM AND TO OPTIONS` | | | |
+| `FROM ADDAT TO ADSUB` | same error | | | |
+| `FROM NOSUCH` | error: `ENTRY POINT NOSUCH NOT FOUND` | | | |
+| module `E2` (CSECTs E1 E2 E3 at 20000/20008/20010), no `FROM` | 20008 | 20018 | `00` | 80/16/100 |
+| module `ZZ` (no entry of that name) | 20000 | 20018 | `80` | 80/24/100 |
+
+`STRTADDR` is independent of `FROM` (always the entry address, §8): `FROM ADSUB` writes `STRTADDR = 20000` with an image that starts at 20028 and does not contain it. `LOADMOD` copies the header values verbatim, so such a file loads but its start address lies outside the image (the run was not tested; see §16).
+
+**Pitfall — entry created early by `RESET`.** `(RESET name)` creates the entry in the loader table at option time, before the first ESD. It becomes the first defined entry, hence the default `FROM`. Measured: `load e1 e2 e3 (reset e3` then `genmod x3` → `FRSTLOC 20010`, image 8 bytes, `STRTADDR 20010`; `reset e2` → `FRSTLOC 20008`. `MODMAP` of the first file prints `E2 E1 E3 SYSREF NUCON`: the table is in reverse definition order (§7). Do not assume the default `FROM` is the lowest address.
+
+### 6.2 `STRINIT` flag
+
+If `FROM` is the start of the user area (`AUSRAREA`) and `NOSTR` was not given, GENMOD sets `FLAG2 X'80'`; with an explicit `STR` it is set regardless (`DMSMOD:00270000-00277000`; `AUSRAREA` is the nucleus constant `V(INITSUB)`, `NUCON:00232000`). `LOADMOD` then runs `STRINIT` unless the SUBSET flag is on (`DMSMOD:00467000-00469000`). Measured: default `80`; `STR` `80`; `NOSTR` `00`; `ORIGIN 30000` `00`; any `FROM` ≠ user area `00`.
+
+### 6.3 Gaps and padding
+
+The loader writes only TXT data and aligns each CSECT start to a doubleword (`DMSLDR:00729000-00732000`); the location counter is rounded to a doubleword at `START (NO)` (`DMSLDR:00263000-00266000`). Bytes the TEXT decks do not write are **whatever was in storage**:
+
+- Alignment padding inside a CSECT is written by TXT (assembler zeros) and is zero.
+- A gap between CSECTs and the tail up to `LOCCNT` are not written by the loader. With `LOAD (CLEAR` (sets `MODFLGS X'40'`, `DMSLSB:00668300`; after option parsing `CLRCOR` releases and clears storage from the location counter up to `FREELOWE`, `DMSLSB:00577400-00590500`) they are zero. With `NOCLEAR` they hold the previous contents.
+
+Measured (`probes/genmod-gap/i0`): after a deck that fills storage with `X'FF'`, a `NOCLEAR` load of `adcon` leaves the CSECT-internal pad zero but the inter-CSECT gap (offsets 0x24-0x27) and the tail (0x34-0x37) read `FFFFFFFF` in the MODULE. With `CLEAR` they are zero. A writer produces zeros (equivalent to `CLEAR`).
+
+### 6.4 `ORIGIN`
+
+`LOAD (ORIGIN addr` places the first CSECT at `addr` (hex, `DMSLSB:00603000-00618000`); the loader table, `STRTADDR`, `FRSTLOC`, `LASTLOC`, `LOCCNT` and all absolute adcons follow. Measured (`probes/genmod-origin/h0`, `origin 30000`): header `30000/30000/30038/30038`, `FLAG2 00` (not the user area), image identical to the 20000 one except for the adcons (`ACON 00030030`, `VCON 00030028`). `ORIGIN TRANS` places the module at `X'E000'` (§12).
+
+---
+
+## 7. Loader table (record 3)
+
+`TBENT` entries of 20 bytes, written from the **lowest address** of the loader table up to the top (`DMSMOD:00312000-00322000`): `LDR TBL BOTTOM = ALDRTBLS − TBENT×20`. Entries are added downwards as they are defined, so the file holds them in **reverse definition order**; the last two entries are always `SYSREF` (`000600`) and `NUCON` (`000000`), and the first user entry is the third from the end. `LOADMOD` reads the record back to the same place (`DMSMOD:00455000-00466000`); `MODMAP` types the entries (`DMSMDP:00103000-00112000`, `LOADMOD` call with `MDPCALL`).
+
+| off | len | field | meaning | source |
+|---|---|---|---|---|
+| +0 | 8 | name | EBCDIC, blank padded | `LDRST:00085050` `REFNAME` |
+| +8 | 1 | `REFLG1` | flag: `00` defined; `X'80'` undefined; `81` CXD; `82` common; `83` weak extern; `7C..7F` private code (alignment); bit `X'10'` non-obligatory (LIBE) | `LDRST:00085060-00085150` |
+| +9 | 3 | `REFINFO` | relocation factor (SD), or length (common/PR) | `LDRST:00085170` |
+| +12 | 4 | value | absolute address (3 significant bytes; high byte 0) | `LDRST:00085180` (`REFVAL EQU 13`) |
+| +16 | 1 | `REFLG2` | flag byte two: `REFCSD` (CSECT entry), `REFICS` (ICS waiting for a match), `REFNEG` (negative relocation factor), `REFLBT` (found in the library search). Bit values are not in the macro copies read; measured: `X'02'` for CSECT entries, `0` for others, so `REFCSD = X'02'` | `LDRST:00085190`; `DMSLDR:00727500-00727800`, `00879000`, `01414000` (equates not located) |
+| +17 | 3 | `REFADDR` | ICS length while an ICS request waits; else `0` | `DMSLDR:00727200` |
+
+Measured (`adcon`, 100 bytes = 5 entries, table order):
+
+```
+ADSUB    00 020028  00020028  02 000000     (SD, relocation 020028, value 020028)
+ADDAT    00 000000  00020030  00 000000     (LD defined in ADSUB, not a CSECT)
+ADMAIN   00 020000  00020000  02 000000
+SYSREF   00 000600  00000600  00 000000
+NUCON    00 000000  00000000  00 000000
+```
+
+`MODMAP ADMAIN` prints `ADSUB 020028`, `ADDAT 020030`, `ADMAIN 020000`, `SYSREF 000600`, `NUCON 000000` (the same order). Entries for `EXTRN` names exist from the ESD card that mentions them (`ADDAT` and `ADSUB` were created while `ADMAIN`'s ESD was read), so the definition order is the order of first mention.
+
+The table is also the LOAD MAP source. `LOAD` writes the map to the file `LOAD MAP A` (F 80), not to the terminal unless `TYPE` is set (`TYPE load map a` shows it):
+
+```
+ ADMAIN   SD 020000
+ ADSUB    SD 020028
+ ADDAT       020030
+```
+
+Format: a blank, the 8-byte name, ` SD ` for a section definition or four blanks for other entries, then the 6-hex-digit address (`DMSLIO:00151000-00160000`, `ENTPNT`). Invalid cards appear in the map as ` INVALID CARD - <card>` (`DMSLIO:00388000-00389000`). Undefined names are reported at the end: `THE FOLLOWING NAMES ARE UNDEFINED:` (§8).
+
+Table size: `LOADMOD` refuses a table larger than the loader-table pages (`DMSMOD:00436000-00440000`, `LOADER TABLE OVERFLOW`, message 116S).
+
+`NOMAP` (`GENMOD (NOMAP`, or `LOAD … (NOMAP`) writes no record 3, `TBENT = 0`, `MODFLGS X'80'`; `MODMAP` then answers `NO LOAD MAP AVAILABLE` (`DMSMOD:00370000-00373000`).
+
+---
+
+## 8. Start / entry
+
+`STRTADDR` (header +0) is set when the load terminates (`DMSLDR:01376000-01379000`), from the working variable `BRAD`. `GENMOD` itself first issues `START (NO` to finish the load (`DMSMOD:00171000-00173000`), so `STRTADDR` is the value the loader would branch to. What sets `BRAD`, in the order the loader sees it:
+
+| Rule | Effect | Source | Measured |
+|---|---|---|---|
+| first TXT card address (`FSTXTADR`) | default entry: the address of the first TXT data, **not** the first CSECT | `DMSLDR:01092000-01095000` | `ICS` probe: `RESV` (16-byte ICS reserve, no text) at 20000, `RC12` at 20010; `START` ran `RC12` (RC 12) |
+| END card with an address (`END name`), first one only | sets `BRAD`, then `ENDCDADR` blocks further END addresses | `DMSLDR:01295000-01316000` | `load e1 e4 e3`: `STRTADDR 20008` (E4's END), RC 4 |
+| `LDT name` card (only if a name is given) | sets `BRAD` unconditionally | `DMSLDR:01327000-01333000` | `LDT E3` in a TEXT file: RC 3 |
+| `ENTRY name` card (plain card, scanned by `DMSSCN`) | remembered in `ENTADR`; at terminate `BRAD` = that entry's address, overriding all of the above | `DMSLDR:01843000-01863000`, `01361000-01375000` | `ENTRY E3` file: RC 3 (either position) |
+| `LOAD … (RESET name` / `RESET *` | clears `STRTADDR`/`BRAD`/`ENDCDADR`/`FSTXTADR`, sets the entry name, sets `ENDCDADR+FSTXTADR` so END addresses and the first TXT address no longer apply; plain `ENTRY` cards are ignored while `RESET` is on | `DMSLSB:00640000-00657000`, `DMSLDR:01860000-01861000` | `reset e3` → RC 3; `reset e2` → RC 2 |
+| entry that carries the signature `CMS"XEQ"` at +4 | the module's own initializer is entered, the real start address is stored at +12 | `DMSLDR:01367000-01375000`, `00248000-00254000` | source only |
+| none of the above, `BRAD = 0` | the third loader-table entry (first program loaded) | `DMSLDR:00239000-00241000`, `00368000-00370000` | source only |
+
+`START name` selects another entry after the load: `START` looks the name up in the loader table (`DMSLDR:00229000-00246000`, `C6AD3`); `START *` and `START` are the default. `START (NO` (used by `GENMOD`) skips execution. Measured on the `ICS` probe: `START` with no name ran `RC12` (RC 12) although the first CSECT, `RESV`, comes first; the `RESV` reservation carries no text, so the first TXT card is `RC12`'s.
+
+**Execution of a MODULE:** `LOADMOD` copies `STRTADDR` from the header; the module is run by the name `name` typed as a command. The start address is checked: if the first halfword there is `X'0000'` `START` fails with `ENTRY POINT NOT DEFINED` (455E; `DMSLDR:00255000-00258000`, `00275000`). On entry `R15` holds the entry address: the `adcon` fixture builds its base register with `LR 12,15` and ran correctly. Other registers were not measured.
+
+**Undefined names and the return code:** at terminate, undefined entries are listed under `THE FOLLOWING NAMES ARE UNDEFINED:`, `UNRES` is set and the load return code is 4; `START` is still allowed for RC ≤ 4 and refused above (`DMSLDR:01405000-01447000`). Measured: `(RESET E9` (an undefined entry name) → RC 4, `NO ENTRY POINT DEFINED.` (RC 40) on the following `START`.
+
+---
+
+## 9. Relocation (no RLDSAVE)
+
+**A MODULE contains no relocation information.** The loader applies all relocation at load time and the module is loaded at exactly the address stored in the header:
+
+- Every address constant is resolved to an **absolute address at the load address** while `LOAD` runs (relocation factor = load address of the CSECT − assembled address of the ESD item, `DMSLDR:00855000-00880000`, `RLD` pass `DMSLDR:01176000-01258000`). For a V-constant the value of the entry; for an A-constant of an external, the entry address; an unresolved reference stays zero.
+- `LOADMOD` stores the image back at `FRSTLOC` unchanged (`DMSMOD:00442000-00454000`); there is no relocation step and no way to load a MODULE elsewhere.
+- **R6 has no `RLDSAVE`**: GENMOD rejects it (`INVALID OPTION RLDSAVE`, RC 24, measured; the option table `DMSMOD:00676000-00695000` has `FROM TO NOMAP MAP STR NOSTR SYSTEM OS DOS ALL` only). The brief's "relocation without RLDSAVE" is therefore the only mode. This is a divergence from later CMS releases (§17).
+
+`adcon` fixture (two decks: `ADMAIN` with an A-constant `ACON DC A(ADDAT)` and a V-constant `VCON DC V(ADSUB)`; `ADSUB` with `ENTRY ADDAT` and `ADDAT DC F'7'`; `ADMAIN` calls `ADSUB` through the V-constant, `ADSUB` loads `ADDAT` through the A-constant and returns RC 7):
+
+| addr | content | meaning |
+|---|---|---|
+| 20000 | `ADMAIN` code | |
+| 20020 | `00020030` | `ACON` = absolute address of `ADDAT` |
+| 20024 | `00020028` | `VCON` = absolute address of `ADSUB` |
+| 20028 | `ADSUB` code | |
+| 20030 | `00000007` | `ADDAT` |
+
+The deck's own ESD/TXT/RLD cards are in `fixtures/adcon/admain.text` and `adsub.text`; the console log `fixtures/adcon/oracle/console.log` shows `Ready(00007);`.
+
+To produce such a file a linker must lay out the CSECTs from `20000` upwards (each starting on a doubleword), apply all RLD items to the image, and write header, image and (optionally) table.
+
+---
+
+## 10. Loader input: TEXT deck cards
+
+The loader reads 80-byte records of a `TEXT` file. A loader card has `X'02'` in column 1 and a three-letter type in columns 2-4; the type constants are compared as four-byte words (`DMSLDR:01706000-01726150`). The dispatch order in the card loop is SLC, ICS, ESD, TXT, REP, RLD, END, LDT, SPB, then anything else (`CTLCRD1`).
+
+| Card (cols 1-4) | Accepted? | Effect | Source | Measured |
+|---|---|---|---|---|
+| `X'02' ESD` | yes | CSECT/LD/ER/CM/PR items; types 0 `SD`, 1 `LD`, 2 `ER`, 4 `PC` (treated as CSECT), 5 `CM`, 6 `PR`; 3 and 7 are invalid cards; X'0A' weak extern | `DMSLDR:00757000-00945000`, table `01800000-01808000` | all fixtures |
+| `X'02' TXT` | yes | data bytes loaded at `ESID relocation + address`; count in cols 11-12, ESID cols 15-16, data cols 17-72 | `DMSLDR:01041000-01100000` | all fixtures |
+| `X'02' RLD` | yes | queued in free storage, applied at END (§9) | `DMSLDR:01160000-01175000`, `01176000-01258000` | `adcon` |
+| `X'02' END` | yes | applies the queued RLDs; an address (cols 6-12) sets the entry if none was set by an earlier END (§8); a length updates the location counter (`DMSLDR:01297000-01303000`) | `DMSLDR:01295000-01316000` | `load e1 e4 e3` |
+| `X'02' ICS` | yes | include control section: reserves `length` bytes under a name (name cols 17-24, hex length cols 25-28); a comma in col 16 starts a new CSECT, otherwise it waits for a matching CSECT | `DMSLDR:00714000-00749000`, `00727300-00727800` | `probes/ctl-ics`: map `RESV SD 020000`, `RC12 SD 020010` |
+| `X'02' REP` | yes | patches storage: address cols 7-12, ESID cols 15-16, then hex data from col 17 with `,` between halfwords; the card is echoed unless `NOREP` | `DMSLDR:01109000-01148000` | `probes/crep.text`: `LA 15,12` patched to `LA 15,13`, run RC 13 |
+| `X'02' SLC` | yes | set location counter to the address in cols 7-12 | `DMSLDR:00660000-00705000`, `00670000` | `SLC 030000` → `E2 SD 030000` |
+| `X'02' SPB` | yes | set location counter to the next 4K boundary | `DMSLDR:01455000-01460000` | `E2 SD 021000` after `SPB` |
+| `X'02' LDT` | yes | `LDT name` (name from col 17) sets the start; in a TEXT file the card is otherwise ignored (no library search, since the file type is TEXT) | `DMSLDR:01327000-01336000` | `LDT E3` → RC 3 |
+| `X'02' SYM` | **no** | falls to `CTLCRD1` → ` INVALID CARD -  SYM` in the map; the load continues (RC 0) | `DMSLDR:01832000-01851000` | `probes/ctl-sym.log` |
+| `X'02' ZZZ` (any unknown type) | **no** | same as `SYM` | same | `probes/ctl-zzz.log` |
+| plain `ENTRY name` (no X'02') | yes | see §8 | `DMSLDR:01843000-01875000` | `entry-ctlcard.log` |
+| plain `LIBRARY …` | yes | handled in `CTLLIB` (text-library list), not exercised | `DMSLDR:01845000-01846000` | not measured |
+| any other plain card | no | ` INVALID CARD - <card text>` in the map unless `NOINV` | `DMSLDR:01847000-01851000` | `ctl-plain.log` |
+
+An SPB before a CSECT moves it to the next page; SLC and ORIGIN move it to an address (§6.4). The loader ignores everything after `END` of the current deck (the ESID table is cleared, `DMSLDR:01317000-01319000`), so several decks follow each other without separators.
+
+LOAD/GENMOD options (parsed in `DMSLSB:00660000-00695000`, `DMSMOD:00676000-00695000`):
+
+| Command | Options |
+|---|---|
+| `LOAD` / `INCLUDE` | `RESET [name|*]`, `NOAUTO`, `AUTO`, `NOCLEAR`, `CLEAR`, `START`, `NOMAP`, `MAP`, `ORIGIN addr|TRANS`, `LIBE`/`NOLIBE`, `TYPE`/`NOTYPE`, `NOINV`/`INV`, `NOREP`/`REP`, `DUP`/`NODUP`. `NOSTART` is invalid (measured). |
+| `GENMOD` | `FROM name`, `TO name`, `NOMAP`, `MAP`, `STR`, `NOSTR`, `SYSTEM`, `OS`, `DOS`, `ALL`. No `RLDSAVE`. |
+
+Duplicate-CSECT and undefined-name diagnostics (`202W`, `THE FOLLOWING NAMES ARE UNDEFINED`) are loader messages; only the map file and the return code reflect them.
+
+---
+
+## 11. User area and addresses
+
+| Item | Value | Source |
+|---|---|---|
+| Start of the user area (`AUSRAREA`) | `X'20000'` in this build (`V(INITSUB)`, a CMS nucleus symbol) | `NUCON:00232000`; measured: first CSECT of every `LOAD` at `020000` |
+| TXT below the user area | allowed only inside the transient area; anything else is a fatal loader overlay error (`DMSLDR:01085000-01091000`); TXT must also stay below `FREELOWE` (`DMSLDR:01072000-01084000`) | `DMSLDR:01085000-01091000` |
+| Upper limit | `LASTLOC` must not reach the free-storage low extent (`FREELOWE`), else `STORAGE EXCEEDED` (error 109) | `DMSMOD:00426000-00427000`, `DMSLDR:01072000-01084000` |
+| SUBSET mode | with the SUBSET flag on, `LOADMOD` refuses a module whose `FRSTLOC` is not below the user area (`WOULD OVERLAY VALID TEXT`) | `DMSMOD:00375000-00383000` |
+| Transient area | `X'E000'` start (`ADTRANS`), end `X'10000'` | `DMSLSB:00698100-00698200`, `DMSMOD:00653000` |
+
+---
+
+## 12. Transient and `SYSTEM` modules (F format)
+
+A module whose first location is the transient area (`FRSTLOC = X'E000'`, `LOAD (ORIGIN TRANS`) is treated specially (`DMSMOD:00278000-00288000`): `TBENT := 0` (no table). With `SYSTEM` and without `STR`, the module is written as an **F-format single record with no header** (`DMSMOD:00282000-00288000`, `FV = F`), at most 8192 bytes; `LOADMOD` recognises such a file by `FV = F`, one record, ≤ 8192 bytes (`DMSMOD:00396500-00424000`) and reads it to `X'E000'`.
+
+Measured (`probes/genmod-trans`, `load rc12 (clear map origin trans`, GENMOD directly after LOAD — other commands such as `TYPE` overwrite the transient area):
+
+| Command | File | Header | Records |
+|---|---|---|---|
+| `genmod t1 (system` | `F`, LRECL 8 | none | `41F0000C07FE0000` (8 bytes: `LA 15,12 / BR 14`), run RC 12 |
+| `genmod t2` | `V` | `E000/E000/E008/E008`, `FLAG1 44`, `FLAG2 00`, `TBENT 0`, `TBLCT 3` | 80 + 8 |
+| `genmod t3 (system str` | `V` | same, `FLAG1 45`, `FLAG2 80` | 80 + 8 |
+
+A host linker for user programs (`ORIGIN` = user area) produces the V form of §4-§7. The transient F form is documented for completeness and was not needed by the fixtures.
+
+---
+
+## 13. DISK DUMP card format
+
+`DISK DUMP fn ft fm` punches the file as a stream of 80-byte cards; `DISK LOAD` reads them back (`DMSDSK:00228000-00320000` and `00343000-00408000`; the format is documented in the module at `DMSDSK:00614000-00629000`).
+
+### 13.1 Data card
+
+| col | len | field | content | source |
+|---|---|---|---|---|
+| 1 | 1 | | `X'02'` | `DMSDSK:00618000` |
+| 2-4 | 3 | | `CMS` (EBCDIC) | `DMSDSK:00619000` |
+| 5 | 1 | type | blank for data cards; `N` for the end card | `DMSDSK:00288000`, `00316000` |
+| 6-55 | 50 | data | 50 bytes of the file (one 1/16 block) | `DMSDSK:00620000`, `00296000` |
+| 56-57 | 2 | block no. | binary, the 1-based physical block number of this data (a null block is skipped, its number is not reused) | `DMSDSK:00621100`, `00294250-00294300` |
+| 58-76 | 19 | file id | `fn` (8), `ft` (8), mode letter, mode digit, one blank pad | `DMSDSK:00622000` |
+| 77-80 | 4 | sequence | EBCDIC digits, `0001`… counter kept as a packed halfword, so it **wraps modulo 1000** (`0001 … 0999 0000 0001 …`); `DISK LOAD` does not check it | `DMSDSK:00286000-00302000` |
+
+`DISK LOAD` checks only `X'02' CMS` (four bytes, `DMSDSK:00365000-00366000`) and the type byte. Anything else is `INVALID CARD` (message 78E); an end of file before the end card is 77E; an empty reader 205W.
+
+### 13.2 End card
+
+Col 5 = `N`; the 50 data bytes are the FST bytes at FST offsets 20-39 (20 bytes) followed by blanks (30 bytes) (`DMSDSK:00261000`, `00315000-00316000`); `diskdump.py` writes the block number of the last data card (as measured). The FST bytes are the file's attributes; `DISK LOAD` restores 18 of them (offsets 20-37, all but the year) to the new directory entry (`DMSDSK:00398000`).
+
+| FST off | len | field | `rc12 MODULE` example (hex) | source |
+|---|---|---|---|---|
+| 20 | 2 | `FSTWP` write pointer | `0004` | `FSTB` |
+| 22 | 2 | `FSTRP` read pointer | `0001` | |
+| 24 | 2 | `FSTM` mode | `D7F1` (`P1`, the work-file mode) | |
+| 26 | 2 | `FSTIC` item count = number of records (V) or items (F) | `0003` | |
+| 28 | 2 | `FSTFCL` first chain link | `0019` (disk address, not reproducible) | |
+| 30 | 1 | `FSTFV` | `E5` = `V` (`C6` = `F`) | |
+| 31 | 1 | `FSTFB` | `00` | |
+| 32 | 4 | `FSTIL` item length | `00000050` (80 = LRECL of the longest, V) | |
+| 36 | 2 | `FSTDBC` data blocks | `0001` | |
+| 38 | 2 | `FSTYR` year | `F2F6` ("26"; not restored by `DISK LOAD`) | |
+
+### 13.3 Data layout
+
+| File type | Blocks | Data cards |
+|---|---|---|
+| V | the file is whole 800-byte blocks (`FSTDBC`), 16 cards per block; records are stored one after the other, each preceded by a 2-byte big-endian length (the length counts the record only, not the prefix), the rest of the last block is padding, kept verbatim by `diskdump.py` | `DMSDSK:00268000-00270000`, `00291000-00306000` |
+| F | `floor(bytes/800)` full blocks of 16 cards, then a remainder of `ceil(rest/50)` cards | `DMSDSK:00271000-00281000`, `00307000-00310000` |
+
+`DISK DUMP` of a V file forces the FST so that the blocks are read as 800-byte fixed items (`DMSDSK:00262000-00285300`), so the dump contains the raw blocks. `DISK LOAD` writes the blocks back as a work file and then rewrites the directory entry from the end card (`DMSDSK:00388000-00408000`).
+
+### 13.4 `ld370/tests/cms/diskdump.py`
+
+`diskdump.py` decodes a deck into the fileid, FST bytes and records (with their record lengths) and encodes records into a deck that `DISK LOAD` accepts. Round trips were checked byte for byte:
+
+- decode → encode of every measured deck (F-80 `*.text.dump` and V `*.module.dump`, 35 cases, including synthetic ones for the sequence wrap and for multi-record images),
+- a DISK LOAD of the re-encoded `rc12`, `big` (4008-byte image, 6 blocks) and `huge` (65535-byte record, 88 blocks, 1408 data cards) decks on the guest, each of which then ran with the original return code.
+
+Usage: `diskdump.py decode DECK [-o RECS]`, `encode RECS -o DECK`, `roundtrip DECK…`, `selftest` (`ld370/tests/cms/README.md`).
+
+---
+
+## 14. Fixtures and measurements
+
+All under `ld370/tests/cms/fixtures/`. Each fixture directory has the assembler source, the as370 TEXT deck, the assembler listing, and `oracle/` with the DISK DUMP of the MODULE and of each TEXT deck, the decoded MODULE records (`*.module.recs`), the load map (`load.map`) and the console log (`console.log`).
+
+| Fixture | Content | Result |
+|---|---|---|
+| `rc12` | `LA 15,12 / BR 14` | console `Ready(00012);`; MODULE 80/8/60 |
+| `adcon` | `ADMAIN` (A-constant `ADDAT`, V-constant `ADSUB`) + `ADSUB` (`ENTRY ADDAT`, returns 7) | console `Ready(00007);`; LOAD MAP `ADMAIN SD 020000 / ADSUB SD 020028 / ADDAT 020030`; MODULE 80/56/100 |
+| `hello` | `hello.c` TEXT with the GCCLIB objects | **open**: not built (§16) |
+| `entry/` | `e1..e4`: four 8-byte CSECTs returning 1..4 | entry rules (§8) |
+| `gap/junk` | deck that fills storage with `X'FF'` | gap rules (§6.3) |
+| `big/` | `BIG` (4008-byte image), `HUGE` (70008-byte image) | multi-block and split-record cases |
+| `probes/` | control-card, option, entry, transient, origin, gap, size and module-name probes; each with the guest log and, for GENMOD probes, the dumps | §6, §8, §10, §12 |
+
+`ld370/tests/cms/mkprobes.py` creates the control-card probe decks from the `rc12` deck.
+
+---
+
+## 15. Non-reproducible
+
+Things a host writer cannot derive from the sources of the load and does not need to for correctness:
+
+| Item | Why | Handling |
+|---|---|---|
+| Header +16 `LDRADDR` (`00F82774`) | stale loader return address of this nucleus build | emit this constant; not read by `LOADMOD` |
+| Header +24..+31 `PSW` (`...0161`) | `R0` at the `START (NO)` call | emit this constant; not read |
+| Header +44..+79 (`GET1`, `DSYM`, `JSYM`, `NXTSYM`, …) | symbol-generator state left over from `DMSLSY` and the last card type | constants of this build; identical in all 28 measured files |
+| `FSTFCL`, `FSTYR`, disk block numbers | disk addresses and dates of the dumping system | not part of the MODULE; the deck's end card carries them (`diskdump.py` takes them from the input) |
+| Gap and tail bytes of the image | content of storage before the load | zero (as with `CLEAR`) |
+| LOAD MAP | a separate file, not in the MODULE | n/a |
+
+---
+
+## 16. Open
+
+| # | Question | Why open |
+|---|---|---|
+| 1 | `hello` fixture: TEXT of `hello.c` plus GCCLIB objects, oracle MODULE | the GCCLIB objects and a `-mcms` hello were not available; no deliverable existed to build against |
+| 2 | ESD/TXT/RLD card column layouts are documented from `DMSLDR` only (§10); only `rc12`/`adcon` decks were measured | the as370 decks are the oracle for these cards (`internals/object-module-format.md`) |
+| 3 | `ICS` without a comma (match-waiting mode) | not measured; logic read in `DMSLDR:00727300-00727500` |
+| 4 | `LDT` in a non-TEXT file, `LIBRARY`, `NOAUTO`/`LIBE` behaviour, text libraries | not measured; not needed for a link without libraries |
+| 5 | `LOADMOD` of a header whose `STRTADDR` lies outside the image (`FROM ADSUB`) | produced (`g1`), not executed |
+| 6 | F-format non-transient module | not producible with `GENMOD` (the F form is only for transient `SYSTEM`) |
+| 7 | Precedence between `LDT name` and an END-card address in the same load | source only (`LDT` writes `BRAD` unconditionally, END only if `ENDCDADR` is clear) |
+| 8 | `REFLG2` bit values other than `X'02'` | equates not in the macro copies read |
+| 9 | `DMSLIO`/`DMSLSB`/`DMSLOA`/`DMSLGT` update texts were not read in detail | only the sections that define the MODULE content were needed |
+| 10 | Behaviour when the module is run from a different user area (SUBSET) | `DMSMOD:00375000-00383000`, not measured |
+
+---
+
+## 17. Divergences (from the brief, from the manuals, from later CMS)
+
+| Topic | Brief / manual | This source | Action |
+|---|---|---|---|
+| `RLDSAVE` | the brief names it as a variant | **absent in R6**: `INVALID OPTION RLDSAVE` (RC 24); no relocation data in the MODULE | emit absolute images only (§9) |
+| Default start | "first CSECT" | **first TXT address** (`FSTXTADR`), overridden by END address / LDT / ENTRY / RESET (§8) | emit `STRTADDR` explicitly |
+| `GENMOD FROM`/`TO` | addresses | **entry names** only; hex addresses are `ENTRY POINT … NOT FOUND` | use names, or no options |
+| Default `FROM` | lowest address | **third loader-table entry**, or the entry named like the module (§6.1) | a module whose name matches a later CSECT starts there |
+| `GENMOD SYSTEM` | own flag | sets `FLAG1 X'01'`, the same bit as `NODUP` | emit as observed |
+| LOAD MAP | console | a file `LOAD MAP A` (F 80), typed only with `TYPE` | n/a |
+| `SYM` card | accepted | **invalid card**, reported in the map, ignored | do not emit `SYM` cards |
+| Sequence number in DISK DUMP | monotonic | **modulo 1000**, four digits | `diskdump.py` wraps |
+| Record count | | two or three records; image split at 65535 | §4 |
+
+---
+
+### Source files cited
+
+On the guest (`MAINT` 393 `MNT393`, mode H; updates MAINT 193 `E1` and MAINT 093 `K1`):
+
+- `DMSMOD ASSEMBLE H1` — `GENMOD` `:00158000-00330000`, `LOADMOD` `:00334000-00504000`, option table `:00676000-00697000`, error texts `:00538000-00622000`, DOS/OS check `:00619000-00652000`.
+- `DMSLDR ASSEMBLE H1` — START/EXEC `:00229000-00276000`, SLC `:00660000-00705000`, ICS `:00714000-00749000`, ESD `:00757000-00945000`, TXT `:01041000-01100000`, REP `:01109000-01148000`, RLD `:01160000-01258000`, END `:01295000-01316000`, LDT `:01327000-01336000`, terminate `:01359000-01447000`, SPB `:01455000-01460000`, `REFADR` `:01549000-01563000`, `CTLCRD1`/`CTLENT` `:01832000-01875000`, card constants `:01706000-01726150`, ESD dispatch `:01800000-01808000`.
+- `DMSLSB ASSEMBLE H1` — `CONSPAR` `:00660000-00695000`, `ORIGIN`/`TRANS` `:00603000-00622000`, `RESET1` `:00640000-00657000`, transient area `:00698100-00698200`.
+- `DMSLIO ASSEMBLE H1` — `ENTPNT` `:00151000-00160000`, `INVTXT` `:00389000`.
+- `DMSDSK ASSEMBLE H1` — `DKDUMP` `:00228000-00320000`, `DKLOAD` `:00343000-00408000`, card format `:00614000-00629000`.
+- `DMSMDP ASSEMBLE H1` — `MODMAP` `:00103000-00148000`.
+- `NUCON MACRO H1` `:00232000`, `:00252000-00271100`; `LDRST MACRO H1` `:00010000-00085190`; `FSTB MACRO H1`; `FVS MACRO H1`.
+
+In this repository:
+
+- `ld370/tests/cms/diskdump.py` — DISK DUMP decoder/encoder; `ld370/tests/cms/mkprobes.py` — probe decks; `ld370/tests/cms/README.md` — procedure.
+- `ld370/tests/cms/fixtures/**` — the decks, listings, oracle MODULE dumps, load maps and console logs.
+- `internals/load-module-format.md` — the MVS load-module reference this document parallels.

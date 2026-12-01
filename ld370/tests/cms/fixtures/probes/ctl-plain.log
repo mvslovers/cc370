@@ -1,0 +1,26 @@
+>> erase CPLAIN text a
+File 'CPLAIN TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:03:22
+
+>> erase E1 text a
+Ready; T=0.01/0.01 14:03:25
+
+>> readcard CPLAIN text a
+Ready; T=0.01/0.01 14:03:31
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:03:37
+
+>> load cplain e1 (clear map
+Ready; T=0.01/0.02 14:03:40
+
+>> start
+Execution begins...
+Ready(00001); T=0.01/0.01 14:03:42
+
+>> load cplain e1 (clear map noinv
+Ready; T=0.01/0.04 14:03:45
+
+>> start
+Execution begins...
+Ready(00001); T=0.01/0.01 14:03:48

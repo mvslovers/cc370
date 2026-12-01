@@ -1,0 +1,33 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:00:23
+
+>> erase E4 text a
+File 'E4 TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:00:25
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:00:28
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:00:34
+
+>> readcard E4 text a
+Ready; T=0.01/0.01 14:00:40
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:00:46
+
+>> load e1 e4 e3 (clear map
+Ready; T=0.01/0.02 14:00:49
+
+>> start
+Execution begins...
+Ready(00004); T=0.01/0.01 14:00:51
+
+>> start e1
+Execution begins...
+Ready(00001); T=0.01/0.01 14:00:54
+
+>> start e3
+Execution begins...
+Ready(00003); T=0.01/0.01 14:00:57
