@@ -85,6 +85,12 @@ extern int i370_enable_pic;
    it arms -Wwritable-data.  */
 #define TARGET_RENT (target_flags & 4)
 
+/* -mcms: the translation unit is for a CMS guest under VM/370, not MVS.  It
+   changes only the OS builtins (__CMS__ instead of __MVS__, system=cms, see
+   mvspdp.h); the prologue/epilogue macros and the @@MAIN stub are emitted as
+   for MVS, the CMS side lives in the macros found through as370 -I.  */
+#define TARGET_CMS (target_flags & 8)
+
 /* Default target switches */
 /* This appears to be what switches
    target char instructions on by default */
@@ -101,6 +107,8 @@ extern int i370_enable_pic;
   { "no-char-instructions", -1, N_("Do not generate char instructions")}, \
   { "rent", 4, N_("Compile for a reentrant module; warn about writable data")}, \
   { "no-rent", -4, N_("Compile for a module that may hold writable data")}, \
+  { "cms", 8, N_("Compile for a CMS guest: predefine __CMS__ instead of __MVS__")}, \
+  { "no-cms", -8, N_("Compile for MVS (the default)")}, \
   { "", TARGET_DEFAULT, 0} }
 
 /* Called by assemble_variable for every variable definition it emits.  */
