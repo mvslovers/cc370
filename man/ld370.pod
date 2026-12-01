@@ -9,6 +9,9 @@ B<ld370> [B<-v>] B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>
 [B<--ac> I<n>] [B<--rent>|B<--norent>] [B<--reus>|B<--noreus>] [B<--refr>]
 [B<--sparse-text>] [B<--map> I<file> [B<--xref>]] I<obj>...
 
+B<ld370> B<--cms-module> [B<--load-address> I<hex>] [B<--entry> I<name>] [B<--allow-unresolved>]
+B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>] I<obj>...
+
 B<ld370> B<--pack> I<member> [I<member> ...] B<-o> I<out> [B<-xmit>] [B<-iebcopy>] [B<--dsn> I<ds>]
 
 =head1 DESCRIPTION
@@ -240,6 +243,39 @@ Every operand after B<--pack> is a member to pack, and a pack links nothing. An
 input file named B<before> B<--pack> (a member to pack as well as an object deck
 or archive), and B<-l> or B<-L> anywhere on the command, are refused (RC=2), as is a B<--pack> naming no member; they used
 to be dropped without a word.
+
+=item B<--cms-module>
+
+Write a B<VM/370 CMS MODULE> instead of an MVS load module: the file CMS
+C<GENMOD> writes and C<LOADMOD> reads. I<out> is the module as a stream of
+records, each a 2-byte big-endian length and its data, with nothing before or
+after (RECFM V; no file-label record). The module is an 80-byte header, the image
+linked for the load address, and the loader table. It holds no relocation data:
+every address constant is final for the load address, because CMS R6 relocates
+at load time and stores the result.
+
+The sections are placed in command-line order, each on a doubleword, from
+C<X'20000'> (or B<--load-address>). The entry point is, in order: B<--entry>; the
+address of the first C<END> card that carries one; the first text card of the
+load. For a module that CMS must load from a deck, wrap it with
+F<ld370/tests/cms/diskdump.py>.
+
+References left unresolved are an error (RC=1), where CMS would load the module
+and report RC 4; with B<--allow-unresolved> the constant stays zero, as CMS
+leaves it. What the writer does not carry is refused, never dropped: private
+code, common, pseudo-registers, weak externals, Q-type and C<CXD> constants,
+subtracted address constants, a section or entry defined twice. The MVS-only
+options (B<--map>, B<--xref>, B<-xmit>, B<-iebcopy>, B<--alias>, B<--dsn>,
+B<--name>, B<--blocksize>, B<--ac>, B<--rent>, B<--norent>, B<--reus>,
+B<--noreus>, B<--refr>, B<--sparse-text>) and B<--pack> are refused with it (RC=2).
+The rules and what was measured: F<internals/cms-module-format.md>, "Writer
+rules".
+
+=item B<--load-address> I<hex>
+
+With B<--cms-module>: the address the module is linked for, in hexadecimal, a
+multiple of 8, from C<20000> (the start of the CMS user area) to C<FFFFFF>.
+Default C<20000>. A module that CMS loads elsewhere is not the same module.
 
 =item B<-v>, B<--verbose>
 

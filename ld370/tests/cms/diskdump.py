@@ -14,6 +14,12 @@ one into the file's records and back again, byte for byte:
 Commands:
     diskdump.py decode DECK [-o RECS]      summary + records (.recs text)
     diskdump.py encode RECS -o DECK        records -> deck for DISK LOAD
+    diskdump.py encode --bin OUT [--fileid FN FT FM] -o DECK
+                                           a V-record stream (ld370 --cms-module
+                                           output: 2-byte big-endian length +
+                                           record, nothing else) -> deck
+    diskdump.py recs --bin OUT [--fileid FN FT FM]
+                                           the same stream as .recs text
     diskdump.py roundtrip DECK...          decode+encode, must be identical
     diskdump.py selftest                   round trips over built-in cases and
                                            every oracle/*.dump next to this file
@@ -226,6 +232,28 @@ def build(fn, ft, fm, records, recfm, lrecl=None, fstm=None, year='26', fcl=0):
     return dp
 
 
+def read_bin(path):
+    """A V-record stream: each record a 2-byte big-endian length and its data."""
+    b = open(path, 'rb').read()
+    recs, p = [], 0
+    while p < len(b):
+        if p + 2 > len(b):
+            raise DumpError('%s: truncated length at byte %d' % (path, p))
+        n = struct.unpack('>H', b[p:p + 2])[0]
+        if p + 2 + n > len(b):
+            raise DumpError('%s: record at byte %d wants %d bytes, %d left' % (path, p, n, len(b) - p - 2))
+        recs.append(b[p + 2:p + 2 + n])
+        p += 2 + n
+    if not recs:
+        raise DumpError('%s: no records' % path)
+    return recs
+
+
+def from_bin(path, fileid=('MODULE', 'MODULE', 'A1')):
+    fn, ft, fm = fileid
+    return build(fn, ft, fm, read_bin(path), 'V')
+
+
 # ---- .recs text form: header lines '# key value', then one hex record/line
 
 def to_recs(dp):
@@ -303,7 +331,10 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     p = sub.add_parser('decode'); p.add_argument('deck'); p.add_argument('-o')
-    p = sub.add_parser('encode'); p.add_argument('recs'); p.add_argument('-o', required=True)
+    p = sub.add_parser('encode'); p.add_argument('recs', nargs='?'); p.add_argument('-o', required=True)
+    p.add_argument('--bin'); p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
+    p = sub.add_parser('recs'); p.add_argument('--bin', required=True)
+    p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
     p = sub.add_parser('roundtrip'); p.add_argument('deck', nargs='+')
     sub.add_parser('selftest')
     a = ap.parse_args(argv)
@@ -316,7 +347,12 @@ def main(argv):
         else:
             sys.stdout.write(txt)
     elif a.cmd == 'encode':
-        open(a.o, 'wb').write(encode(from_recs(open(a.recs).read())))
+        if bool(a.bin) == bool(a.recs):
+            sys.exit('diskdump: encode takes RECS or --bin OUT')
+        dp = from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1')) if a.bin else from_recs(open(a.recs).read())
+        open(a.o, 'wb').write(encode(dp))
+    elif a.cmd == 'recs':
+        sys.stdout.write(to_recs(from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1'))))
     elif a.cmd == 'roundtrip':
         for f in a.deck:
             print('ok', f, describe(roundtrip(open(f, 'rb').read(), f)))

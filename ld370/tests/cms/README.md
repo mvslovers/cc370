@@ -9,6 +9,7 @@ Measurements of the CMS loader and `GENMOD` on VM/370 R6 Community Edition V1 R1
 | Path | Content |
 |---|---|
 | `diskdump.py` | decode a DISK DUMP deck into records, encode records into a deck `DISK LOAD` accepts |
+| `run.sh` | `ld370 --cms-module` regression: links the fixtures and compares the MODULE record by record with the guest's (`sh ld370/tests/cms/run.sh`; also run by CI) |
 | `mkprobes.py` | builds the control-card probe decks in `fixtures/probes/` |
 | `fixtures/rc12/` | `LA 15,12` / `BR 14`; console `Ready(00012);` |
 | `fixtures/adcon/` | two decks with an A-constant and a V-constant across the boundary; console `Ready(00007);` |
@@ -28,12 +29,28 @@ listing (`.lst`) and `oracle/`: `*.module.dump` (DISK DUMP of the MODULE), `*.mo
 2. `LOAD fn ... (CLEAR MAP`, `GENMOD name`, run `name`, `MODMAP name`.
 3. Punch: `devinit 00d io/<tag>.ebc ebcdic` (fresh file per capture), `CP SPOOL PUN CLASS P`,
    `DISK DUMP fn MODULE A`, `CP CLOSE PUN`, then `devinit 00d io/null.ebc ebcdic` to flush.
-   The spool adds banner cards before and a blank card after the deck; `diskdump.py` keeps
+   (The punch is started by the operator for one spool class, `START D CLASS A`: spool the
+   file to that class.)  The spool adds banner cards before and a blank card after the deck; `diskdump.py` keeps
    them apart from the format.
 
 ## diskdump.py
 
     diskdump.py decode DECK [-o RECS]    summary and records
     diskdump.py encode RECS -o DECK      records to a DISK LOAD deck
+    diskdump.py encode --bin OUT [--fileid FN FT FM] -o DECK
+                                         ld370 --cms-module output (2-byte length + record,
+                                         nothing else) to a DISK LOAD deck
+    diskdump.py recs --bin OUT [--fileid FN FT FM]
+                                         the same stream as .recs text
     diskdump.py roundtrip DECK...        decode and encode, must be byte-identical
     diskdump.py selftest                 every *.dump under fixtures/ plus synthetic cases
+
+## Running an ld370 module on the guest
+
+    ld370 --cms-module -o OUT OBJ...
+    diskdump.py encode --bin OUT --fileid FN MODULE A1 -o DECK
+
+Send DECK to the guest reader like a TEXT deck (first card `USERID  MAINTC`), then on the
+guest `DISK LOAD`, `MODMAP fn`, and run `fn`. The logs of the two runs are
+`fixtures/rc12/ld370/console.log` (`Ready(00012);`) and `fixtures/adcon/ld370/console.log`
+(`Ready(00007);`).
