@@ -942,5 +942,36 @@ else
     echo "arith-cc: FAIL ($bad branches on an arithmetic CC, $ltr LTR; want 0 and 5)"; fail=1
 fi
 
+# --- issue #960: a short result is kept sign-extended -------------------------
+# The backend keeps a HImode value in its 32-bit register sign-extended:
+# extendhisi2 emits nothing for the same register and cmphi compares the whole
+# register with CH.  AH, SH, LCR, LPR and BCTR left the 32-bit result, so
+# (short)(a + b) < 0 for a = b = 20000 (40000, as a short -25536) said no, at
+# -O0 as well (AH then CH) as at -O1 (AH then SRL 15,31).  Every one of them
+# must now be followed by SLL r,16 / SRA r,16 on its own register.  The
+# pre-fix cc1 re-extends none of them.
+cat > "$WORK/hi.c" <<'EOF'
+int hlt(short a, short b)  { short s = a + b; return s < 0; }
+int hlt2(short a, short b) { return (short)(a + b) < 0; }
+int hsub(short a, short b) { return (short)(a - b) < 0; }
+int hdec(short a)          { short s = a; s--; return s > 0; }
+int hneg(short a)          { short s = -a; return s < 0; }
+int habs(short a)          { short s = a < 0 ? -a : a; return s < 0; }
+int hinc(short a)          { short s = a; s += 7; return s < 0; }
+EOF
+hifail=0
+for o in -O0 -O1; do
+    compile hi$o "$WORK/hi.c" "$o"
+    r=$(awk '/^ +(AH|SH|LCR|LPR|BCTR) /{ split($2, f, ","); reg = f[1]; want = 2; next }
+             want == 2 { if ($1 == "SLL" && $2 == reg ",16") { want = 1; next } bad++; want = 0 }
+             want == 1 { if ($1 == "SRA" && $2 == reg ",16") { ok++ } else bad++; want = 0 }
+             END { print ok + 0, bad + 0 }' "$WORK/hi$o.s")
+    set -- $r
+    if [ "$2" != 0 ] || [ "$1" -lt 7 ]; then
+        echo "himode-extend: FAIL ($o: $1 producers re-extended, $2 not; want >= 7 and 0)"; hifail=1
+    fi
+done
+[ $hifail = 0 ] && echo "himode-extend: OK (every short add/subtract/negate/abs/decrement re-extends, -O0 and -O1)" || fail=1
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail

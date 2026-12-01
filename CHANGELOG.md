@@ -40,6 +40,14 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
+- **`cc370`: a `short` result is compared as a `short`** (#960). The code
+  generator keeps a `short` in a 32-bit register sign-extended and compares
+  the whole register, but an addition, subtraction, negation, absolute value or
+  decrement left the untruncated 32-bit result there, so
+  `(short)(a + b) < 0` for `a = b = 20000` (a sum of -25536 as a `short`)
+  came out false, at `-O0` as well as `-O1`. Each of these now re-extends its
+  result (8 bytes more per operation; 11 places in the C library). Negation and
+  absolute value also no longer overwrite their input register.
 - **`as370`: a displacement outside 0 to 4095 is diagnosed** (#959). An
   absolute displacement was cut to twelve bits without a word, so `LA 2,-1`
   assembled to `4120 0FFF` and `LA 2,4096` to `4120 0000` at return code 0.
