@@ -1821,6 +1821,93 @@ static int scan_bad_literals(const char *opnd, int line) {
     }
     return bad;
 }
+/* The syntax of a machine instruction's address operand, judged as IFOX00
+ * judges it (cc370#946).  The evaluator stops at the first character that
+ * cannot continue an expression and the caller never looked at what was left,
+ * so `LR 2,/' assembled to 1820 and `MVC 0(2,5)(4),W' to D201 5000 ..., both
+ * silently at rc 0, where IFOX00 flags the statement and zeroes it.
+ *
+ * Measured against IFOX00 (tests/opsyntax.s, TK5 JOB00046), every flagged
+ * statement written as zeros at its full length, severity 8:
+ *   IFO170  a `/' where a term belongs: /  3//1  W(2),/  and 3, star, slash, 1
+ *   IFO234  the operand ends where a term belongs: 3+  )  W+
+ *   IFO178  anything after a complete operand: 3)  0(2,5)(4)  W(4)X  W(3)(4)
+ * while `3+-1', `+1', `*', `4((3),5)' and `(W-T)(9)' assemble normally -- a
+ * leading + or - is unary and `*' in term position is the location counter.
+ *
+ * The walk is resolve()'s: a '(' after a complete term opens the subscript
+ * list, one after an operator a group.  Inside the subscript list nothing is
+ * judged -- `(,9)' is legal there and nothing else in it has been measured --
+ * and an operand shape not listed above is left to the evaluator as before. */
+enum { SYN_OK, SYN_170, SYN_234, SYN_178 };
+static const char *syn_skip_quote(const char *f, const char *q, int *expect) {
+    if (q > f && strchr("LTKNIS", q[-1])) return q;   /* attribute: L'X belongs to the term */
+    q++;
+    while (*q && *q != '\'') q++;
+    *expect = 0;
+    return *q ? q : NULL;
+}
+static const char *syn_skip_subscript(const char *q) {   /* q at '(' -- the MATCHING ')', or NULL */
+    int d = 0;
+    for (; *q; q++) {
+        if (*q == '(') d++;
+        else if (*q == ')' && --d == 0) return q;
+    }
+    return NULL;
+}
+static int syn_field(const char *f) {
+    int d = 0;
+    int expect = 1;
+    const char *q;
+    for (q = f; *q; q++) {
+        if (*q == '\'') {
+            q = syn_skip_quote(f, q, &expect);
+            if (!q) return SYN_OK;
+        } else if (*q == '(' && (d > 0 || expect)) {   /* a group */
+            d++;
+            expect = 1;
+        } else if (*q == '(') {                        /* the subscript list: judge only what follows it */
+            q = syn_skip_subscript(q);
+            return (q && q[1]) ? SYN_178 : SYN_OK;
+        } else if (*q == ')') {
+            if (expect) return SYN_234;
+            if (d == 0) return SYN_178;
+            d--;
+        } else if (*q == '/') {
+            if (expect) return SYN_170;
+            expect = 1;
+        } else if (*q == '*') {                        /* location counter, or multiply after a term */
+            expect = !expect;
+        } else if (*q == '+' || *q == '-') {           /* unary in term position, binary after a term */
+            expect = 1;
+        } else if (*q == ',') {                        /* a comma inside a group: not measured */
+            return SYN_OK;
+        } else {
+            expect = 0;
+        }
+    }
+    return (expect && d == 0) ? SYN_234 : SYN_OK;
+}
+static int scan_operand_syntax(const char *opnd, int line) {
+    static const char *const msg[] = { NULL,
+        "Two adjacent binary operators, or binary operator expected but not found (IFOX00 IFO170; instruction zeroed)",
+        "Premature end of expression (IFOX00 IFO234; instruction zeroed)",
+        "Syntax error (IFOX00 IFO178; instruction zeroed)" };
+    char F[4][FLDW];
+    int nf = split_fields(opnd, F, 4);
+    int k;
+    for (k = 0; k < nf; k++) {
+        if (!F[k][0] || F[k][0] == '=') continue;   /* an omitted operand, or a literal: neither is judged here */
+        int c = syn_field(F[k]);
+        if (c != SYN_OK) {
+            char m[160];
+            snprintf(m, sizeof m, "%s - %.24s", msg[c], F[k]);
+            note_operr(m, 8, line);
+            return 1;                                 /* one message per statement, as IFOX00 gives */
+        }
+    }
+    return 0;
+}
 static void resolve(const char *f, long *d, long sub[4], int *nsub, int *sym) {
     *nsub = 0; *sym = 0; *d = 0; r_ibase = -1; r_abase = -1; r_adisp = 0; r_len = 0; r_reloc = 0; r_raw = 0; r_addrok = 1; r_subempty = 0;
     if (f[0] == '=') { struct lit *l = lit_get(f); *sym = 1; r_len = l->size; sub[0] = using_for(l->loc, l->sect, d); return; }
@@ -6760,6 +6847,10 @@ static void do_pass(int pass, char **lines, int nlines) {
                  * ESD entries, which is a second defect in the same module
                  * (cc370#282). */
                 if (!in_dsect) note_sect_lc(lc); else note_dsect_lc(lc);
+            } else if (scan_operand_syntax(opnd, i)) {   /* malformed operand -> IFOX IFO170/IFO234/IFO178: zero the whole instruction (#946) */
+                int L = ins_len(o->fmt); put(lc, 0, L); lc += L;
+                lrecs[i].a1 = 0; lrecs[i].hasa1 = 1;
+                if (L == 6) { lrecs[i].a2 = 0; lrecs[i].hasa2 = 1; }
             } else if (has_overlong_term(opnd)) {   /* operand symbol term >8 -> IFOX IFO236: zero the whole instruction (as IFO228/IFO209 do) */
                 note_ovlref(op, i); int L = ins_len(o->fmt); put(lc, 0, L); lc += L;
                 lrecs[i].a1 = 0; lrecs[i].hasa1 = 1;
