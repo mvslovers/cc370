@@ -1,0 +1,23 @@
+FDEMO    TITLE 'FILEDEF DEMO: COPY INDD TO OUTDD WITH OS MACROS'
+FDEMO    CSECT
+         USING FDEMO,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+         OPEN  (INDCB,(INPUT),OUTDCB,(OUTPUT))
+LOOP     GET   INDCB,REC
+         PUT   OUTDCB,REC
+         B     LOOP
+EOFIN    CLOSE (INDCB,,OUTDCB)
+         SR    15,15
+         L     13,4(,13)
+         RETURN (14,12),RC=(15)
+SAVEA    DC    18F'0'
+REC      DS    CL80
+INDCB    DCB   DDNAME=INDD,DSORG=PS,MACRF=GM,EODAD=EOFIN,RECFM=FB,     X
+               LRECL=80
+OUTDCB   DCB   DDNAME=OUTDD,DSORG=PS,MACRF=PM,RECFM=FB,LRECL=80
+         END

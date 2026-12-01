@@ -1,0 +1,18 @@
+HELLO3   TITLE 'MAIN PROGRAM, SUBROUTINE COMES FROM A TXTLIB'
+HELLO3   CSECT
+         USING HELLO3,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+         L     15,=V(GREETSUB)
+         BALR  14,15
+         LR    2,15
+         L     13,4(,13)
+         LR    15,2
+         RETURN (14,12),RC=(15)
+SAVEA    DC    18F'0'
+         LTORG
+         END

@@ -1,0 +1,1123 @@
+# VM/370 CMS for readers who know MVS 3.8j
+
+A primer on the parts of VM/370 CP and CMS that the CC/370 (cc370) toolchain
+would meet if it ever targeted CMS: what each CMS facility is called, what it
+corresponds to on MVS 3.8j, and what it did when it was run. It is written for
+someone who knows MVS 3.8j, JCL, PDS members, IEWL and IFOX00 and has never
+seen CMS.
+
+It is a record of observations, not a design. Nothing here changes the
+compiler, `as370`, `ld370` or the macros, and the last two sections are
+observations and open questions only.
+
+## 0. How the runs were made, and how to read the excerpts
+
+**System.** VM/370 Community Edition V1R1.2 (`q cmslevel` prints
+`VM/370 CMS Community Edition Version 1 Release 1.2`; the logon banner reads
+`VM Community Edition V1 R1.2`). It was run under Hercules in a throw-away
+container made from the public image `rosspatterson/vm370`, tag `1.6.12`, and
+removed afterwards. All runs are from one day (2026-12-01). The user is
+`MAINTC`, a CMS user with a 50-cylinder 3350 minidisk at 191 (filemode A,
+read/write). The image was used as it came; nothing on the system minidisks was
+changed.
+
+**Excerpts.** Every code block labelled *Run* is a trimmed copy of the
+console log.
+
+- Lines that start with `>` were typed; every other line is the system's reply.
+  Omitted lines are marked `...`. The emulator's console takes commands behind a
+  prefix character; it is left out here.
+- The `Ready; T=0.01/0.01 hh:mm:ss` line that ends every command is left out
+  unless it carries a return code, as in `Ready(00012);`, because the code is
+  the point (see section 5).
+- The console was driven programmatically and the capture strips **leading
+  blanks from every line**. Source text and listings therefore appear
+  left-aligned in the excerpts; the files themselves are intact. Column
+  positions in the excerpts are not reliable.
+- Commands from different points of one session are sometimes shown one
+  after the other, in the order they were typed; commands in between are
+  left out.
+- The raw logs are not part of this repository.
+
+**Manuals.** Page numbers are the printed ones in the April 1981 (PLC 17)
+copies of:
+
+| Short | Manual |
+|---|---|
+| CMR | *VM/370 CMS Command and Macro Reference*, GC20-1818-3 |
+| UG  | *VM/370 CMS User's Guide*, GC20-1819-2 |
+| CPR | *VM/370 CP Command Reference for General Users*, GC20-1820-4 |
+
+*CMS Program Logic* (SY20-0887), which describes the internals behind SVC 202,
+was not available. Where a statement rests on a run and not on a manual, the
+text says so.
+
+**Probes.** The programs the runs used are in
+[`measurements/tools/cms/`](measurements/tools/cms/). They are measurement
+code: nothing builds or installs them. They contain no CMS macro text, only
+calls of macros (`WRTERM`, `SAVE`, `DMSFREE`, ...).
+
+## 1. CP and CMS
+
+| On MVS 3.8j | On VM/370 |
+|---|---|
+| The machine, with its console | **CP**, the control program, gives each user a *virtual machine*: virtual storage size, virtual devices (console 009, reader 00C, punch 00D, printers 00E/00F, minidisks 190, 191, ...) |
+| TSO logon, then a TSO session | `logon maintc maintc` to CP, then `ipl cms` inside the virtual machine |
+| TSO command processor / TMP | **CMS**, the single-user operating system that runs inside the virtual machine, and its command processor |
+| A job, with steps | Nothing. CMS runs one program at a time; a command *is* a program |
+| JES2 spool | CP spool: a reader, printer and punch queue per user. There is no JES |
+| Operator command (`V`, `D`, `$`) | CP command; from CMS either `cp <cmd>` or `#cp <cmd>` |
+| Several address spaces, one system | Several virtual machines, each with its own storage and its own CMS |
+
+What does not correspond: there is no job, no step, no JCL and no initiator.
+A CMS virtual machine is single-user and single-task, so there is nothing to
+schedule inside it. The other users on the system (`OPERATOR`, `WAKEUP`,
+`CMSBATCH`, `CPWATCH`) are separate virtual machines; during the runs all four
+were disconnected.
+
+*Run*
+
+```text
+> #cp q userid
+MAINTC AT VM370CE
+> cp q userid
+MAINTC AT VM370CE
+> q virtual
+STORAGE = 15360K
+CHANNELS = SEL
+CONS 009 ON CONS 009    TERM START
+...
+RDR  00C CL A  NOCONT NOHOLD   EOF      READY
+PUN  00D CL A  NOCONT NOHOLD COPY 01    READY
+...
+PRT  00E CL A  NOCONT NOHOLD COPY 01    READY
+...
+DASD 190 3350 VM50-1 R/O 0061 CYL
+DASD 191 3350 GCCBRX R/W 0050 CYL
+...
+> q names
+OPERATOR - DSC, WAKEUP   - DSC, CMSBATCH - DSC, CPWATCH  - DSC
+MAINTC   - 009
+> cp q term
+LINEND  # , LINEDEL    , CHARDEL  @ , ESCAPE  " , TABCHAR ON
+LINESIZE 130, ATTN ON , APL OFF, TEXT OFF, MODE VM, HILIGHT OFF
+AUTOCR OFF, MORE 050 010, HOLD ON , TIMESTAMP OFF
+> q release
+RELEASE NOT LOGGED ON
+Ready(00045);
+> #cp disc
+DISCONNECT AT 15:08:06 GMT TUESDAY 12/01/26
+> logon maintc maintc
+RECONNECTED AT 15:08:07 GMT TUESDAY 12/01/26
+CP
+> begin
+> ipl 190
+DMSINI260T VIRTUAL MACHINE SIZE TOO SMALL TO IPL NON-SHARED COPY OF CMS.
+CP ENTERED; DISABLED WAIT PSW '00060000 40C9D5C9'
+> ipl cms
+VM Community Edition V1 R1.2
+Y (19E) R/O
+U (19D) R/O
+Ready;
+```
+
+What the run shows:
+
+- **`cp` and `#cp`.** Both reach CP. `cp q userid` is a CMS command that hands
+  the rest of the line to CP; `#cp q userid` is the escape that CP itself
+  recognises at the start of a console line. `#cp disc` disconnects the terminal
+  and leaves the virtual machine running, like a dropped TSO session that can be
+  re-attached by a second `logon`. After the reconnect the machine sat in CP
+  mode (`CP`) and `begin` resumed CMS.
+- **Console 009 is a 3215** in line mode: lines in, lines out, no full-screen
+  mode in these runs. `LINESIZE 130` is the line width and `MORE 050 010` is the
+  `TERMINAL MORE` setting that governs CP's holding of long output.
+- **`ipl cms` and `ipl 190`.** `ipl cms` loads the *saved system* named CMS (a
+  shared copy, which is the normal way in). `ipl 190` loads CMS from the system minidisk; the message calls that a "non-shared copy". With 15360K of virtual storage it failed with `DMSINI260T` and left the machine in a disabled wait.
+  `ipl cms` recovered it. The start-up then accessed the extension disks (`Y (19E) R/O`, `U (19D) R/O`).
+- **A trap for readers used to TSO.** CMS `QUERY` passes an operand it does not
+  know on to CP, and CP then reads the word as a userid: `q release` replies
+  `RELEASE NOT LOGGED ON` with return code 45. A reply of the form *`word` NOT
+  LOGGED ON* means "that is not a CMS query".
+
+*Manual:* CPR, `#CP` p. 43, `BEGIN` p. 48, `IPL` p. 88, `LOGON` p. 99,
+`QUERY` p. 109, `TERMINAL` p. 157; UG Sections 1 and 2.
+
+## 2. Minidisks and `fn ft fm`
+
+| On MVS 3.8j | On CMS |
+|---|---|
+| Volume, UCB | **Minidisk**: a virtual disk at an address (`191`, `19E`), formatted in 800-byte blocks here (`Blksize 800` in `q disk`) |
+| Data set name `A.B.C`, PDS member | **File identifier** `fn ft fm`: filename (8), filetype (8), filemode (2). One flat directory per disk, no hierarchy |
+| Last DSN qualifier / member naming convention | **Filetype.** It names the kind of file (`ASSEMBLE`, `TEXT`, `MACLIB`, `MODULE`, `EXEC`) and the commands pick defaults from it |
+| DCB (RECFM, LRECL) in the data set label or JCL | RECFM (`F` or `V`) and LRECL are properties of each *file*, shown by `listfile ( label` |
+| DD allocation, STEPLIB/concatenation | `access cuu letter`: attach a minidisk to a **filemode letter**; the order of the letters (`q search`) plays the part of a concatenation |
+| Catalog | None. Names are looked up by letter, in search order |
+
+The filemode has two parts. The **letter** (A, S, T, Y, ...) names the accessed
+disk; files with mode `*` are looked up on the letters in `q search` order. The
+**number** that follows is a file category: `1` is the default, `0` is private,
+`2` is for files shared from a common disk, `3` is erased after being read, `4`
+is an OS-simulated data set and `5` is a logical grouping (UG pp. 54.1-55). In
+the runs `S2` and `Y2` are system files, and `LOAD MAP A5` is written by `LOAD`
+itself.
+
+A read-only disk shows `R/O`. A disk accessed as `mode/S` (the `U/S` and `Y/S`
+rows) is a read-only extension of the disk accessed at `S`: its files are found
+as if they were on S (CMR, `ACCESS` p. 16).
+
+*Run*
+
+```text
+> q disk
+Label  CUU M  Stat  Cyl Type Blksize   Files  Blks Used-(%) Blks Left  Blk Total
+MNT191 191 A   R/W   50 3350  800         11       1337-05      27163      28500
+CMSDSK 190 S   R/O   59 3350  800        172      19537-58      14093      33630
+MNT19C 19C T   R/W   50 3350  800         42        280-01      28220      28500
+MNT29D 19D U/S R/O   30 3350  800        407       6242-37      10858      17100
+MNT19E 19E Y/S R/O   70 3350  800        710      28263-71      11637      39900
+> q search
+MNT191  191  A    R/W
+CMSDSK  190  S    R/O
+MNT19C  19C  T    R/W
+MNT29D  19D  U/S  R/O
+MNT19E  19E  Y/S  R/O
+> listfile * * a ( label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+BREXX    MAP      A5  F   100    561     71  07/11/22   11:34  MNT191
+BREXX    TEXT     A1  F    80   4471    448  07/11/22   11:34  MNT191
+GCCLIB   TXTLIB   A1  F    80   2741    275  07/05/22   11:48  MNT191
+...
+PROFILE  EXEC     A1  V    26     11      1  07/05/22   11:44  MNT191
+> type profile exec a
+& CONTROL OFF NOMSG
+CP SPOOL CONSOLE * START
+* TOOLS DISK
+ACCESS 19C T
+...
+> copyfile profile exec a tmp exec a
+> listfile tmp exec a ( label
+TMP      EXEC     A1  V    26     11      1  12/01/26   15:00  MNT191
+> erase tmp exec a
+> state tmp exec a
+File 'TMP EXEC A' not found.
+Ready(00028);
+> copyfile profile exec a tmp exec s
+DISK 'S1' IS READ/ONLY.
+Ready(00036);
+> copyfile hello assemble a hello copy b
+DISK 'B' NOT ACCESSED.
+Ready(00036);
+> access 19d v
+V (19D) R/O
+19D ALSO = U-DISK
+> access 19d b
+B (19D) R/O
+19D ALSO = U-DISK
+19D ALSO = V-DISK
+> q search
+MNT191  191  A    R/W
+MNT29D  19D  B    R/O
+CMSDSK  190  S    R/O
+MNT19C  19C  T    R/W
+MNT29D  19D  U/S  R/O
+MNT29D  19D  V    R/O
+MNT19E  19E  Y/S  R/O
+> release b
+```
+
+What the run shows:
+
+- The *Format* column of `listfile ( label` is RECFM and LRECL: `F 80` is a
+  fixed-80 file; `V 26` is variable with a longest record of 26. `Recs` is the
+  record count and `Blocks` the number of 800-byte blocks. The 17-line source
+  file `HELLO ASSEMBLE` is `F 80`, 17 records, 2 blocks.
+- `listfile`, `type`, `copyfile`, `erase` and `state` are the everyday
+  commands. `state` only tests that a file exists and returns 0, or 28 for not
+  found.
+- Return codes are visible in the ready message: `Ready(00028);` after a failed
+  `state`, `Ready(00036);` after a write to a read-only or not-accessed disk.
+- A disk can be accessed under a second letter at the same time (`19D ALSO = U-DISK`, then also `V-DISK`), and the one physical disk then shows up once per letter in `q search`.
+- `PROFILE EXEC` on the A disk is CMS's logon exit: its lines `CP SPOOL CONSOLE
+  * START` and `ACCESS 19C T` ran before the first prompt. A second file on the
+  A disk, `PROFILE EE`, holds `FTDEFAULTS ASSEMBLE F 80 M 72`-style lines
+  (editor defaults per filetype); the editor was not exercised.
+
+*Manual:* UG Section 4 (pp. 43-57); CMR `ACCESS` p. 16, `COPYFILE` p. 35,
+`ERASE` p. 81, `LISTFILE` p. 114, `RELEASE` p. 158, `TYPE` p. 199; UG pp. 54.1-55 for the filemode numbers.
+
+## 3. ASSEMBLE to TEXT
+
+| On MVS 3.8j | On CMS |
+|---|---|
+| `//ASM EXEC PGM=IFOX00`, `SYSIN`, `SYSLIB=SYS1.MACLIB`, `SYSLIN`, `SYSPRINT` | `assemble fn` |
+| Object deck on `SYSLIN` | `fn TEXT A`, 80-column card images |
+| `SYSPRINT` listing | `fn LISTING A`, 121 columns |
+| Macro library concatenation on `SYSLIB` | `global maclib a b c` set beforehand |
+
+`assemble hello` reads `HELLO ASSEMBLE`, looks for macros in the libraries named
+by the last `GLOBAL MACLIB`, and writes `HELLO TEXT` and `HELLO LISTING`. The
+message it prints is `ASSEMBLER (XF) DONE`. The assembler is of the IFOX family: the system disk holds `IFOX00` to `IFOX62` modules, which `ASSEMBLE` runs; the listing pages are stamped `ASM 0201`, and the `END` card of the deck carries `15741SC103` and `0201` in its identification columns.
+
+*Run*
+
+```text
+> global maclib cmslib osmacro
+> q maclib
+MACLIB   = CMSLIB   OSMACRO
+> assemble hello
+ASSEMBLER (XF) DONE
+NO STATEMENTS FLAGGED IN THIS ASSEMBLY
+> listfile hello * a ( label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+HELLO    ASSEMBLE A1  F    80     17      2  12/01/26   15:10  MNT191
+HELLO    LISTING  A1  F   121     63     10  12/01/26   15:10  MNT191
+HELLO    TEXT     A1  F    80      7      1  12/01/26   15:10  MNT191
+> type hello listing a
+HELLO          EXTERNAL SYMBOL DICTIONARY                       PAGE    1
+SYMBOL   TYPE  ID   ADDR  LENGTH LDID                  ASM 0201 15.10 12/01/26
+HELLO     SD  0001 000000 0000A9
+...
+000020 4510 C034      00034          17+         BAL   1,DMS0002E ...
+000024 E3E8D7D3C9D54040              18+DMS0002A     DC   CL8'TYPLIN' ...
+00002C 01000094                      19+DMS0002B     DC   X'01',AL3(MSG) ...
+000030 C2000015                      20+DMS0002C     DC   C'B',X'00',AL2(MSGLEN) ...
+000034                               21+DMS0002E     DS   0H ...
+000034 0ACA                          22+         SVC   202 ...
+000036 0000003A                      23+         DC    AL4(*+4) ...
+...
+HELLO          RELOCATION DICTIONARY                            PAGE    3
+POS.ID   REL.ID   FLAGS   ADDRESS
+0001     0001      08     00002D
+0001     0001      0C     000036
+...
+TOTAL RECORDS READ FROM SYSTEM INPUT         17
+TOTAL RECORDS READ FROM SYSTEM LIBRARY      696
+TOTAL RECORDS PUNCHED                         7
+TOTAL RECORDS PRINTED                        63
+```
+
+The test program is [`hello.assemble`](measurements/tools/cms/hello.assemble):
+`SAVE (14,12),,*`, a `WRTERM MSG,MSGLEN`, and `RETURN (14,12),RC=(15)` around a
+save area and a message. The 696 records read from the system library are the macro definitions the assembler fetched from the two libraries named by `GLOBAL`.
+
+What `WRTERM MSG,MSGLEN` left in the object code is visible in the listing
+without reading any macro text: an inline parameter list of three items and an
+`SVC 202`.
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| `20` | `4510 C034` | `BAL 1` over the list, so R1 points to it |
+| `24` | `E3E8D7D3C9D54040` | the name `TYPLIN`, 8 bytes |
+| `2C` | `01 000094` | flag `01` and the 3-byte address of `MSG` |
+| `30` | `C2 00 0015` | flag `B`, 0, and the length of `MSG` |
+| `34` | `0ACA` | `SVC 202` |
+| `36` | `0000003A` | the 4-byte address to continue at on error (here, the next instruction) |
+
+That is the CMS calling sequence of section 7, and the 3-byte and 4-byte
+address constants are the two relocation entries in the listing (`08` at `2D`,
+`0C` at `36`).
+
+**The TEXT file is an OS/360 object deck.** To check, the `TEXT` file was
+fetched to the host (section 8, `punch`, with the emulated punch set to write
+raw bytes) and compared with the deck `as370` makes from the same program.
+`as370` has no CMS macro library, so the program was written out from the
+object code above:
+[`hellox.assemble`](measurements/tools/cms/hellox.assemble) has the same
+statements with the three macro calls replaced by the instructions the listing
+shows.
+
+```text
+$ as370 -o hellox.obj hellox.assemble
+$ file370 hello.text hellox.obj
+hello.text: OS/360 object deck -- 1 section(s) (first HELLO), 169B text, 1 RLD card(s)
+hellox.obj: OS/360 object deck -- 1 section(s) (first HELLO), 169B text, 1 RLD card(s)
+$ cmp -l hellox.obj hello.text | wc -l
+12
+```
+
+Both files are 560 bytes: 7 cards of 80, in the order `ESD`, `TXT` x4, `RLD`,
+`END`. Cards 1 to 6 are **byte-identical**. All 12 differing bytes are on card
+7, columns 33 to 47, the translator identification of the `END` card:
+
+| | cols 33-42 | cols 44-47 | cols 48-52 (date) |
+|---|---|---|---|
+| CMS (`IFOX` family) | `15741SC103` | `0201` | `26335` |
+| `as370` | `ASM370` | `0100` | `26335` |
+
+That is the only deviation. The field holds the identification of the program that wrote the deck, and `as370` writes its own (`ASM370`, `0100`). The date is the day of assembly
+(year 26, day 335) in both; the two agree only because both were made on the
+same day.
+
+*Manual:* CMR `ASSEMBLE` p. 23.
+
+*Not tested:* loading the `as370` deck on CMS. The reader path of section 8
+translates ASCII to EBCDIC and cannot carry binary cards.
+
+## 4. MACLIB and TXTLIB, with GLOBAL
+
+| On MVS 3.8j | On CMS |
+|---|---|
+| `SYS1.MACLIB`, `SYSLIB DD` concatenation | A **MACLIB** file (`CMSLIB MACLIB S2`); the list in force is set with `global maclib ...` |
+| `SYS1.LINKLIB`/`SYSLIB` for the linkage editor's automatic call | A **TXTLIB** file; `global txtlib ...` |
+| IEBUPDTE / IEBCOPY into a library | `maclib gen`, `maclib add`, `maclib del`, `maclib comp`, `txtlib gen`, `txtlib add` |
+| Member list | `maclib map`, `txtlib map`; `q maclib`, `q txtlib` show the active list |
+
+`GLOBAL` is a **per-session list**, the way a `SYSLIB` concatenation is
+per-step. It is searched left to right. A `GLOBAL` with no operand clears the
+list.
+
+*Run: the libraries the image has, in `q search` order*
+
+```text
+> listfile * maclib * ( label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+CMSHRC   MACLIB   S2  F    80   3389    339  04/12/21   19:57  CMSDSK
+CMSLIB   MACLIB   S2  F    80   5907    591  03/11/18   19:40  CMSDSK
+DMKHRC   MACLIB   S2  F    80   5867    587  06/11/18    7:48  CMSDSK
+DMKMAC   MACLIB   S2  F    80  12004   1201  02/08/06   14:55  CMSDSK
+DMMMAC   MACLIB   S2  F    80    308     32  03/11/03   18:07  CMSDSK
+DMSGPI   MACLIB   S2  F    80   5956    596  02/07/21   10:13  CMSDSK
+DMSLCL   MACLIB   S2  F    80      4      1  04/12/21   13:57  CMSDSK
+DOSMACRO MACLIB   S2  F    80   4105    412  03/11/03   18:07  CMSDSK
+OSMACRO  MACLIB   S2  F    80  13227   1323  06/06/09   16:37  CMSDSK
+OSMACRO1 MACLIB   S2  F    80  14496   1451  03/11/03   18:08  CMSDSK
+TSOMAC   MACLIB   S2  F    80   8158    817  03/11/03   18:08  CMSDSK
+OS360    MACLIB   Y2  F    80   5736    574  10/12/03   14:07  MNT19E
+XMACRO   MACLIB   Y2  F    80   1354    136  12/31/21    2:57  MNT19E
+XMSOURCE MACLIB   Y2  F    80    792     80  12/31/21    2:57  MNT19E
+> listfile * txtlib * ( label
+GCCLIB   TXTLIB   A1  F    80   2741    275  07/05/22   11:48  MNT191
+GCCRES   TXTLIB   A1  F    80    209     21  07/05/22   11:48  MNT191
+PDPCLIB  TXTLIB   A1  F    80   1902    191  07/05/22   14:48  MNT191
+CMSLIB   TXTLIB   S2  F    80    131     15  03/11/03   18:07  CMSDSK
+...
+GCCLIB   TXTLIB   Y2  F    80   2741    275  07/05/22   11:48  MNT19E
+...
+```
+
+`GCCLIB TXTLIB`, `GCCRES TXTLIB` and `PDPCLIB TXTLIB` exist twice, on A1 and on
+Y2, with the same sizes and dates; the A1 copy comes first in search order. No
+`GCCLIB MACLIB` exists on the image.
+
+*Run: what is in the libraries.* `maclib map` writes `fn MAP A`; `type` shows
+it. The excerpt is cut to the macros this document names. `INDEX` and `SIZE`
+are in records.
+
+```text
+> maclib map cmslib
+> type cmslib map *
+MACRO    INDEX  SIZE
+ANCHTAB      2    35
+WRTERM      38   132
+...
+REGEQU     812    57
+RDTERM     870    68
+...
+PUNCHC    1035    30
+PRINTL    1066    58
+...
+NUCON     1233   557
+LINEDIT   1791    19
+...
+DMSFRET   3707    17
+DMSFREE   3769    35
+...
+FSOPEN    5340   121
+FSREAD    5563   119
+FSSTATE   5683    87
+FSWRITE   5771   119
+> maclib map osmacro
+> type osmacro map *
+MACRO    INDEX  SIZE
+DCB          2  1169
+...
+GET       5749     9
+...
+PUT       6729     9
+RETURN    6769    45
+SAVE      6815    84
+...
+CLOSE     9504   169
+OPEN      9674   211
+...
+GETMAIN  12791   413
+> maclib map dmsgpi
+> type dmsgpi map *
+...
+EPLIST    5211    26
+...
+USERSAVE  5908    30
+```
+
+`CMSLIB` has 102 members, `DMSGPI` 104, `OSMACRO` 111, `CMSHRC` 18, `TSOMAC`
+75. `DMSGPI` has exactly the members of `CMSLIB` plus `EPLIST` and `USERSAVE`.
+`CMSHRC` is a different, smaller set; it also holds `EPLIST` and `USERSAVE`.
+
+Which library holds the macros this work needed (read from the maps, not from
+the text of the libraries):
+
+| Macro | `CMSLIB` | `DMSGPI` | `CMSHRC` | `OSMACRO` |
+|---|---|---|---|---|
+| `DMSFREE`, `DMSFRET` | x | x | | |
+| `FSOPEN`, `FSREAD`, `FSWRITE`, `FSCLOSE`, `FSSTATE`, `FSERASE` | x | x | | |
+| `WRTERM`, `LINEDIT`, `REGEQU`, `PRINTL`, `PUNCHC` | x | x | | |
+| `RDTERM`, `NUCON` | x | x | x | |
+| `EPLIST`, `USERSAVE` | | x | x | |
+| `SAVE`, `RETURN`, `OPEN`, `CLOSE`, `GET`, `PUT`, `DCB`, `GETMAIN`, `FREEMAIN` | | | | x |
+| `WAITRD` | in none of the 14 MACLIBs on the image | | | |
+
+The CMS macros are in the CMS libraries, and the OS macros an OS-style program
+uses (`SAVE`, `RETURN`, `OPEN`, `GET`, `PUT`, `DCB`, `GETMAIN`) are in
+`OSMACRO`, not in `CMSLIB`. A program that mixes both needs both on the
+`GLOBAL` line.
+
+*Run: a private macro library, then a TXTLIB.*
+[`greet.macro`](measurements/tools/cms/greet.macro) is a small macro that
+calls `WRTERM`; [`hello2.assemble`](measurements/tools/cms/hello2.assemble)
+calls it. [`greetsub.assemble`](measurements/tools/cms/greetsub.assemble) is a
+subroutine and [`hello3.assemble`](measurements/tools/cms/hello3.assemble)
+calls it through an `V`-type address constant.
+
+```text
+> maclib gen mymacs greet
+> maclib map mymacs ( term
+MACRO    INDEX  SIZE
+GREET        2     4
+> global maclib mymacs cmslib osmacro
+> q maclib
+MACLIB   = MYMACS   CMSLIB   OSMACRO
+> assemble hello2
+ASSEMBLER (XF) DONE
+NO STATEMENTS FLAGGED IN THIS ASSEMBLY
+> maclib add mymacs greet
+> maclib map mymacs ( term
+MACRO    INDEX  SIZE
+GREET        2     4
+GREET        7     4
+> maclib del mymacs greet
+> maclib map mymacs ( term
+MACRO    INDEX  SIZE
+GREET        7     4
+> assemble greetsub
+> assemble hello3
+> txtlib gen mytxt greetsub
+> txtlib map mytxt ( term
+ENTRY  INDEX
+GREETSUB      2
+1 ENTRIES IN LIBRARY
+> maclib comp mymacs
+> maclib map mymacs ( term
+MACRO    INDEX  SIZE
+GREET        2     4
+> erase greetsub text a
+> global txtlib
+> q txtlib
+TXTLIB   = NONE
+> load hello3 (clear
+THE FOLLOWING NAMES ARE UNDEFINED:
+GREETSUB
+Ready(00004);
+> start
+Execution begins...
+DMSITP141T OPERATION EXCEPTION OCCURRED AT 000002 IN ROUTINE USER PGM.
+> global txtlib mytxt
+> load hello3 (clear
+> start
+Execution begins...
+GREETSUB WAS FOUND IN MYTXT TXTLIB
+> type load map a
+HELLO3   SD 020000
+GREETSUB SD 020088
+```
+
+(The text `GREETSUB WAS FOUND IN MYTXT TXTLIB` is the message the probe program
+prints; it is not a CMS message and does not by itself show where `LOAD` found
+the subroutine. The undefined-name list before it does.)
+
+What the run shows:
+
+- `maclib add` of a member that is already there **adds a second copy**;
+  `maclib del` removes the first entry from the directory and leaves its
+  records in the file until `maclib comp` compresses it. This is IEBCOPY's
+  compress in miniature.
+- Without the library, `LOAD` reports the unresolved name and **ends with
+  RC 4**; `START` on that program runs into the unresolved address and takes an
+  operation exception at X'000002' (`DMSITP141T`). The loader does not stop
+  the program.
+- With `global txtlib mytxt` the same `LOAD` resolves `GREETSUB` from the
+  library; the load map shows both csects.
+- `LOAD` has a second way to find a name. In an earlier run, while
+  `GREETSUB TEXT A` still existed and no TXTLIB was set, the same `LOAD` also
+  resolved `GREETSUB`. The `AUTO` option (the default) searches the accessed
+  disks for a `TEXT` file named like the unresolved reference, and `NOAUTO`
+  suppresses it (CMR `LOAD`, p. 121). That is why the negative run
+  above erased the `TEXT` file first.
+
+*Run: GCCLIB's own GLOBAL line.* GCCLIB's `tools/gccasm.exec` and
+`tools/gccsrch.exec` issue `GLOBAL MACLIB GCCLIB CMSHRC CMSLIB OSMACRO TSOMAC`
+and `GLOBAL MACLIB GCCLIB DMSGPI CMSHRC CMSLIB OSMACRO TSOMAC`. One GCCLIB
+source (`cmssys.assemble`, which wraps CMS services for its C library) was
+assembled with the five system libraries of the second line and without GCCLIB's
+own:
+
+```text
+> global maclib dmsgpi cmshrc cmslib osmacro tsomac
+> q maclib
+MACLIB   = DMSGPI   CMSHRC   CMSLIB   OSMACRO  TSOMAC
+> assemble cmssys
+ASSEMBLER (XF) DONE
+44          USING CMSCRAB,R13    map the save area
+IFO188 CMSCRAB IS AN UNDEFINED SYMBOL
+...
+143 @@ATTN   PDPPRLG CINDEX=0,FRAME=CMSSVALN,BASER=12,ENTRY=YES
+IFO078 UNDEFINED OP CODE
+...
+175          PDPEPIL
+IFO078 UNDEFINED OP CODE
+...
+1484          CMSCRAB
+IFO078 UNDEFINED OP CODE
+...
+NUMBER OF STATEMENTS FLAGGED IN THIS ASSEMBLY =    44
+Ready(00012);
+```
+
+The only undefined operation codes are `PDPPRLG`, `PDPEPIL` and `CMSCRAB`, which are GCCLIB's own macros. The other flagged statements are undefined symbols (`CMSCRAB`, `MAINSTK`, the `@@...` entry labels, `ZONE2`) and one relocatability error (`IFO217`) on the `USING CMSCRAB,R13` line, all of which follow from the missing macros. No statement that calls a CMS system macro was flagged.
+
+*Manual:* CMR `GLOBAL` p. 104, `MACLIB` p. 130, `TXTLIB` pp. 197-198, `LOAD` p. 120;
+UG p. 243 (introduces `CMSLIB MACLIB`).
+
+## 5. LOAD, INCLUDE, START, GENMOD, MODULE
+
+| On MVS 3.8j | On CMS |
+|---|---|
+| IEWL / linkage editor, `SYSLIN` -> `SYSLMOD` | `load fn (clear`, `include fn`: object decks into storage; no separate load-module file needed to run |
+| Program fetch, `EXEC PGM=`, `ATTACH`/`LINK` | `start`: run what is loaded. Or save it with `genmod` and call it by name |
+| A load module member in a PDS | `fn MODULE`: a file, called as a command |
+| Condition code of a step | `Ready(nnnnn);` after the command |
+
+`load hello (clear` reads `HELLO TEXT`, resolves references (section 4) and
+puts the program into virtual storage at the start of the user program area,
+X'20000'. `START` runs it. `genmod hello` writes the storage image as
+`HELLO MODULE A`; typing `hello` then loads and runs that image. A MODULE is
+**not relocatable**: it is generated at the address it was loaded at and begins
+execution there. Without `origin` that is X'20000'; section 7 loads a caller
+with `origin 30000` and generates it with `genmod` from that address (UG p. 242).
+
+*Run: Hello World as a MODULE, including the load map.*
+
+```text
+> load hello (clear
+> type load map a
+HELLO    SD 020000
+> start
+Execution begins...
+HELLO, WORLD FROM CMS
+> genmod hello
+> listfile hello module a ( label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+HELLO    MODULE   A1  V   176      3      1  12/01/26   15:16  MNT191
+> hello
+HELLO, WORLD FROM CMS
+> load hellorc (clear
+> genmod hellorc
+> hellorc
+ABOUT TO RETURN RC=12
+Ready(00012);
+> load hello3 (clear noauto
+THE FOLLOWING NAMES ARE UNDEFINED:
+GREETSUB
+Ready(00004);
+> include greetsub
+> type load map a
+HELLO3   SD 020000
+THE FOLLOWING NAMES ARE UNDEFINED:
+GREETSUB
+GREETSUB SD 020088
+> start
+Execution begins...
+GREETSUB WAS FOUND IN MYTXT TXTLIB
+```
+
+What the run shows:
+
+- The **load map** is a file, `LOAD MAP A5`, rewritten by every `LOAD`. It has
+  one line per csect (name, `SD`, address) and lists unresolved names. It is
+  the CMS counterpart of the linkage editor's module map.
+- `START` prints `Execution begins...`. The first program is at X'20000'; the
+  subroutine added by `include` is at X'020088'.
+- The **return code** is whatever the program leaves in register 15.
+  [`hellorc.assemble`](measurements/tools/cms/hellorc.assemble) sets 12 and CMS
+  prints it in the ready message: `Ready(00012);`. A program that returns 0
+  prints just `Ready;`. A program that does not set R15 can show a meaningless
+  value there; the manual says so (UG p. 240).
+- `include` adds another TEXT file after a `load` with the `NOAUTO` option. The
+  `UNDEFINED` lines from the first `LOAD` stay in the map file as a record of
+  what was missing at that time.
+- The `MODULE` file is `V` with LRECL 176 and 3 records for a 169-byte program
+  (`PLSHOW MODULE`: LRECL 648; `SVC202 MODULE`: 456). What the records hold was
+  not analysed.
+- A module on the S or Y disk is found like any other command:
+  `listfile * module *` shows `ASSEMBLE MODULE S2`, `COPYFILE MODULE S2`,
+  `FILEDEF MODULE S2`, `LISTFILE MODULE S2` and many more. Many CMS commands are
+  MODULE files on the system disk.
+
+*Manual:* CMR `LOAD` p. 120, `INCLUDE` p. 106, `START` p. 175, `GENMOD` p. 101,
+`LOADMOD` p. 129; UG pp. 239-243.
+
+## 6. FILEDEF
+
+| On MVS 3.8j | On CMS |
+|---|---|
+| `//INDD DD DSN=A.B.C,DISP=SHR` | `filedef indd disk fn ft fm (recfm f lrecl 80` |
+| `//OUTDD DD SYSOUT=A` | `filedef outdd printer` |
+| `//SYSIN DD *` | `filedef indd reader` |
+| `//SYSPRINT DD SYSOUT=A` / terminal in TSO | `filedef outdd terminal` |
+| DD name connects a DCB to a data set | The ddname in the DCB connects it to the `FILEDEF` |
+| End of step frees the DDs | `filedef * clear`, or `filedef indd clear`; a definition lasts until it is changed or cleared; CMS also clears them when a language processor (such as the assembler) is invoked, unless `PERM` was given, and when a program abends (CMR p. 93, usage note 3) |
+
+FILEDEF is how a program written with OS macros (`DCB`, `OPEN`, `GET`, `PUT`,
+`CLOSE`) runs on CMS: CMS simulates the OS access methods on its own files, and
+the ddname in the `DCB` is what `FILEDEF` supplies the data set for.
+[`fdemo.assemble`](measurements/tools/cms/fdemo.assemble) copies `INDD` to
+`OUTDD` with `OPEN`, `GET`, `PUT`, `CLOSE` and `RECFM=FB,LRECL=80` on both DCBs.
+
+*Run*
+
+```text
+> assemble fdemo
+> load fdemo (clear
+> q filedef
+DMSQRY324I No user defined FILEDEF's in effect.
+> start
+Execution begins...
+DMSSCT120S INPUT ERROR 001 ON INDD.
+DMSABN148T SYSTEM ABEND 001 CALLED FROM F94A24.
+> filedef indd disk hello assemble a (recfm f lrecl 80
+> filedef outdd terminal
+> q filedef
+INDD     DISK     HELLO    ASSEMBLE
+OUTDD    TERMINAL
+> load fdemo (clear
+> start
+Execution begins...
+HELLO    TITLE 'HELLO WORLD ON CMS'
+HELLO    CSECT
+USING HELLO,12
+...
+END
+> filedef outdd disk fdemo copy a (recfm f lrecl 80
+> start
+Execution begins...
+> listfile fdemo copy a ( label
+FDEMO    COPY     A1  F    80     17      2  12/01/26   15:18  MNT191
+> filedef indd clear
+> q filedef
+OUTDD    DISK     FDEMO    COPY
+> filedef * clear
+> q filedef
+DMSQRY324I No user defined FILEDEF's in effect.
+> filedef indd disk nosuch file a (recfm f lrecl 80
+> start
+Execution begins...
+> filedef * clear
+```
+
+A second run took its input from the reader and sent its output to the printer.
+Two lines of text had been sent to the reader beforehand (section 8):
+
+```text
+> cp spool prt *
+> cp spool pun *
+> filedef indd reader (recfm f lrecl 80
+> filedef outdd printer (recfm f lrecl 80
+> q filedef
+INDD     RDR
+OUTDD    PRT
+> load fdemo (clear
+> start
+Execution begins...
+PRT FILE 1235  TO  MAINTC   COPY 01 NOHOLD
+> cp close prt
+> readcard viaprt text a
+RECORD LENGTH IS '132' BYTES.
+> type viaprt text a
+GREETINGS FROM THE HOST
+SECOND CARD
+> listfile viaprt text a ( label
+VIAPRT   TEXT     A1  F   132      2      1  12/01/26   15:46  MNT191
+```
+
+What the run shows:
+
+- With **no FILEDEF**, CMS makes up the default `FILEDEF ddname DISK FILE
+  ddname A1` (CMR p. 93, usage note 1). `INDD` then names a disk file `FILE
+  INDD A1`, which does not exist, and the run **abended** (`DMSSCT120S`,
+  `DMSABN148T`), like a missing DD or an open failure on MVS. The manual adds
+  that `FILEDEF` supplies no default LRECL or BLKSIZE (usage note 4): the DCB
+  or the `FILEDEF` must carry them.
+- A ddname can point at a disk file, the terminal, the reader or the printer,
+  and a definition is replaced by issuing `filedef` again. Output sent through
+  the printer arrived in the user's own reader queue as a spool file of 132-byte
+  records (a printer record is 132 bytes), and `readcard` turned it into a
+  file of format `F 132`.
+- **RECFM and LRECL** are given on `FILEDEF` as options after `(`; the DCB in
+  the program has them too.
+- **Left unexplained:** with `INDD` pointing at `NOSUCH FILE A`, a file that
+  does not exist, the program ran to the end with no message, whereas no
+  `FILEDEF` at all abended. What CMS does for a missing *disk* input file under
+  an explicit FILEDEF was not tested further.
+
+*Limit of the simulation as seen here:* only `GET`/`PUT` on a sequential data
+set with `RECFM=FB` was run. BSAM, BDAM, partitioned data sets and OS catalog
+functions were not tried.
+
+*Manual:* CMR `FILEDEF` pp. 89-96 (in particular pp. 93-94); UG Section 8
+(pp. 127-149).
+
+## 7. SVC 202, PLIST and EPLIST
+
+| On MVS 3.8j | On CMS |
+|---|---|
+| `LINK`/`ATTACH`/`XCTL` with a parameter list in R1 | `SVC 202`, parameter list in R1 |
+| A parameter list of addresses | A **PLIST**: successive 8-byte tokens |
+| Parameter list end marked by the high bit of the last address | End marked by 8 bytes of `X'FF'` (the *fence*) |
+| R15 = return code | R15 = return code, and an error return address in the four bytes after the `SVC` |
+
+The CMS command scanner turns a command line into a PLIST: one 8-byte,
+blank-padded token per word, with `(` as a token by itself, ended by `X'FF' x
+8`. A word over 8 characters is cut to 8 without an error. `SVC 202` runs the
+program named in the first token. Calling a CMS command from a program is the
+same: build the same list and issue the `SVC` (UG pp. 239-241).
+
+The four bytes after the `SVC 202` are an **error address**. If R15 is non-zero
+on return, control goes to that address; otherwise it goes to the instruction
+after the four bytes. `DC AL4(*+4)` as the address means "go on whatever
+happens" (UG p. 242).
+
+[`plshow.assemble`](measurements/tools/cms/plshow.assemble) is a command (a
+MODULE) that prints R0, R1, the four words at R0, the argument text and every
+token up to the fence.
+[`svc202.assemble`](measurements/tools/cms/svc202.assemble) calls it, and
+`ERASE`, through `SVC 202`.
+
+*Run: as a command, typed at the terminal*
+
+```text
+> plshow abc defghijklmnopq (opt
+R0=00000E08 R1=0B000848
+W0=000007A0 W1=000007A7 W2=000007BE W3=00000000
+ARGS |abc defghijklmnopq (opt                                     |
+TOKEN  PLSHOW  |
+TOKEN  ABC     |
+TOKEN  DEFGHIJK|
+TOKEN  (       |
+TOKEN  OPT     |
+FENCE X'FF' REACHED
+```
+
+*Run: called from a program, with `LA 0,EPL` and `LA 1,PLIST1` before the `SVC`*
+
+```text
+> load svc202 (clear origin 30000
+> genmod svc202
+> svc202
+R0=0003016C R1=0003011C
+W0=0003017C W1=00030183 W2=00030194 W3=00000000
+ARGS |HELLO FROM SVC202                                           |
+TOKEN  PLSHOW  |
+TOKEN  HELLO   |
+TOKEN  FROM    |
+TOKEN  SVC202  |
+FENCE X'FF' REACHED
+ERASE RETURNED NORMALLY
+ERASE TOOK THE ERROR RETURN
+Ready(00028);
+```
+
+What the run shows:
+
+- **R1** points to the PLIST of 8-byte tokens ending in `X'FF'`. `DEFGHIJKLMNOPQ`
+  arrived as `DEFGHIJK`, and the tokens are upper case.
+- **R0** points to a second structure, the **EPLIST**. Reading the four words
+  back, **W0** is the address of the command name, **W1** the start and **W2**
+  the end of the argument text, and **W3** is zero. In the first run W2-W1 =
+  X'17' = 23, the length of `abc defghijklmnopq (opt`; in the second X'11' = 17,
+  the length of `HELLO FROM SVC202`. The EPLIST text keeps the case the user
+  typed; the PLIST tokens do not. This layout is read off the runs; it is not
+  described in the manuals I had.
+- In the second run the program built both lists itself and CMS ran `PLSHOW`
+  with them, so the EPLIST layout above is the one the callee reads.
+- `ERASE FDEMO COPY A` through `SVC 202` returned normally; the same call again
+  found the file gone and took the **error return**, with R15 = 28, the same code
+  `state` gave in section 2. The probe passes R15 on, and CMS printed
+  `Ready(00028);`.
+- The calling program is loaded with `origin 30000`. The called module
+  (`PLSHOW`) is a MODULE that starts at X'20000', and a caller loaded at the
+  same address would be overwritten; the manual says to load the caller higher
+  (UG p. 243). The first attempt without `origin` ended in a flood of console output, and the virtual machine had to be logged on again.
+- R0 = X'00000E08' and the high byte X'0B' of R1 on a command typed at the
+  terminal are not explained by the manuals I had. They are what the CMS
+  command scanner supplied in these runs.
+
+**The macro family.** The CMS macros are macros because they wrap this kind of
+call: `WRTERM` made a `TYPLIN` parameter list (section 3), and `DMSFREE` and
+`DMSFRET` get and return free storage.
+[`dmsfree.assemble`](measurements/tools/cms/dmsfree.assemble) calls `DMSFREE
+DWORDS=4,ERR=NOSTOR`, which returned the address of 32 bytes in R1, copies a
+text into the block and hands it back with `DMSFRET DWORDS=4,LOC=(1)`:
+
+```text
+> global maclib cmslib osmacro
+> assemble dmsfree
+> load dmsfree (clear start
+Execution begins...
+BLOCK AT 0001FF80
+COPIED INTO A DMSFREE BLOCK
+DMSFRET RETURNED THE BLOCK
+```
+
+The block address was X'1FF80', just below X'20000'. An earlier version of the
+probe with `LOC=(4)` (a register other than 1) gave a `DMSFRE161T` error, and
+`LOC=(1)` worked.
+
+*Manual:* UG Section 13, "Program Linkage" to "Executing Program Modules",
+pp. 239-243. The macros `DMSFREE`, `DMSFRET` and the `EPLIST` structure are not
+described in CMR or UG; that is a gap in the manuals I had, and *CMS Program
+Logic* would be the place.
+
+## 8. Spool, reader, punch, printer, console
+
+| On MVS 3.8j | On VM/370 |
+|---|---|
+| JES2 input reader (`SYSIN` in), JES2 SYSOUT queue | CP spool files in the user's reader, printer, punch queues |
+| `//SYSOUT=A`, `$P`, an external writer | `cp spool prt ...`, `cp close prt`, the real printer (00E) that an *operator* has to start |
+| Input stream with `/*` cards | A deck of card images sent to the reader (00C), with a CP header card |
+| `TSO TRANSMIT`/`RECEIVE` | `punch`/`readcard`: a file goes out as cards, and comes in as a reader file |
+| Console stack / `TGET` | The **console stack** (`&STACK`, `&READ`) |
+
+A CMS user's `punch`, `print` and `type` write to **virtual devices**: 00D,
+00E, 009. `cp spool pun *` sends what 00D punches to the user's *own reader*;
+`cp spool prt *` does the same for the printer. A spool file that arrives in
+the reader queue can be read back with `readcard`.
+
+*Run: punch to reader and back*
+
+```text
+> cp q v d
+PUN  00D CL A  NOCONT NOHOLD COPY 01    READY
+00D FOR MAINTC   DIST MAINTC
+> cp spool pun *
+> cp q v d
+PUN  00D CL A  NOCONT NOHOLD COPY 01    READY
+00D TO  MAINTC   DIST MAINTC
+> punch hello assemble a
+PUN FILE 1229  TO  MAINTC   COPY 01 NOHOLD
+> cp close pun
+> cp q rdr all
+ORIGINID FILE CLASS RECDS  CPY HOLD DATE  TIME     NAME        TYPE     DIST
+MAINTC   1229 A PUN 000018  01 NONE 12/01 15:31:36 HELLO       ASSEMBLE MAINTC
+> erase hello assemble a
+> readcard * *
+:READ HELLO ASSEMBLE A1 MNT191 12/01/26 15:10.
+> listfile hello assemble a ( label
+HELLO    ASSEMBLE A1  F    80     17      2  12/01/26   15:31  MNT191
+```
+
+`punch` adds a `:READ fn ft ...` header card (18 records: header and 17
+lines); `readcard * *` takes the file name from the header, which is why `*`
+and `*` are given (UG p. 117). `punch ... (noheader` omits the card. `readcard`
+with no operand reads the file but reports `NO FILEID SPECIFIED` (RC 24) and
+leaves it in the reader queue.
+
+*Run: printer*
+
+```text
+> cp spool prt *
+> print hello assemble a
+PRT FILE 1230  TO  MAINTC   COPY 01 NOHOLD
+> cp close prt
+> cp q rdr all
+MAINTC   1230 A PRT 000018  01 NONE 12/01 15:31:53 HELLO       ASSEMBLE MAINTC
+> readcard hello print a
+RECORD LENGTH IS '132' BYTES.
+> listfile hello print a ( label
+HELLO    PRINT    A1  F   132     18      3  12/01/26   15:31  MNT191
+> type hello print a 1 5
+FILE: HELLO    ASSEMBLE A                    CONVERSATIONAL MONITOR SYSTEM                         PAGE 001
+HELLO    TITLE 'HELLO WORLD ON CMS'
+HELLO    CSECT
+USING HELLO,12
+SAVE  (14,12),,*
+```
+
+`print` makes 132-byte records with a heading line `FILE: fn ft fm` and a page
+number; the file came out `F 132` with 18 records, one more than the 17 of the
+source.
+
+With `cp spool prt to system` the file is not sent to the user's own reader but
+queued for the real printer (00E), and it only left the queue once the operator
+(the `OPERATOR` virtual machine) had run `cp start e`. Before that the printer
+was *drained*:
+
+```text
+> logon operator operator
+> cp q 00e
+PRT  00E DRAINED   SYSTEM   CLASS = A      SEP
+> cp start e
+PRT  00E STARTED   SYSTEM   CLASS = A      SEP
+```
+
+The file then arrived on the host as a text file: a separator page (location,
+user id, origin, distribution code, spool file name, creation date, spool file
+id and record count, with the user id in large block letters), a form feed, the
+`FILE:` heading and the listing. `SEP` in the `q` reply says separators are on.
+The punch behaved the same way: `cp start d class a` was needed from the
+operator, and the emulated punch has to be set to write raw bytes. A punch that
+converts to ASCII destroys binary cards. The raw punch file for `HELLO TEXT`
+(`punch hello text a (noheader`) was 13 cards: four banner cards, a `USERID`
+card, the 7 cards of the deck, and a blank card; the 7 cards are the 560 bytes
+compared in section 3.
+
+*Run: a file from the host through the reader.* The reader (00C) is a socket
+device. It takes ASCII text, translates it to EBCDIC, truncates lines to 80
+columns and treats the end of the connection as the end of the file. GCCLIB's
+`cmsbuild.sh` uses the same device: a `USERID` card, a `:READ` card, then the
+file. For this run the host sent:
+
+```text
+$ { printf 'USERID  MAINTC\n'; printf ':READ  HELLO    ASSEMBLE\n'; cat hello.assemble; } \
+    | nc <reader-host> <reader-port>
+```
+
+```text
+> cp q rdr all
+ORIGINID FILE CLASS RECDS  CPY HOLD DATE  TIME     NAME        TYPE     DIST
+MAINTC   1210 A RDR 000018  01 NONE 12/01 15:10:05
+> readcard * *
+:READ HELLO ASSEMBLE A.
+> listfile hello assemble a ( label
+HELLO    ASSEMBLE A1  F    80     17      2  12/01/26   15:10  MNT191
+> type hello assemble a 1 3
+HELLO    TITLE 'HELLO WORLD ON CMS'
+HELLO    CSECT
+USING HELLO,12
+```
+
+The `USERID` card is consumed by CP: it names the virtual machine to spool the
+file to and is not part of the file. The `:READ` card is part of the file as far
+as CP is concerned (18 records), and `readcard * *` uses it as the file name.
+Reading with a fixed name (`readcard hello assemble a`) stores the `:READ` card
+as the first line of the file, as the manual says it will (UG p. 117); that is
+why `* *` is used. The reader device of this image is bound to the container's
+loopback interface only, so the host side of the pipe has to run inside the
+container.
+
+*Run: the console stack.* The stack is a queue of lines CMS takes as terminal
+input before it asks the terminal (EXEC `&STACK`, `&READ`).
+[`stkread.exec`](measurements/tools/cms/stkread.exec) stacks two lines, reads
+both back in an EXEC, and prints them:
+
+```text
+> stkread
+GOT BETA THEN ALPHA
+```
+
+`&STACK FIFO ALPHA` and `&STACK LIFO BETA` were issued in that order; `&READ`
+returned `BETA` first, so `LIFO` puts a line at the front of the queue.
+[`stkdemo.exec`](measurements/tools/cms/stkdemo.exec) leaves two lines on the
+stack and ends. CMS then took them as commands, as if typed:
+
+```text
+> stkdemo
+STACK FILLED
+Invalid mode 'ON'.
+Ready(00024);
+Invalid mode 'TW'.
+Ready(00024);
+```
+
+The two stacked lines were `TYPE STACKED LINE ONE` and `TYPE STACKED LINE TWO`;
+the `TYPE` command read `STACKED LINE` as file name and type and the first two
+characters of `ONE` / `TWO` as the filemode, which is invalid. The lines ran
+only after the EXEC had ended.
+
+*Console as spool.* This system's `PROFILE EXEC` runs `CP SPOOL CONSOLE *
+START`, so the terminal session is written to a spool file for the user's own
+reader. `cp q rdr all` therefore lists `T CON` files (here `1202`, 21 records, dated 09/20, and `1207`, 288729 records, dated at the start of the working session). I did not look at what the larger one holds. The nearest MVS
+counterpart is a SYSLOG or job-log SYSOUT.
+
+*Manual:* CPR `SPOOL` p. 141, `CLOSE` p. 53, `QUERY` p. 109; CMR `PUNCH`
+p. 144, `PRINT` p. 139, `READCARD` p. 155; UG Section 7 (pp. 113-123),
+Section 6 (EXEC, `&STACK` p. 107) and Section 14 (stack, pp. 289-294).
+
+## What this means for cc370
+
+Observations only. No design decisions.
+
+1. **The CMS `TEXT` file is the OS/360 object deck the toolchain already
+   writes.** Cards 1 to 6 (ESD, four TXT, RLD) of an `as370` deck and a CMS
+   `ASSEMBLE` deck for the same program were byte-identical. Only the translator
+   identification on the END card differs. Whether CMS `LOAD` accepts a deck
+   made on the host was not run.
+2. **A CMS program is entered with the OS-style register conventions.** The
+   manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
+   point (UG p. 239); the probes also found R15 = entry address and R0 = EPLIST
+   for a command. The return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO`
+   macros; CMS library calls (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI`
+   macros that expand to `SVC 202` (or another SVC) with an inline parameter
+   list and an error address.
+3. **There is no load module and no linkage editor on CMS for this path.** A
+   `MODULE` is a storage image at the fixed address it was loaded at (X'20000'
+   by default, `origin` changes it) made by `GENMOD`;
+   the `LOAD` map is the module map. The MVS load module that `ld370` writes is
+   a different format, and the `MODULE` record layout was not analysed.
+4. **A TXTLIB is the CMS equivalent of an automatic-call library**, and `LOAD`
+   resolves from it in `GLOBAL TXTLIB` order, and from `TEXT` files on the
+   accessed disks. The libraries GCCLIB uses (`GCCLIB`, `GCCRES` and `PDPCLIB`
+   TXTLIBs) are already on the image.
+5. **The macros come from CMS's own MACLIBs.** All CMS macros the work needed
+   are in `CMSLIB` and `DMSGPI`; `EPLIST` only in `DMSGPI` and `CMSHRC`; the OS
+   macros are in `OSMACRO`. The only operation codes left undefined when a
+   GCCLIB source was assembled without GCCLIB's own macros were GCCLIB's own.
+   The macro libraries are not part of this repository, and what to do about
+   them is outside this document.
+6. **Host to CMS is text and 80 columns.** The reader path translates ASCII to
+   EBCDIC and truncates at 80, so it carries source, not binary. CMS to host
+   can carry binary if the emulated punch is set to write raw bytes.
+7. **File names and case.** `fn ft fm` is 8+8+2 characters and the command
+   line is upper-cased into the PLIST (the EPLIST text keeps case). A name used
+   in a `FILEDEF`, `LOAD` or `INCLUDE` is an eight-character CMS name, not a
+   dotted data set name.
+8. **`FILEDEF` is the DD statement, minus the job.** A program built on OS
+   macros needs a `FILEDEF` per ddname before `START`, or CMS makes up a disk
+   file `FILE ddname A1` (and abended in the one run without any).
+
+## Open questions
+
+1. Does CMS `LOAD` accept an `as370` deck as it is, and run it? Needs a way to
+   move binary cards to the virtual reader; the ASCII reader of this image
+   cannot.
+2. What does a `MODULE` file contain? `HELLO MODULE` is 3 records of LRECL 176
+   for a 169-byte program; `PLSHOW MODULE` (LRECL 648) and `SVC202 MODULE`
+   (456) are larger. Not analysed.
+3. What is the meaning of R0 = X'00000E08' and the high byte X'0B' of R1 on a
+   command typed at the terminal? Neither the manuals I had nor the runs say.
+   *CMS Program Logic* (SY20-0887) was not available.
+4. `WAITRD` is in none of the 14 MACLIBs on the image, although `WAITT` and
+   `WAITD` are. Is it from another CMS release, or a different name?
+5. Of the macros listed in section 4, only `WRTERM`, `DMSFREE`, `DMSFRET`,
+   `SAVE`, `RETURN`, `OPEN`, `GET`, `PUT`, `CLOSE` and `DCB` were run. `FSOPEN`,
+   `FSREAD`, `FSWRITE`, `FSCLOSE`, `FSSTATE`, `FSERASE`, `RDTERM`, `LINEDIT`,
+   `PRINTL`, `PUNCHC`, `NUCON` and `REGEQU` are known only from the maps.
+6. What does `OPEN` for input do when an explicit `FILEDEF` names a disk file
+   that does not exist? One run ended silently; another, with no `FILEDEF` at
+   all, abended.
+7. `FILEDEF` to the punch, and the `PERM` option, were not run. BSAM, BDAM and
+   partitioned data sets under the OS simulation were not run.
+8. Search order for a duplicate name across A, S and the `/S` extension disks
+   was seen only in `listfile` output, not by running a `LOAD` or `ASSEMBLE`
+   against a deliberately duplicated name.
+9. Licence and provenance of the CMS macro libraries. This document does not
+   assess them and quotes nothing from the macros.

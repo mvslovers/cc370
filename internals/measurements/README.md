@@ -18,6 +18,9 @@ of it. Where a figure here is not what the run produced, the run is the authorit
 part of the toolchain: nothing builds or installs them, and they are kept so a
 figure can be re-derived rather than re-argued.
 
+`tools/cms/` holds the CMS probes (ASSEMBLE and EXEC sources, run on VM/370 CE) behind
+[`../vm-cms.md`](../vm-cms.md); they call CMS macros but contain no macro text.
+
 Both host probes build against the repo's own record walker, which is the point —
 a probe with its own parser measures its own parser:
 

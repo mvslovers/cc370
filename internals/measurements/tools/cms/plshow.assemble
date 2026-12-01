@@ -1,0 +1,91 @@
+PLSHOW   TITLE 'SHOW R0, R1 AND THE TOKENIZED PLIST OF A CMS COMMAND'
+PLSHOW   CSECT
+         USING PLSHOW,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LR    10,1                 R10 = PLIST ADDRESS
+         LR    9,0                  R9  = R0 ON ENTRY
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+*
+         LR    5,9                  R0 AS HEX
+         LA    6,LINE0+3
+         BAL   11,HEXOUT
+         LR    5,10                 R1 AS HEX
+         LA    6,LINE0+15
+         BAL   11,HEXOUT
+         WRTERM LINE0,LINE0L
+*                                   DUMP THE FOUR WORDS AT R0
+         LA    3,0(,9)
+         LTR   3,3
+         BZ    NOEP
+         L     5,0(,9)
+         LA    6,LINE3+3
+         BAL   11,HEXOUT
+         L     5,4(,9)
+         LA    6,LINE3+15
+         BAL   11,HEXOUT
+         L     5,8(,9)
+         LA    6,LINE3+27
+         BAL   11,HEXOUT
+         L     5,12(,9)
+         LA    6,LINE3+39
+         BAL   11,HEXOUT
+         WRTERM LINE3,LINE3L
+*                                   TEXT BETWEEN WORD 1 AND WORD 2
+         L     7,4(,9)
+         L     8,8(,9)
+         SR    8,7
+         BNP   NOEP
+         C     8,=F'60'
+         BNH   LENOK
+         LA    8,60
+LENOK    BCTR  8,0
+         MVI   ARGS,C' '
+         MVC   ARGS+1(L'ARGS-1),ARGS
+         EX    8,MVARGS
+         WRTERM LINE4,LINE4L
+NOEP     DS    0H
+*
+         LR    8,10                 WALK THE PLIST UP TO THE FENCE
+NEXT     CLI   0(8),X'FF'
+         BE    FENCE
+         MVC   TOK,0(8)
+         WRTERM LINE1,LINE1L
+         LA    8,8(,8)
+         B     NEXT
+FENCE    WRTERM LINE2,LINE2L
+*
+         SR    15,15
+         L     13,4(,13)
+         RETURN (14,12),RC=(15)
+*
+HEXOUT   ST    5,WORD               R5 -> 8 HEX DIGITS AT 0(R6)
+         UNPK  HEXWK(9),WORD(5)
+         TR    HEXWK(8),HEXTAB-240
+         MVC   0(8,6),HEXWK
+         BR    11
+*
+MVARGS   MVC   ARGS(0),0(7)
+SAVEA    DC    18F'0'
+WORD     DS    F
+HEXWK    DS    CL9
+HEXTAB   DC    C'0123456789ABCDEF'
+LINE0    DC    C'R0=XXXXXXXX R1=XXXXXXXX'
+LINE0L   EQU   *-LINE0
+LINE3    DC    C'W0=XXXXXXXX W1=XXXXXXXX W2=XXXXXXXX W3=XXXXXXXX'
+LINE3L   EQU   *-LINE3
+LINE4    DC    C'ARGS |'
+ARGS     DS    CL60
+         DC    C'|'
+LINE4L   EQU   *-LINE4
+LINE1    DC    C'TOKEN  '
+TOK      DS    CL8
+         DC    C'|'
+LINE1L   EQU   *-LINE1
+LINE2    DC    C'FENCE X''FF'' REACHED'
+LINE2L   EQU   *-LINE2
+         LTORG
+         END
