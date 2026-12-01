@@ -47,8 +47,12 @@ static size_t bcat(char *d, size_t dsz, size_t at, const char *s) {
 #define MAXREL 131072
 /* Sizes the expanded-statement arrays of the macro preprocessor below, and the
  * flagged-statement bitmaps right after this -- which the recorders start
- * marking at note_overlong, long before the preprocessor is declared. */
-#define MAXLINES 131072
+ * marking at note_overlong, long before the preprocessor is declared.
+ * 131072 was met by a real module (pasc370's compiler, 131,699 statements,
+ * cc370#955), and running past it dropped the rest of the source without a
+ * word; the arrays are static, so the pages a small assembly does not reach
+ * cost nothing.  Filling them is an error now (main), not a silent cut. */
+#define MAXLINES 1048576
 
 /* The opcode table, its two enums and `struct opc' all live in the header now:
  * a decoder has to read the same table this encodes from, and a second copy is
@@ -10029,6 +10033,12 @@ int main(int argc, char **argv) {
         }
         raw0[nr++] = strdup(lb);
     }
+    /* a source longer than the statement arrays: say so, rather than assemble
+     * what fitted and report everything defined past it undefined (#955) */
+    if (nr == MAXLINES && fgets(lb, sizeof lb, f)) {
+        fprintf(stderr, "as370: %s is longer than %d cards\n", src, MAXLINES);
+        return 16;
+    }
     src_fclose(f);
     static int raw_org[MAXLINES];
     static char *raw_logical[MAXLINES]; static char raw_seq[MAXLINES][12];
@@ -10042,6 +10052,12 @@ int main(int argc, char **argv) {
     static char *lines[MAXLINES];
     prescan_symtypes(raw, n);   /* T' of a symbol is answered from open code, before any expansion (#144) */
     int nl = macro_pass(raw, n, lines, raw_org);
+    /* the expansion filled the statement array: each store into it stops at
+     * MAXLINES, so what came after was dropped (#955) */
+    if (nl >= MAXLINES) {
+        fprintf(stderr, "as370: %s expands to more than %d statements\n", src, MAXLINES - 1);
+        return 16;
+    }
     if (eonly) { int j; for (j = 0; j < nl; j++) { fputs(lines[j], stdout); if (lines[j][0] && lines[j][strlen(lines[j]) - 1] != '\n') putchar('\n'); } return 0; }
 
     /* END ENDS THE ASSEMBLY.  Cards after it are not read, not listed and not
