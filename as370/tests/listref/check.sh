@@ -580,6 +580,45 @@ PYQ
 rm -f "$OUT11"
 done
 
+# --- case 9: dispr -- #959 (IFO208, a displacement outside 0..4095) ---------
+# Fifteen statements across RX, RS, the shift form, SI, S and SS, each zeroed at
+# its full length, and the ADDR column carrying the value cut to 24 bits: FFFFFF
+# for -1, six digits ending in the column five would, so the two SS columns run
+# together as 00000FFFFFF.  Also `USING 4096,9': a self-defining base is an
+# absolute domain (LA 2,5000 -> 4120 9388).  TK5 JOB00043, the whole listing up
+# to the diagnostics page, column-exact.
+REF12=tests/listref/ifox-listing-dispr.txt
+OUT12=/tmp/as370-listref-dispr.$$
+ASMDATE=12/01/26 ASMTIME=20.47 ./as370 tests/dispr.s -a="$OUT12" -o /dev/null >/dev/null 2>&1
+python3 - "$REF12" "$OUT12" <<'PY'
+import sys
+ref  = open(sys.argv[1]).read().split("\n")
+mine = open(sys.argv[2]).read().split("\n")
+HDR = ("SYMBOL   TYPE", "  LOC  OBJECT", "POS.ID", "SYMBOL    LEN")
+def norm(lines):
+    out = []
+    for l in lines:
+        l = l.replace("\f", "").rstrip()
+        if "DIAGNOSTICS AND STATISTICS" in l: break
+        if l == "" or l.strip() == "*** ERROR ***": continue   # IFOX-only marker
+        out.append(l)
+    return out
+R, M = norm(ref), norm(mine)
+ok = True
+for i in range(max(len(R), len(M))):
+    r = R[i] if i < len(R) else "<none>"
+    m = M[i] if i < len(M) else "<none>"
+    hdr = any(r.startswith(p) for p in HDR)
+    rc, mc = (r[:90], m[:90]) if hdr else (r, m)
+    if rc != mc:
+        ok = False
+        print(f"DIFF line {i}:\n  ref |{r}|\n  mine|{m}|")
+sys.exit(0 if ok else 1)
+PY
+[ $? = 0 ] && echo "listref dispr: IFO208 lines column-exact to IFOX00 (object zeroed, six-digit ADDR)" \
+           || { echo "listref dispr: MISMATCH"; fail=1; }
+rm -f "$OUT12"
+
 # --- case 8: the cross-reference pages of every reference here -- #538 ------
 # Every listing in this directory was captured with XREF(FULL), so each carries
 # a CROSS-REFERENCE page and most a LITERAL CROSS-REFERENCE: xref.py compares

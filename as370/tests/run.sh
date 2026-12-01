@@ -5150,6 +5150,35 @@ else
     rm -rf $t370
 fi
 
+# ------------------------------------------------------------------ dispr --
+# cc370#959: an absolute displacement outside 0..4095 was masked to twelve bits,
+# silently at rc 0 -- `LA 2,-1' 4120 0FFF, `LA 2,4096' 4120 0000.  IFOX00
+# answers IFO208 (severity 8) and zeroes the instruction, in every format with a
+# storage operand.  The same fixture has `USING 4096,9', whose self-defining
+# base as370 did not take for an absolute domain: `LA 2,5000' came out 4120 0388
+# where IFOX00 has 4120 9388.  Oracle: TK5 JOB00043, 15 statements flagged.
+./as370 tests/dispr.s -o /tmp/_dr$$.obj >/tmp/_dr$$.out 2>&1
+rcd=$?
+if [ $rcd != 8 ]; then
+    echo "dispr: FAIL -- expected RC 8, got $rcd"; fail=$((fail + 1))
+elif ! grep -q "15 Statements Flagged" /tmp/_dr$$.out || [ "$(grep -c 'IFO208' /tmp/_dr$$.out)" != 15 ]; then
+    echo "dispr: FAIL -- expected 15 statements flagged, 15x IFO208"
+    grep -cE 'IFO208' /tmp/_dr$$.out; fail=$((fail + 1))
+else
+    python3 - /tmp/_dr$$.obj tests/ref/dispr.obj <<'PY'
+import sys
+def body(p):
+    d = open(p, 'rb').read()
+    return [d[i:i+72] for i in range(0, len(d), 80) if d[i+1:i+4] != b"\xc5\xd5\xc4"]
+a, b = body(sys.argv[1]), body(sys.argv[2])
+if a != b:
+    print("dispr: FAIL -- deck differs from IFOX00"); sys.exit(1)
+print("dispr: OK (15x IFO208, every format zeroed; USING 4096,9 covers LA 2,5000; deck == IFOX00)")
+PY
+    [ $? = 0 ] || fail=$((fail + 1))
+fi
+rm -f /tmp/_dr$$.obj /tmp/_dr$$.out
+
 # ---------------------------------------------------------------- maxlines --
 # cc370#955: the statement arrays held 131,072 and a longer source was cut
 # there without a word.  Two cases.  140,002 cards whose last 40,000 define
