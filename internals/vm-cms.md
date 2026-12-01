@@ -153,11 +153,13 @@ What the run shows:
   for 190). `FORMAT` writes a six-character label into the virtual disk and
   makes available the number of cylinders it was given, which can be fewer than
   the minidisk has (CMR `FORMAT` p. 97). So two labels for one disk are not a
-  contradiction: one names the pack, the other the CMS disk. *Not explained:*
-  that the `Label` column of `q disk` is the `FORMAT` label (the description of
-  `QUERY DISK` in CMR p. 150 shows no label column; this is a reading, not a
-  documented statement), and why 190 shows 59 cylinders against 61: no run
-  looked at how that disk was formatted.
+  contradiction: one names the pack, the other the CMS disk. The manual calls
+  the CMS label "the label assigned to the disk when it was formatted" in its
+  description of `QUERY SEARCH` (CMR p. 150), and the `q search` lines of the
+  run in section 2 show the same labels as the `Label` column of `q disk`. The
+  manual's `QUERY DISK` response has no label column; the one on this system
+  does. *Not explained:* why 190 shows 59 cylinders against 61: no run looked
+  at how that disk was formatted.
 - **A trap for readers used to TSO.** CMS `QUERY` passes an operand it does not
   know on to CP, and CP then reads the word as a userid: `q release` replies
   `RELEASE NOT LOGGED ON` with return code 45. A reply of the form *`word` NOT
@@ -589,8 +591,8 @@ What the run shows:
   `GREETSUB TEXT A` still existed and no TXTLIB was set, the same `LOAD` also
   resolved `GREETSUB`. The `AUTO` option (the default) searches the accessed
   disks for a `TEXT` file named like the unresolved reference, and `NOAUTO`
-  suppresses it (CMR `LOAD`, option descriptions on p. 121). That is why the negative run
-  above erased the `TEXT` file first.
+  suppresses it (CMR `LOAD`, option descriptions on p. 121). That is why the
+  negative run above erased the `TEXT` file first.
 
 *Run: GCCLIB's own GLOBAL line.* GCCLIB's `tools/gccasm.exec` and
 `tools/gccsrch.exec` issue `GLOBAL MACLIB GCCLIB CMSHRC CMSLIB OSMACRO TSOMAC`
@@ -1734,8 +1736,8 @@ Observations from sections 1 to 8 only. No design decisions.
 2. **A CMS program is entered with the OS-style register conventions.** The
    manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
    point (UG p. 239); the register dumps of the `SVC 202` probe (section 7)
-   show R0 and R1 set on entry; R12 and R15 on entry were not recorded. The return code
-   leaves in R15. `SAVE`/`RETURN` are `OSMACRO` macros; CMS library calls
+   show R0 and R1 set on entry; R12 and R15 on entry were not recorded. The
+   return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO` macros; CMS library calls
    (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI` macros that expand to
    `SVC 202` (or another SVC) with an inline parameter list and an error
    address.
