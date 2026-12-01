@@ -5112,5 +5112,31 @@ else
     rm -rf $t370
 fi
 
+# ---------------------------------------------------------------- maxlines --
+# cc370#955: the statement arrays held 131,072 and a longer source was cut
+# there without a word.  Two cases.  140,002 cards whose last 40,000 define
+# symbols the first 40,000 refer to: the binary before flagged S31071 up as
+# undefined (8,929 statements, RC 8).  And MAXLINES + 1 cards of DC: the
+# binary before gave RC 0 and an object of the first 131,072 cards only; the
+# limit itself must now be an error, RC 16, not another cut.
+ml=/tmp/_ml.$$
+awk 'BEGIN { print "T        CSECT"
+    for (i = 0; i < 40000; i++) printf "         DC    A(S%d)\n", i
+    for (i = 0; i < 60000; i++) print "         DC    F'"'"'0'"'"'"
+    for (i = 0; i < 40000; i++) printf "S%-7d DC    F'"'"'0'"'"'\n", i
+    print "         END" }' > $ml.a.s
+./as370 $ml.a.s -o $ml.a.obj >$ml.a.out 2>&1; r1=$?
+awk 'BEGIN { print "T        CSECT"
+    for (i = 0; i < 1048576; i++) print "         DC    F'"'"'0'"'"'"
+    print "         END" }' > $ml.b.s
+./as370 $ml.b.s -o $ml.b.obj >$ml.b.out 2>&1; r2=$?
+if [ "$r1" = 0 ] && ! grep -q 'Undefined symbol' $ml.a.out \
+   && [ "$r2" = 16 ] && grep -q 'longer than 1048576 cards' $ml.b.out; then
+    echo "maxlines: OK (140,002 cards assemble whole; past MAXLINES is RC 16, not a cut)"
+else
+    echo "maxlines: FAIL -- rc $r1 / $r2 (want 0 / 16)"; fail=$((fail + 1))
+fi
+rm -f $ml.a.s $ml.a.obj $ml.a.out $ml.b.s $ml.b.obj $ml.b.out
+
 [ $fail = 0 ] && echo "ALL SAMPLES BYTE-IDENTICAL TO IFOX00" || echo "FAILURES"
 exit $fail
