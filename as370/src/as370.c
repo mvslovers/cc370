@@ -9196,9 +9196,9 @@ static void a_src_section(char **lines, int nl) {
          * operand of -1 lists as FFFFFF, and on an SS instruction the two
          * columns touch, `00000FFFFFF' (tests/dispr.s, #959). */
         if (!noasm && lrecs[i].hasa1) { char b[16]; long v = lrecs[i].a1 & 0xffffffL; int w = v > 0xfffffL ? 6 : 5;
-            sprintf(b, "%0*lX", w, v); memcpy(ln + 27 - w, b, (size_t)w); }
+            snprintf(b, sizeof b, "%0*lX", w, v); memcpy(ln + 27 - w, b, (size_t)w); }
         if (!noasm && lrecs[i].hasa2) { char b[16]; long v = lrecs[i].a2 & 0xffffffL; int w = v > 0xfffffL ? 6 : 5;
-            sprintf(b, "%0*lX", w, v); memcpy(ln + 33 - w, b, (size_t)w); }
+            snprintf(b, sizeof b, "%0*lX", w, v); memcpy(ln + 33 - w, b, (size_t)w); }
         /* A duplicate EQU (IFO196) prints ITS OWN value, not the surviving
          * symbol's: `DUPE EQU 5' / `DUPE EQU 6' lists 00006 on the second
          * (MVSTK5-REF JOB00302, tests/xrefcov.s case 5; #582). The rejected
