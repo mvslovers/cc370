@@ -1052,6 +1052,555 @@ counterpart is a SYSLOG or job-log SYSOUT.
 p. 144, `PRINT` p. 139, `READCARD` p. 155; UG Section 7 (pp. 113-123),
 Section 6 (EXEC, `&STACK` p. 107) and Section 14 (stack, pp. 289-294).
 
+## 9. Sockets under CP
+
+This section answers one question: can a program in a CMS virtual machine
+use the TCP/IP instruction X'75' (`TCPIP`) that libc370 uses for its
+sockets, when CMS runs as a guest under CP?
+
+Everything here was measured in throwaway containers on one day. Each
+measurement is named M1 to M6 and names the log it comes from (`log-m1` to
+`log-m6`, kept with the records of the spike, not in this repository). M2,
+M3 and M4 were afterwards repeated by a second person from the recipe and
+gave the same results. M1, M5 and M6 were not repeated.
+
+### The answer
+
+X'75' runs from a CMS virtual machine under CP. It runs only on SDL
+Hyperion, and only when both facilities `HERC_TCPIP_EXTENSION` and
+`HERC_TCPIP_PROB_STATE` are enabled **before the IPL**. CP does not
+intercept the instruction: in M4 the host's program-interrupt trace shows
+no interrupt at X'75', and the repeat by a second person, with the trace
+on around the start, shows none either. Spinhawk, the emulator in the
+VM/370 CE container image (it reports Hercules version 3.13+H0782), does
+not have the opcode.
+
+In M4 a probe program on CMS opened a socket, connected to the HTTP server
+of the emulator itself (127.0.0.1, port 8038 in the container), sent
+`GET / HTTP/1.0` and read the answer: INIT returned R15=0, SOCKET returned
+socket 1, CONNECT returned 0, SEND returned 18, RECV returned 256 bytes
+starting with `HTTP/1.0 200 OK`, CLOSE returned 0. The probe printed
+`RESULT: HTTP OK`.
+
+The reason, as far as it was measured: a CMS virtual machine runs in real
+problem state under CP. With the facilities enabled the host executes the
+instruction directly. CP sees nothing. (That CP does not look at the
+instruction is the reading of the measurements. CP source was not
+available.)
+
+### What was measured
+
+| Measurement | Environment | Facilities | Result (from the log) |
+|---|---|---|---|
+| M1 (`log-m1`) | Spinhawk, image `rosspatterson/vm370:1.6.12`, unchanged | there is no `facility` command | Host: Operation exception, code 0001. CMS: `DMSITP141T OPERATION EXCEPTION`, `PROG 0001` |
+| M2 (`log-m2`) | Hyperion 4.10.0.11783-SDL-DEV-ga7423980 | none | Host program interrupt 0001. CMS: `DMSITP141T`, `PROG 0001` |
+| M3 (`log-m3`) | same Hyperion | `HERC_TCPIP_EXTENSION` only | Host program interrupt **0002** (privileged-operation exception). CP reflects it to CMS as **0001** (`DMSITP141T`) |
+| M4 (`log-m4`) | same Hyperion | both | Works, see above |
+| M5 (`log-m5`) | same Hyperion | both | RECV of 400 bytes across a page boundary is correct, see finding 4 |
+| M6 (`log-m6`) | same Hyperion | both | Socket numbers are global to the emulator and survive LOGOFF, see finding 3 |
+
+The Hyperion banner of M2 to M6 reads `Hercules version
+4.10.0.11783-SDL-DEV-ga7423980`. After the start, `facility query` reports
+both facilities as `Disabled for S/370`.
+
+The facility messages in M3 and M4 show the switch (M4):
+
+```text
+HHC01603I facility enable HERC_TCPIP_EXTENSION
+HHC00898W Facility( HERC_TCPIP_EXTENSION ) *Enabled for S/370
+HHC01603I facility enable HERC_TCPIP_PROB_STATE
+HHC00898W Facility( HERC_TCPIP_PROB_STATE ) *Enabled for S/370
+```
+
+What CMS prints when the instruction fails (M2; the console line and,
+after `#CP TRACE PROG` has stopped the machine and `BEGIN` continues it, the
+CMS message):
+
+```text
+*** 0203AE PROG  0001 ==> 005000
+DMSITP141T OPERATION EXCEPTION OCCURRED AT 0203AE IN ROUTINE USER PGM.
+```
+
+The host shows `PSW=07ED2000000203AA INST=75005000 TCPIP 0,0(0,5)`. The
+program-old PSW points behind the 4-byte instruction: 0203AE minus 4 is
+0203AA, the address of the X'75'. In M2 and M3 CP's own display after the
+stop is the same: `PSW = 00040000 00005000`, location 28 `FFE40001`,
+location 2C `A00203AE`.
+
+M3 deserves a second look. The expectation was that the privileged
+instruction gives CMS a privileged-operation exception (0C2). Measured: the
+host raises 0002, the CMS machine sees 0001. The step between the two is
+CP's. It is derived from the measurement, not seen.
+
+The M4 console, in full:
+
+```text
+Execution begins...
+X75PROBE START
+CALLING INIT
+INIT     R15=00000000 R4=00000000 R0=00000001 R1=00000000 R14=00000000
+CALLING SOCKET
+SOCKET   R15=00000000 R4=00000001 R0=00000001 R1=00000000 R14=00000000
+CALLING CONNECT
+CONNECT  R15=00000000 R4=FFFFFFFE R0=00000001 R1=00000000 R14=00000000
+CALLING CONNECT
+CONNECT  R15=00000000 R4=00000000 R0=00000001 R1=00000000 R14=00000000
+CALLING SEND
+SEND     R15=00000000 R4=00000012 R0=00000001 R1=00000000 R14=00000000
+CALLING RECV
+RECV     R15=00000000 R4=00000100 R0=00000001 R1=00000000 R14=00000000
+RECV DATA:  485454502F312E3020323030204F4B0A
+CALLING CLOSE
+CLOSE    R15=00000000 R4=00000000 R0=00000001 R1=00000000 R14=00000000
+RESULT: HTTP OK
+Ready(31072); T=1.06/1.08 14:26:02
+```
+
+`R4=FFFFFFFE` is -2: "not yet, call again". The probe waits and repeats.
+RECV returns 256 bytes because the probe asks for 256 and libc370 caps a
+send or receive at 256 bytes per call (libc370 #154 and #160).
+`Ready(31072);` is an artefact of the probe: the `LM 14,12` at its end
+reloads R15 from the save area.
+
+### The probe
+
+The probe is an assembler program written for this measurement. Its full
+source is not part of this repository. It repeats
+the register protocol of `libc370/src/net/dyn75/@@75.c`: a parameter list
+in R0 to R9 as in `x75.h`, and a two-step call. R3=0 sends the request,
+R3=1 fetches the result, and R4=-2 means wait and repeat.
+
+```
+X75CALL  DS 0H
+         LM 0,9,PL75
+         LA 3,0
+         SLR 0,0
+         DC X'75005000'       ; R3=0: send the request
+         LTR 15,15
+         BNZ X75ERR
+         LA 3,1
+         SLR 0,0
+         DC X'75006000'       ; R3=1: fetch the result
+X75ERR   DS 0H
+         STM 0,15,PL75
+         BR 10
+```
+
+The sequence of calls is INIT (function 1), SOCKET (5), CONNECT (7), SEND
+(10), RECV (11), CLOSE (12). The probe is assembled on CMS with `ASSEMBLE`
+after `GLOBAL MACLIB CMSLIB OSMACRO`; without the macro library `WRTERM` is
+undefined. Two variants exist. `x75pf` is M5: RECV of 400 bytes into
+X'7FFF00', the second page left untouched. `x75leak` is M6: the same as the
+probe, without CLOSE.
+
+### The recipe in short
+
+Only what decides the result. The full script belongs to the Hyperion
+variant of the VM/370 container script (`vm370-target`), not here.
+
+- The emulator is Hyperion, not Spinhawk. In the measurements it came from
+  the `ghcr.io/mvslovers/mvsce:latest` image (4.10.0.11783-SDL-DEV-ga7423980),
+  started as `hercules -f hercules.conf -r x75.rc -d` with the DASD files
+  copied out of `rosspatterson/vm370:1.6.12`.
+- The `-r` file runs before the IPL and holds the two lines:
+
+  ```text
+  facility enable HERC_TCPIP_EXTENSION
+  facility enable HERC_TCPIP_PROB_STATE
+  ```
+
+  They must have run before `ipl`. `HERC_TCPIP_PROB_STATE` needs
+  `HERC_TCPIP_EXTENSION` (message `HHC00890E` otherwise). Enabling after the
+  IPL was not measured.
+- Hyperion does not know the `HTTPPORT` statement of the image's
+  `hercules.conf`. The measurements replaced it with `HTTP ROOT <path>`,
+  `HTTP PORT 8038` and `HTTP START`.
+- In the Spinhawk image the Hercules output goes to /dev/null. What is
+  visible is the syslog ring buffer of the web console, about 64 KB, which
+  overflows. M1 saved the syslog right after the run. The measurements
+  trace program interrupts (`pgmtrace +1`, `+2`) only for the seconds
+  around `START`, because `+2` floods the log: CMS produces many
+  privileged-operation exceptions that CP simulates. On Spinhawk the first
+  attempt overwrote the buffer, and M1 was run again in full.
+
+### Why the instruction does not get through (M2, M3)
+
+Hercules 4.10.0.11783-SDL-DEV-ga7423980. **The line numbers come from copies
+of the source made at the time of the measurements. The copies are not tied
+to the commit, and a comparison with the upstream repository at that commit
+has not been made. The restart part of `x75.c` in the copy is the version
+before the upstream fix (Hyperion issues #884 and #885); the binary
+contains the fix.**
+
+- `opcode.c:3772`: the table entry for opcode 75, `TCPIP`, is registered
+  for S/370, ESA/390 and z/Architecture.
+- `facility.c:828-829` and `1268-1269`: the two facilities
+  `HERC_TCPIP_EXTENSION` and `HERC_TCPIP_PROB_STATE`. Both are `Disabled for
+  S/370` after the start (M2 to M4).
+- `facility.c:4487-4491`, `BEG_DIS_FAC_INS_FUNC( herctcp )` with
+  `DIS_FAC_INS( 75, ... )`, and the macro at `facility.c:3087-3120`: while
+  `HERC_TCPIP_EXTENSION` is off, opcode 75 is replaced by an immediate
+  program check. That is the **operation exception 0001** of M1 and M2.
+  Under CP it reaches the guest as `PROG 0001`.
+- `facility.c:2929-2955`, `modtcp`: `HERC_TCPIP_PROB_STATE` requires
+  `HERC_TCPIP_EXTENSION` (`HHC00890E` otherwise).
+- `x75.c:73`, `DEF_INST( tcpip )`, and `x75.c:90`:
+  `if (!FACILITY_ENABLED( HERC_TCPIP_PROB_STATE, regs )) PRIV_CHECK(regs);`.
+  With only `HERC_TCPIP_EXTENSION` the instruction ends here in the
+  **privileged-operation exception 0002** of M3. With both facilities it
+  runs in problem state.
+- `x75.c:92-`: the restart rule, a request is sent only when R0 is 0.
+  `x75.c:108-126`: the copy in segments with `vfetchc` and `vstorec`
+  (`x75.c:111`, `x75.c:114`), R1 is decremented per segment, `lar_tcpip` at
+  `x75.c:124`.
+- `tcpip.c:73-86`, `tcpip_init`: runs once per Hercules process. It takes a
+  lock, sets `CerrGen = 0` and resets `Cerr[]`, `Ccom_han[]` and
+  `Ccom_opn[]`. `tcpip.c:257-260`: INITAPI is a pure no-op and resets
+  nothing. `tcpip.c:269` and `274`: GETERRORS and GETERROR return `Cerr[s]`
+  and `CerrGen`, both global. `tcpip.c:306-337`: SOCKET takes the first free
+  entry of `Ccom_opn[]`, across the whole process. `tcpip.c:1006-1032`: for
+  R3=1 the result comes from the slot `map32[R14]`, or the slot is freed.
+  All of this state belongs to the process. In the file as read there is no
+  path that closes a socket when a VM user logs off (M6 measures exactly
+  that).
+
+### Findings for an HTTPD on VM
+
+What libc370 sees under CP that it does not see under MVS.
+
+1. **Both facilities before the IPL.** Spinhawk does not have the
+   instruction (M1) and has no `facility` command. A VM system with the
+   libc370 socket path needs Hyperion with the two `facility enable` lines
+   before `ipl`.
+2. **How it fails when they are missing.** CMS gets a program interrupt
+   (`PROG 0001`, message `DMSITP141T`), not an error code in R15. A server
+   on VM dies at its first `socket()` call instead of receiving a return
+   code. A friendly check would need a pre-test. Suggestion, not tested: a
+   single INITAPI call under `STXIT PC`.
+3. **One socket namespace for everybody.** The socket table is global per
+   Hercules process (M6). INITAPI does nothing, `Cerr[]` and `CerrGen` are
+   shared, and nothing is cleaned up at LOGOFF. A server task under MVS has
+   the same shape. On VM there are several CMS users, and they see each
+   other's socket numbers and error state. A leak by one user survives
+   LOGOFF until the emulator ends. This is a finding, not a defect to fix.
+   M6: `x75leak` opens a socket (number 1) and does not close it. After
+   LOGOFF and a new LOGON the unchanged probe gets socket **2** (in `log-m6`,
+   twice). Two CMS users logged on at the same time were not measured.
+4. **The restart path.** Under CP the host copies through CP's shadow page
+   tables. M5 let RECV deliver 400 bytes to X'7FFF00' with the second page
+   (X'800000') untouched. The host shows a page-translation exception 0011
+   at `INST=75006000` on `V:00800000` with `GR00=00000001 GR01=00000090`,
+   so 0x90 bytes were still to copy: the instruction was interrupted after
+   the first segment and restarted. The data at +256 (`ED EE EF F0 ... FA 00 01`) and at +384
+   (`72 73 74 ...`) are correct, and R4 is 0x190 (400). This holds for this
+   build only. With libc370's cap of 256 bytes per call the restart does
+   not matter in practice.
+5. **Polling.** R4=-2 means "wait, try again". The probe waits in a busy
+   loop on STCK. `STIMER` or `WAIT` on CMS was not tested. A real HTTPD has
+   to settle this so that it does not burn the guest's CPU and CP's
+   scheduler.
+6. **Blocking host calls.** If `connect()` or `recv()` block on the host,
+   the emulated CPU stops, and with it every virtual machine. Nothing
+   blocked in the probe (R4=-2 is the non-blocking answer). **Not
+   measured.**
+7. **Card reader.** Files reach CMS with `READCARD`, not `RECEIVE`. See
+   sections 8 and 10.
+
+### Open points
+
+- One of about eight M3 runs ended with `DMSFRE161T` and `ABEND 0F8`
+  instead of `DMSITP141T`. The log of that run was lost. The run was not
+  repeated in M3 (the repeats m3b, m3c, m3x, m3y, m3z and the clean M3 all
+  show `DMSITP141T`). It is not counted as a measurement. The logs of m3b to
+  m3z are not part of the records, only their extracts.
+- The CP mechanism that turns the host's 0002 into the guest's 0001 (M3) is
+  derived, not seen.
+- Two CMS users at the same time: not measured.
+- `STIMER` or `WAIT` on CMS instead of the STCK busy loop: not tested.
+- Whether a blocking host call stops all virtual machines: not measured.
+- That Spinhawk lacks opcode 75 is measured (M1). Why, namely a hypothesis
+  about its opcode table, was not checked against Spinhawk source.
+- The Hyperion line numbers above come from copies of the source (see the
+  note at "Why the instruction does not get through").
+
+## 10. Build and test from the host
+
+The goal: a project builds its TEXT decks or modules on the host with
+cc370 and as370 (later ld370), brings them to a VM/370 CE guest, runs a
+command there, and decides from the console output whether it worked. This
+section describes how a future mbt plugin would do it, and what mbt's
+plugin interface allows today.
+
+This is a design from reading sources. Nothing of it has been built. The
+state of mbt is main at commit 2f2267a (`docs/books/guide/ug-extend.typ`,
+`internal/ext/ctx.go`, `ext.go`, `tasks.go`, `internal/plugins/plugins.go`,
+`internal/console/console.go`). The constraint is that mbt is not changed:
+the plugin stays inside the plugin interface (`plugin.toml` with `api = 1`,
+`init.lua`, `ctx`). What does not work without a change in mbt is listed as
+a finding, not as a proposal.
+
+It is the counterpart of what `mbt test --mvs` does over mvsMF (submit a
+job, fetch the output, read the return code). VM/370 has no mvsMF, and the
+console is the only way back.
+
+### The path
+
+1. **Cards in.** The container's card reader, device 000C, listens on TCP
+   port 3505 (`SOCKDEV`). The file goes in as 80-column cards. On CMS it
+   lands in the reader queue of the user the first card names.
+2. **A command on the console.** A line goes to the guest console (device
+   0009, a 3215) through the Hercules web console, for example `/HELLO`.
+3. **Wait for a pattern.** Read the console output after the command until
+   a pattern appears (`^Ready;`, `^Ready\(\d+\);`, a message `DMS...`) or a
+   time limit runs out.
+4. **The return code** comes from the last line: `Ready;` is RC 0,
+   `Ready(nnnnn);` is RC nnnnn. A program abend (`DMSITP14nT ... exception
+   ...`, `DMSABN...`) is an error without RC. After that the patterns of
+   the test are checked.
+
+Details. The reader, `READCARD`, the ready line and the CMS message were
+seen in the socket measurements of section 9, which delivered
+the probe source this way and ran commands on the console. The console
+forms and the marker method are from reading the sources of mbt and
+`herccontrol`.
+
+- **Reader.** In the Ross Patterson container the reader is
+  `000C 3505 localhost:3505 SOCKDEV ASCII TRUNC EOF` (`hercules.conf`). It
+  has to be started on the guest: as OPERATOR, `start 00C` after the IPL.
+  Otherwise it stays `DRAINED`. The stream of the socket measurements was
+  a card `USERID MAINTC` followed by the cards of the file, 80 columns each,
+  read with `READCARD <fn> <ft>`. Section 8 sent a `:READ <fn> <ft>` card
+  after `USERID` (as the GCCLIB script `cmsbuild.sh` does) and read with
+  `readcard * *`. Read with a fixed name, the `:READ` card becomes the first
+  line of the file (section 8).
+- **On CMS: `READCARD <fn> <ft>`**, for example `READCARD X75PROBE
+  ASSEMBLE`. It is not `RECEIVE`: `RECEIVE` expects spool files in SENDFILE
+  format.
+- **Console.** A command for the guest begins with `/`. A command for
+  Hercules does not. The Hyperion web console answers on
+  `/cgi-bin/api/v1/syslog?command=...&msgcount=N` (JSON, used by mbt today)
+  and on `/cgi-bin/tasks/syslog` (HTML, used by PyHercControl's
+  `herccontrol`). Spinhawk has the second only, **no `api/v1`**.
+- **Markers.** To read only what a command printed, put a comment such as
+  `* MaRkEr_<time>#<n>` into the syslog before the command (the method of
+  `herccontrol`) and evaluate only the lines after it. Poll every 200 ms.
+  The time limit starts again whenever new lines arrive.
+- **The ready line.** Seen: `Ready; T=0.12/0.26 14:39:00` for RC 0 (`log-m6`)
+  and `Ready(31072); T=1.06/1.08 14:26:02` for a nonzero RC (`log-m4`). CMS
+  writes `Ready;` for RC 0 and `Ready(nnnnn);` otherwise, five digits in
+  the one example, and the `T=` times follow after the semicolon. The
+  design ignores them.
+- **A program interrupt on CMS** appears as `DMSITP141T OPERATION EXCEPTION
+  OCCURRED AT 0203AE IN ROUTINE USER PGM.` (the `141` is the operation
+  exception, `DMSITP14nT` is the family of messages). The design classes
+  this as abend. Whether a `Ready` line follows was not looked at.
+
+### What a plugin can do today
+
+Taken from `ctx.go` and `ext.go` (mbt main 2f2267a), held against what the
+path needs.
+
+| Need | `ctx` today | Consequence |
+|---|---|---|
+| TCP to port 3505 (cards) | Not available. Lua has no `os`, no `io`, no network. | A program has to do it, through `ctx.exec`. |
+| HTTP to the Hercules console | `ctx.console(cmd)` knows the Hercules channel (`console.go`, `Hercules.Send`), but only in the channel list of a target, and `ctx.console` wants an MVS target (`ctx.go:116`, "no MVS target in this command"; `ctx.target` likewise, `ctx.go:98`). | Not usable without a `[target.X.mvsmf]`. Also through `ctx.exec`. |
+| Wait for a pattern with a time limit | `Hercules.Send` reads the syslog until the answer has "settled". There is no pattern and no RC. | Own logic. |
+| Read the output of a program | `ctx.exec` returns `(out, rc)`, **but only in hooks**. Under `mbt run` the stream mode is on (`ext.go:572`, `:585`), stdout and stderr go to the terminal, and `out` is empty (`ctx.go:319-320`, `:342`). Only the exit code arrives. | Data goes from the program to Lua through a file in the project (`ctx.fs.read`), not through stdout. |
+| Give input to a program | `ctx.exec` has no stdin field and no shell. In stream mode stdin is the terminal (`ctx.go:320`). | Data goes to the program through a file in the project (`ctx.fs.write`), not through stdin or `<`. |
+| Read and write project files | `ctx.fs.read`, `write`, `exists`, `mkdir`, `remove`, `list`, inside the project only (`ctx.go:128-200`). | Enough for card files and result files. `ctx.fs.write` creates no directories (`ctx.go:152`). |
+| Start programs | `ctx.exec{argv}`, only the base names listed in `plugin.toml` under `exec` (`ctx.go:270-279`), with `check=false` and `env={}`. | The lever for the network. |
+| Get a tool | `ctx.tool(name)` from the project's `[tools]` (release asset, checksum). | How a helper program reaches the host. |
+| Log | `ctx.log`, `ctx.warn`, `ctx.dry_run`. | Enough. |
+
+The result: the plugin is a thin Lua shell around **one** helper program
+that does the two network paths (TCP 3505, HTTP 8038). `ctx.exec` runs in
+the project directory (`ctx.go:316`), and `ctx` knows no path to the
+installed plugin. A plugin cannot bring scripts of its own. The helper
+therefore comes through `[tools]`, or, in a prototype, lies as a script in
+the project.
+
+Lua and helper exchange data through files under a work directory, by
+default `build/cms/`. Lua writes the card files. The helper writes console
+lines and the RC. The decision (wanted RC, patterns) is made in Lua, so
+that it stays readable in the project. The console lines also appear on
+the terminal under `mbt run`, because the helper writes them to stdout too.
+
+Under `--dry-run`, `ctx.exec` does not run and returns `("", 0)`
+(`ctx.go:309-310`), and `ctx.fs.write` writes nothing (`ctx.go:148-151`).
+The Lua must therefore not read a result file in a dry run. It logs what it
+would do.
+
+### The helper
+
+A small Go program, one per platform as a release asset, with four
+operations. Inputs and results go through files, and the exit code names
+only the class of the result.
+
+| Operation | What it does |
+|---|---|
+| punch | Opens TCP to the reader and sends a card file (80 bytes per card) for a user, under a file name and file type. |
+| console | Sends one line to the console. No waiting. |
+| expect | Sends an optional command, then reads the console until a regular expression matches, within a time limit. Writes the result file. |
+| ready | Like expect with the pattern `^Ready`. It sends a CMS command and puts the `/` in front itself. Writes the result file. |
+
+A prototype can do with two Python scripts. The Go program is the later
+form. In the sketch the helper's working name is `vmctl`.
+
+**Result file.** The first line is a head, `CLASS=ok|timeout|abend
+RC=nnnnn`. Then every console line between the marker and `Ready`,
+unchanged, one per line. Hercules messages (`HHC...`) get a `#` in front.
+The same lines go to stdout.
+
+| Console | Head |
+|---|---|
+| `Ready;` | `CLASS=ok RC=0` |
+| `Ready(nnnnn);` | `CLASS=ok RC=nnnnn` |
+| `DMSITP14nT` or `DMSABN...` | `CLASS=abend`, no RC |
+| time limit | `CLASS=timeout` |
+
+**Exit code, class only.** 0 means `Ready` was seen, whatever the CMS RC.
+2 is the time limit. 3 is an abend in the guest. 1 is an error of the
+program itself (network, file, arguments). The CMS RC is not in the exit
+code: a process exit is 8 bits, `Ready(nnnnn);` has up to five digits, and
+RC 2 or 3 could not be told from a time limit or an abend. Lua calls the
+helper with `check = false`, reads the exit code for the class, and the
+head of the file for the RC.
+
+Why not `herccontrol` and `netcat`: `plugin.toml` names base names under
+`exec`. `herccontrol` needs Python 3 on the host. `netcat` exists in two
+incompatible variants (`-q 0` only in netcat-traditional). Both expect
+data on stdin, and `ctx.exec` has none.
+
+### Files under `build/cms/`
+
+All work files lie under the work directory, `build/cms/` by default:
+
+| File | Content |
+|---|---|
+| `<NAME>.cards` | The card file for a deck: the `USERID` card and the data, as in the socket measurements (see the open points for the `:READ` card). Text lines are padded with blanks to 80 columns. A line over 80 characters is an error. |
+| `deploy-<NAME>.out` | Result file of the `READCARD` on the guest. |
+| `<test>-setup-<N>.out` | Result file of each `setup` command. The RC is logged, not checked. |
+| `<test>.out` | Result file of the test command. |
+
+`build/` is not checked in, and `mbt clean` removes `build/` and `dist/`
+(`cmd/mbt/main.go:1150-1160`), so the work files go with it. The `.out`
+files stay after a run. They are the evidence. The Lua creates `build/cms/`
+once before the first write (`ctx.fs.mkdir`, idempotent), because
+`ctx.fs.write` does not and `build/` is missing after `mbt clean`.
+
+### A test run
+
+The sketch shows a project's `mbt/init.lua`: the guest's addresses (web
+console URL, reader address, CMS user, work directory), the decks to bring
+over, and tests, each with a command, patterns the output must match, and
+the wanted RC. The commands, patterns and RC live in the project, not in
+the plugin. The plugin knows the protocol only.
+
+`mbt run cms-test -- hello` then does this, all paths under `build/cms/`:
+
+1. **Bring the decks over.** For each deck: read it (`ctx.fs.read`), build
+   the card file, write it (`ctx.fs.write`), punch it to the reader, then
+   run `READCARD <fn> <ft> A` on the guest through `ready`. A deck replaces
+   one of the same name on the A disk. An `ERASE` in `setup` is the
+   project's choice.
+2. **`setup`.** Each line through `ready`. The RC is logged, not checked.
+3. **`command`.** `ready` with `check = false` and a time limit. Exit 2 is
+   an error "time limit", exit 3 an error "abend", both with the lines of
+   the file. Exit 1 is an error from the helper, with the exit code and the
+   call but no file. Otherwise Lua reads the file: head gives the RC, the
+   rest is the program's output.
+4. **`expect`.** Every pattern (Lua `string.find`, Lua pattern syntax) must
+   match at least one output line. If one does not, the error carries the
+   whole output.
+5. **`rc`.** Wanted against actual from the head. A difference is an error
+   with the output.
+6. **`after`.** Like `setup`, log only.
+7. **Result.** One line per test, for example `hello: RC 0, 1 line, ok`,
+   and at the end the number of tests and of failures. The command ends
+   with `error(...)` when a test failed, so `mbt run` exits nonzero.
+
+The registration. The plugin registers the deploy step as an `mbt.task`
+and the test and command steps as `mbt.command`. A command cannot put a
+task in front of itself: `before` is allowed only for `build, test,
+package, dist, deploy, release` (`ext.go:47`, check at `tasks.go:68-73`).
+So the test command calls the deploy function itself before the first test.
+Under `mbt run` there is no up-to-date check (`tasks.go:108`, only when not
+streaming), so every `mbt run` brings the decks over again. That is wanted:
+the guest is a throwaway container.
+
+Hooks. `ctx.kind` is `host`, `mvs` or `tso`. There is no `vm`. The plugin
+therefore does not hook into `mbt test` and stays with `mbt run`. It
+offers an optional `after_build` deploy, default off: bringing decks over
+is a network action and belongs to `mbt run`.
+
+### Limits that stay in the plugin
+
+- **No password in Lua.** The console of the throwaway container has no
+  authentication. The CMS logon is done by the container script. For a guest
+  with a console password the user's `~/.mbt/init.lua` would set the
+  credentials, never the project's Lua, as with mvsMF.
+- **One user per run.** The reader queue and the console belong to one CMS
+  user. Parallel tests need parallel guests (containers), not parallel
+  users on one guest.
+- **No files back.** Results come over the console. A way back through the
+  punch (000D, a file in the container) or VMARC is not part of the sketch.
+  For byte comparisons the file is read in the container (`docker cp`),
+  which is the container script's business.
+- **The container's life** belongs to the container script
+  (`vm370-target`), as `mvsce-target` does not belong to mbt. So does
+  `hercules.conf`, including a second reader for binary decks.
+- **Console scraping is fragile.** Lines can wrap (the 3215 writes 130
+  characters, a figure of the sketch, not measured), and Hercules messages (`HHC...`) mix with guest lines. The
+  helper does not filter `HHC` lines away but marks them with `#`. Test
+  patterns must be chosen to hit program output.
+
+### What does not work without a change in mbt
+
+Findings, not a recommendation.
+
+1. **A target `vm` in `targets.toml`.** `target.go:364` requires
+   `[target.X.mvsmf]` ("mbt works through mvsMF"). The guest therefore
+   cannot be `--target`, `ctx.target()` and `ctx.console` do not reach it
+   (`ctx.go:98`, `:116`), and `mbt target ping` does not know it. The plugin
+   carries the addresses itself.
+2. **`mbt test --mvs` for CMS.** `mbt test` knows `host`, `mvs` and `tso`.
+   A run whose way back is the console would need a fourth kind or a
+   console runner behind `mvs`. Until then: `mbt run cms-test`.
+3. **The output of `ctx.exec` under `mbt run`.** In stream mode nothing
+   comes back (`ctx.go:319-320`). A plugin that wants to evaluate program
+   output goes through files. No obstacle, a detour.
+4. **`ci-info` and a toolchain pin for the target** are not needed as long
+   as the build runs on the host and only the helper comes through
+   `[tools]`.
+
+### Open points
+
+- **Binary decks through the card reader.** The container's reader is
+  `ASCII`: Hercules translates every byte from ASCII to EBCDIC and closes
+  the file at the end of the connection. That carries text cards. It does
+  not carry binary cards. A TEXT deck has X'02' in column 1 and binary
+  address and data fields, and the translation would corrupt them. GCCLIB
+  avoids it: `cmsbuild.sh` sends an ASCII archive (`yata -c`) and CMS
+  unpacks it with `yata -x -f READER`. Two ways are open, and a prototype
+  has to measure which carries: a second reader with the option `EBCDIC`
+  instead of `ASCII` (raw 80-byte cards, own port, a change to the
+  container's `hercules.conf`), or the `yata` detour (the deck as hex text
+  in an archive, unpacked on CMS). Whether `READCARD` then reads such cards
+  unchanged is not known.
+- **Spinhawk has no `api/v1`** (see the console above). A helper must
+  speak both web-console forms and tell them apart by the answer.
+- **Line length of the 3215 and wrapping in the syslog:** to measure with a
+  200-character output.
+- **Time per `ready`:** not measured. Ross Patterson's runs wait 120 to 240
+  seconds per step (GCC on the guest). For decks that the guest only loads
+  and runs, seconds are expected.
+- **The `:READ` card.** Two forms have been seen, both with text: `USERID`
+  and data, read with `READCARD <fn> <ft>` (section 9), and `USERID`,
+  `:READ` and data, read with `readcard * *` (section 8). Section 8 also
+  saw that a read with a fixed name keeps the `:READ` card as the first line
+  of the file. The card file above therefore has no `:READ` card, and the
+  deck is read with a fixed name. Neither form was seen with a binary deck.
+
 ## What this means for cc370
 
 Observations only. No design decisions.
