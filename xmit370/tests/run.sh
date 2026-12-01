@@ -288,6 +288,94 @@ x4 "--help after the command" 0 "-V, --version" create --help
 "$X" list "$D4/u.xmit" | grep -qE "INMRECFM +VBS, transmission records \(X'0001'\)" \
     && pass "list names INMR03's INMRECFM" || fail "INMR03 INMRECFM: $("$X" list "$D4/u.xmit" | grep INMRECFM | tr '\n' '|')"
 
+# ---------------------------------------------------------------- #954
+# Binary members (object decks) and aliases.  The decks here are synthetic: one
+# ESD card naming an SD and its LDs, one END card -- all --esd-aliases reads.
+# The MVS measurement (internals/xmit-source-pds.md 7) used real as370 decks of
+# the same names: received with NJE38 RECEIVE, every alias loaded (IEB154I), and
+# IEWL's automatic call found SQRTB/POWRX/M55C by alias alone.
+echo "=== #954: --binary, --alias, --esd-aliases ==="
+D9="$TMP/d954"; mkdir -p "$D9/obj" "$D9/big" "$D9/ex" "$D9/odd" "$D9/conf"
+python3 - "$D9" <<'PY'
+import sys
+D = sys.argv[1]
+def card(kind, body):
+    c = bytearray(b'\x40' * 80)
+    c[0] = 2; c[1:4] = kind.encode('cp037')
+    c[16:16 + len(body)] = body
+    return c
+def deck(sd, lds):
+    items = sd.ljust(8).encode('cp037') + bytes([0, 0, 0, 0, 0x40, 0, 0, 8])
+    for ld in lds:
+        items += ld.ljust(8).encode('cp037') + bytes([1, 0, 0, 4, 0x40, 0, 0, 1])
+    out = b''
+    for k in range(0, len(items), 48):
+        c = card('ESD', items[k:k + 48])
+        c[10:12] = len(items[k:k + 48]).to_bytes(2, 'big')
+        c[14:16] = (1).to_bytes(2, 'big')
+        out += c
+    return out + card('END', b'')
+open(D + '/obj/sqrta.o', 'wb').write(deck('SQRTA', ['SQRTB', 'SQRTC']))
+open(D + '/obj/powr.o', 'wb').write(deck('POWR', ['POWRX']))
+open(D + '/obj/plain.o', 'wb').write(deck('PLAIN', []))
+for i in range(10, 90):
+    open('%s/big/m%da.o' % (D, i), 'wb').write(deck('M%dA' % i, ['M%dB' % i, 'M%dC' % i]))
+open(D + '/odd/odd.o', 'wb').write(b'\x02' * 100)
+# the conflicts libc370 has: an entry that is another member's name, and one
+# entry two members define
+open(D + '/conf/plain.o', 'wb').write(deck('PLAIN', []))
+open(D + '/conf/dupl.o', 'wb').write(deck('DUPL', ['PLAIN', 'SHARED']))
+open(D + '/conf/other.o', 'wb').write(deck('OTHER', ['SHARED']))
+PY
+x4 "--binary --esd-aliases builds the library" 0 "" create --binary --esd-aliases --dsn A.OBJ -o "$D9/o.xmit" "$D9/obj"
+"$X" list "$D9/o.xmit" > "$TMP/l954"
+grep -q '3 member(s), 3 alias(es):' "$TMP/l954" && grep -qE '^ +SQRTB +TTR=[0-9A-F]+ alias of SQRTA$' "$TMP/l954" \
+    && grep -qE '^ +POWRX +TTR=[0-9A-F]+ alias of POWR$' "$TMP/l954" \
+    && pass "list: SQRTB/SQRTC alias SQRTA, POWRX aliases POWR" || fail "aliases: $(tr '\n' '|' < "$TMP/l954")"
+"$X" list -v "$D9/o.xmit" | grep -qE '^ +SQRTB .* C=80 ud=0$' && pass "an alias of an object member is C=X'80', no user data" \
+    || fail "alias C byte: $("$X" list -v "$D9/o.xmit" | grep SQRTB)"
+python3 "$CHECK" "$D9/o.xmit" --no-stats --members 3 --aliases 3 >/dev/null && pass "o.xmit is structurally valid" \
+    || fail "xmit_check on o.xmit: $(python3 "$CHECK" "$D9/o.xmit" --no-stats --members 3 --aliases 3 | tail -2 | tr '\n' '|')"
+"$X" extract --binary -C "$D9/ex" "$D9/o.xmit" \
+    && cmp -s "$D9/obj/sqrta.o" "$D9/ex/SQRTA" && cmp -s "$D9/obj/powr.o" "$D9/ex/POWR" && cmp -s "$D9/obj/plain.o" "$D9/ex/PLAIN" \
+    && [ ! -e "$D9/ex/SQRTB" ] && pass "extract --binary gives the decks back byte for byte, and no file per alias" \
+    || fail "extract --binary round trip"
+x4 "80 decks, 160 aliases" 0 "" create --binary --esd-aliases --dsn A.BIG -o "$D9/b.xmit" "$D9/big"
+python3 "$CHECK" "$D9/b.xmit" --no-stats --members 80 --aliases 160 >/dev/null && pass "a 12-block directory of members and aliases is valid" \
+    || fail "xmit_check on b.xmit: $(python3 "$CHECK" "$D9/b.xmit" --no-stats --members 80 --aliases 160 | tail -2 | tr '\n' '|')"
+x4 "--binary --stats keeps the statistics" 0 "" create --binary --stats --stats-date 2026-01-02 --dsn A.OBJ -o "$D9/s.xmit" "$D9/obj"
+"$X" list -v "$D9/s.xmit" | grep -qE '^ +PLAIN .* C=0F ud=30 ' && pass "--binary --stats: C=X'0F'" || fail "--binary --stats"
+x4 "--alias on a text library" 0 "" create --dsn A.TXT --stats-date 2026-01-02 --alias hello2=hello -o "$D9/t.xmit" "$TMP/src"
+"$X" list -v "$D9/t.xmit" | grep -qE '^ +HELLO2 +TTR=[0-9A-F]+ alias of HELLO C=8F ud=30$' \
+    && pass "a text alias carries its member's statistics (C=X'8F')" || fail "text alias: $("$X" list -v "$D9/t.xmit" | grep HELLO2)"
+x4 "an explicit alias the ESD also gives is one entry" 0 "" create --binary --esd-aliases --alias SQRTB=SQRTA --dsn A.OBJ -o "$D9/d.xmit" "$D9/obj"
+"$X" list "$D9/d.xmit" | grep -q '3 member(s), 3 alias(es):' && pass "no duplicate SQRTB" || fail "duplicate alias entry"
+x4 "--esd-aliases needs --binary" 2 "it needs --binary" create --esd-aliases --dsn A.OBJ -o "$D9/e.xmit" "$TMP/src"
+x4 "an alias of a missing member is refused" 1 "names NOPE, which is not a member" create --binary --alias FOO=NOPE --dsn A.OBJ -o "$D9/e.xmit" "$D9/obj"
+x4 "an alias that is a member name is refused" 1 "alias POWR .* is also the name of a member" create --binary --alias POWR=PLAIN --dsn A.OBJ -o "$D9/e.xmit" "$D9/obj"
+x4 "--alias beats an ESD name" 0 "" create --binary --esd-aliases --alias SQRTB=PLAIN --dsn A.OBJ -o "$D9/e.xmit" "$D9/obj"
+"$X" list "$D9/e.xmit" | grep -qE '^ +SQRTB +TTR=[0-9A-F]+ alias of PLAIN$' && pass "SQRTB aliases PLAIN, as --alias said" || fail "--alias over ESD"
+x4 "two --alias for different members are refused" 1 "alias FOO names two members" create --binary --alias FOO=PLAIN --alias FOO=POWR --dsn A.OBJ -o "$D9/e.xmit" "$D9/obj"
+x4 "an --alias that is no member name is refused" 2 "'9X' is not a member name" create --binary --alias 9X=PLAIN --dsn A.OBJ -o "$D9/e.xmit" "$D9/obj"
+x4 "a binary file of 100 bytes is refused" 1 "100 bytes is not a whole number of 80-byte records" create --binary --dsn A.OBJ -o "$D9/e.xmit" "$D9/odd"
+x4 "--binary on list is refused" 2 "--binary does not apply to 'list'" list --binary "$D9/o.xmit"
+x4 "an entry two members define is refused, naming the way out" 1 "alias SHARED names two members: DUPL .* and OTHER .*--alias NAME=MEMBER chooses one" \
+   create --binary --esd-aliases --dsn A.OBJ -o "$D9/e.xmit" "$D9/conf"
+x4 "--alias chooses between two definers" 0 "SHARED +an ESD name in .*: --alias SHARED=OTHER wins" \
+   create -v --binary --esd-aliases --alias SHARED=OTHER --dsn A.OBJ -o "$D9/c.xmit" "$D9/conf"
+x4 "an ESD name that is a member name leaves the member alone" 0 "PLAIN +an ESD name in .*dupl.o: the member of that name wins" \
+   create -v --binary --esd-aliases --alias SHARED=OTHER --dsn A.OBJ -o "$D9/c.xmit" "$D9/conf"
+"$X" list "$D9/c.xmit" > "$TMP/l954c"
+grep -q '3 member(s), 1 alias(es):' "$TMP/l954c" && grep -qE '^ +SHARED +TTR=[0-9A-F]+ alias of OTHER$' "$TMP/l954c" \
+    && grep -qE '^ +PLAIN +TTR=[0-9A-F]+ +[0-9]+ bytes' "$TMP/l954c" \
+    && pass "SHARED aliases OTHER, PLAIN stays a member" || fail "conflict result: $(tr '\n' '|' < "$TMP/l954c")"
+x4 "an --alias target longer than 8 is refused, not cut" 2 "'SQRTAXXXXX' is 10 characters" create --binary --alias FOO=SQRTAXXXXX --dsn A.OBJ -o "$D9/e.xmit" "$D9/obj"
+# ld370's alias fixture is IEWL's own output: every alias names its member
+"$X" list ld370/tests/fixtures/alias.iewl.xmit > "$TMP/l954i"
+grep -qE '^ +RX2 +TTR=000007 alias of BREXX$' "$TMP/l954i" && grep -qE '^ +ACA +TTR=000013 alias of ACM$' "$TMP/l954i" \
+    && grep -q '3 member(s), 4 alias(es):' "$TMP/l954i" && pass "list resolves the aliases of IEWL's load library" \
+    || fail "IEWL aliases: $(tr '\n' '|' < "$TMP/l954i")"
+
 echo
 echo "$fails failure(s)"
 exit $fails

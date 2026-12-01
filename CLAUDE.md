@@ -16,7 +16,7 @@ cc370 compiles C source to IBM System/370 HLASM assembler (`.s` files) for MVS 3
 | **ld370** | OBJ decks → MVS load module (replace IEWL) + automatic library call (`-l`/`-L` over `.a`) + `-iebcopy`/`-xmit` host→MVS transport (`ld370/src/ld370.c`) |
 | **ar370** | OBJ decks → `.a` archive + ESD symbol index (`ar370/src/ar370.c`) |
 | **file370** | identify + analyze any toolchain format (`file370/src/file370.c`); read-only, not driven by cc370 |
-| **xmit370** | host directory → TSO TRANSMIT of a **source** PDS, and back (`xmit370/src/xmit370.c`); format delta: `internals/xmit-source-pds.md` |
+| **xmit370** | host directory → TSO TRANSMIT of a **source** or **object** PDS (`--binary`, aliases), and back (`xmit370/src/xmit370.c`); format delta: `internals/xmit-source-pds.md` |
 | **dasm370** | disassemble a control section of an OS/360 object deck (`dasm370/src/dasm370.c`; decodes from as370's opcode table) |
 | **cmplmd370** | does this object deck match that CSECT of a load module, byte for byte (`cmplmd370/src/cmplmd370.c`) |
 | **idrdump370** | walk a load-module member's IDR chain, decoding HMASPZAP entries (`idrdump370/src/idrdump370.c`) |
