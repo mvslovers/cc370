@@ -6,8 +6,12 @@ corresponds to on MVS 3.8j, and what it did when it was run. It is written for
 someone who knows MVS 3.8j, JCL, PDS members, IEWL and IFOX00 and has never
 seen CMS.
 
-It is a record of observations, not a design. Nothing here changes the
-compiler, `as370`, `ld370` or the macros, and the last two sections are
+Sections 0 to 8 are a record of observations: what was run on CMS and what it
+printed. Section 9 reports measurements of the TCP/IP instruction X'75' when
+CMS runs as a guest under CP, and section 10 is a design, made from reading
+sources, for building and testing from the host; nothing of it was built.
+Nothing here changes the compiler, `as370`, `ld370` or the macros. The last
+two sections, "What this means for cc370" and "Open questions", are
 observations and open questions only.
 
 ## 0. How the runs were made, and how to read the excerpts
@@ -16,9 +20,9 @@ observations and open questions only.
 `VM/370 CMS Community Edition Version 1 Release 1.2`; the logon banner reads
 `VM Community Edition V1 R1.2`). It was run under Hercules in a throw-away
 container made from the public image `rosspatterson/vm370`, tag `1.6.12`, and
-removed afterwards. All runs are from one day (2026-12-01). The user is
-`MAINTC`, a CMS user with a 50-cylinder 3350 minidisk at 191 (filemode A,
-read/write). The image was used as it came; nothing on the system minidisks was
+removed afterwards. All runs in sections 1 to 8 are from one day (2026-12-01).
+The user is `MAINTC`, a CMS user with a 50-cylinder 3350 minidisk at 191
+(filemode A, read/write). The image was used as it came; nothing on the system minidisks was
 changed.
 
 **Excerpts.** Every code block labelled *Run* is a trimmed copy of the
@@ -37,7 +41,7 @@ console log.
 - Commands from different points of one session are sometimes shown one
   after the other, in the order they were typed; commands in between are
   left out.
-- The raw logs are not part of this repository.
+- The raw logs of sections 1 to 8 are not part of this repository.
 
 **Manuals.** Page numbers are the printed ones in the April 1981 (PLC 17)
 copies of:
@@ -52,7 +56,7 @@ copies of:
 was not available. Where a statement rests on a run and not on a manual, the
 text says so.
 
-**Probes.** The programs the runs used are in
+**Probes.** The programs the runs of sections 1 to 8 used are in
 [`measurements/tools/cms/`](measurements/tools/cms/). They are measurement
 code: nothing builds or installs them. They contain no CMS macro text, only
 calls of macros (`WRTERM`, `SAVE`, `DMSFREE`, ...).
@@ -133,8 +137,11 @@ What the run shows:
   mode in these runs. `LINESIZE 130` is the line width and `MORE 050 010` is the
   `TERMINAL MORE` setting that governs CP's holding of long output.
 - **`ipl cms` and `ipl 190`.** `ipl cms` loads the *saved system* named CMS (a
-  shared copy, which is the normal way in). `ipl 190` loads CMS from the system minidisk; the message calls that a "non-shared copy". With 15360K of virtual storage it failed with `DMSINI260T` and left the machine in a disabled wait.
-  `ipl cms` recovered it. The start-up then accessed the extension disks (`Y (19E) R/O`, `U (19D) R/O`).
+  shared copy, which is the normal way in). `ipl 190` loads CMS from the system
+  minidisk; the message calls that a "non-shared copy". With 15360K of virtual
+  storage it failed with `DMSINI260T` and left the machine in a disabled wait.
+  `ipl cms` recovered it. The start-up then accessed the extension disks
+  (`Y (19E) R/O`, `U (19D) R/O`).
 - **A trap for readers used to TSO.** CMS `QUERY` passes an operand it does not
   know on to CP, and CP then reads the word as a userid: `q release` replies
   `RELEASE NOT LOGGED ON` with return code 45. A reply of the form *`word` NOT
@@ -237,14 +244,17 @@ What the run shows:
   found.
 - Return codes are visible in the ready message: `Ready(00028);` after a failed
   `state`, `Ready(00036);` after a write to a read-only or not-accessed disk.
-- A disk can be accessed under a second letter at the same time (`19D ALSO = U-DISK`, then also `V-DISK`), and the one physical disk then shows up once per letter in `q search`.
+- A disk can be accessed under a second letter at the same time (`19D ALSO = U-DISK`,
+  then also `V-DISK`), and the one physical disk then shows up once per letter
+  in `q search`.
 - `PROFILE EXEC` on the A disk is CMS's logon exit: its lines `CP SPOOL CONSOLE
   * START` and `ACCESS 19C T` ran before the first prompt. A second file on the
   A disk, `PROFILE EE`, holds `FTDEFAULTS ASSEMBLE F 80 M 72`-style lines
   (editor defaults per filetype); the editor was not exercised.
 
 *Manual:* UG Section 4 (pp. 43-57); CMR `ACCESS` p. 16, `COPYFILE` p. 35,
-`ERASE` p. 81, `LISTFILE` p. 114, `RELEASE` p. 158, `TYPE` p. 199; UG pp. 54.1-55 for the filemode numbers.
+`ERASE` p. 81, `LISTFILE` p. 114, `RELEASE` p. 158, `TYPE` p. 199;
+UG pp. 54.1-55 for the filemode numbers.
 
 ## 3. ASSEMBLE to TEXT
 
@@ -257,7 +267,10 @@ What the run shows:
 
 `assemble hello` reads `HELLO ASSEMBLE`, looks for macros in the libraries named
 by the last `GLOBAL MACLIB`, and writes `HELLO TEXT` and `HELLO LISTING`. The
-message it prints is `ASSEMBLER (XF) DONE`. The assembler is of the IFOX family: the system disk holds `IFOX00` to `IFOX62` modules, which `ASSEMBLE` runs; the listing pages are stamped `ASM 0201`, and the `END` card of the deck carries `15741SC103` and `0201` in its identification columns.
+message it prints is `ASSEMBLER (XF) DONE`. The assembler is of the IFOX family:
+the system disk holds `IFOX00` to `IFOX62` modules, which `ASSEMBLE` runs; the
+listing pages are stamped `ASM 0201`, and the `END` card of the deck carries
+`15741SC103` and `0201` in its identification columns.
 
 *Run*
 
@@ -299,7 +312,9 @@ TOTAL RECORDS PRINTED                        63
 
 The test program is [`hello.assemble`](measurements/tools/cms/hello.assemble):
 `SAVE (14,12),,*`, a `WRTERM MSG,MSGLEN`, and `RETURN (14,12),RC=(15)` around a
-save area and a message. The 696 records read from the system library are the macro definitions the assembler fetched from the two libraries named by `GLOBAL`.
+save area and a message. The 696 records read from the system library are the
+macro definitions the assembler fetched from the two libraries named by
+`GLOBAL`.
 
 What `WRTERM MSG,MSGLEN` left in the object code is visible in the listing
 without reading any macro text: an inline parameter list of three items and an
@@ -345,9 +360,10 @@ Both files are 560 bytes: 7 cards of 80, in the order `ESD`, `TXT` x4, `RLD`,
 | CMS (`IFOX` family) | `15741SC103` | `0201` | `26335` |
 | `as370` | `ASM370` | `0100` | `26335` |
 
-That is the only deviation. The field holds the identification of the program that wrote the deck, and `as370` writes its own (`ASM370`, `0100`). The date is the day of assembly
-(year 26, day 335) in both; the two agree only because both were made on the
-same day.
+That is the only deviation. The field holds the identification of the program
+that wrote the deck, and `as370` writes its own (`ASM370`, `0100`). The date is
+the day of assembly (year 26, day 335) in both; the two agree only because both
+were made on the same day.
 
 *Manual:* CMR `ASSEMBLE` p. 23.
 
@@ -480,7 +496,7 @@ uses (`SAVE`, `RETURN`, `OPEN`, `GET`, `PUT`, `DCB`, `GETMAIN`) are in
 calls `WRTERM`; [`hello2.assemble`](measurements/tools/cms/hello2.assemble)
 calls it. [`greetsub.assemble`](measurements/tools/cms/greetsub.assemble) is a
 subroutine and [`hello3.assemble`](measurements/tools/cms/hello3.assemble)
-calls it through an `V`-type address constant.
+calls it through a `V`-type address constant.
 
 ```text
 > maclib gen mymacs greet
@@ -586,10 +602,14 @@ NUMBER OF STATEMENTS FLAGGED IN THIS ASSEMBLY =    44
 Ready(00012);
 ```
 
-The only undefined operation codes are `PDPPRLG`, `PDPEPIL` and `CMSCRAB`, which are GCCLIB's own macros. The other flagged statements are undefined symbols (`CMSCRAB`, `MAINSTK`, the `@@...` entry labels, `ZONE2`) and one relocatability error (`IFO217`) on the `USING CMSCRAB,R13` line, all of which follow from the missing macros. No statement that calls a CMS system macro was flagged.
+The only undefined operation codes are `PDPPRLG`, `PDPEPIL` and `CMSCRAB`, which
+are GCCLIB's own macros. The other flagged statements are undefined symbols
+(`CMSCRAB`, `MAINSTK`, the `@@...` entry labels, `ZONE2`) and one relocatability
+error (`IFO217`) on the `USING CMSCRAB,R13` line, all of which follow from the
+missing macros. No statement that calls a CMS system macro was flagged.
 
-*Manual:* CMR `GLOBAL` p. 104, `MACLIB` p. 130, `TXTLIB` pp. 197-198, `LOAD` p. 120;
-UG p. 243 (introduces `CMSLIB MACLIB`).
+*Manual:* CMR `GLOBAL` p. 104, `MACLIB` p. 130, `TXTLIB` pp. 197-198,
+`LOAD` p. 120; UG p. 243 (introduces `CMSLIB MACLIB`).
 
 ## 5. LOAD, INCLUDE, START, GENMOD, MODULE
 
@@ -859,10 +879,12 @@ What the run shows:
 - The calling program is loaded with `origin 30000`. The called module
   (`PLSHOW`) is a MODULE that starts at X'20000', and a caller loaded at the
   same address would be overwritten; the manual says to load the caller higher
-  (UG p. 243). The first attempt without `origin` did not return to `Ready;`: the probe run timed out, the console stopped answering, and the virtual machine had to be logged on again.
+  (UG p. 243). The first attempt without `origin` did not return to `Ready;`:
+  the probe run timed out, the console stopped answering, and the virtual
+  machine had to be logged on again.
 - R0 = X'00000E08' and the high byte X'0B' of R1 on a command typed at the
-  terminal are not explained by the manuals available for this work. They are what the CMS
-  command scanner supplied in these runs.
+  terminal are not explained by the manuals available for this work. They are
+  what the CMS command scanner supplied in these runs.
 
 **The macro family.** The CMS macros are macros because they wrap this kind of
 call: `WRTERM` made a `TYPLIN` parameter list (section 3), and `DMSFREE` and
@@ -885,8 +907,8 @@ The block address was X'1FF80', just below X'20000'.
 
 *Manual:* UG Section 13, "Program Linkage" to "Executing Program Modules",
 pp. 239-243. The macros `DMSFREE`, `DMSFRET` and the `EPLIST` structure are not
-described in CMR or UG; that is a gap in the manuals available for this work, and *CMS Program
-Logic* would be the place.
+described in CMR or UG; that is a gap in the manuals available for this work,
+and *CMS Program Logic* would be the place.
 
 ## 8. Spool, reader, punch, printer, console
 
@@ -1046,7 +1068,9 @@ only after the EXEC had ended.
 
 *Console as spool.* This system's `PROFILE EXEC` runs `CP SPOOL CONSOLE *
 START`, so the terminal session is written to a spool file for the user's own
-reader. `cp q rdr all` therefore lists `T CON` files (here `1202`, 21 records, dated 09/20, and `1207`, 288729 records, dated at the start of the working session). What the larger one holds was not examined. The nearest MVS
+reader. `cp q rdr all` therefore lists `T CON` files (here `1202`, 21 records,
+dated 09/20, and `1207`, 288729 records, dated at the start of the working
+session). What the larger one holds was not examined. The nearest MVS
 counterpart is a SYSLOG or job-log SYSOUT.
 
 *Manual:* CPR `SPOOL` p. 141, `CLOSE` p. 53, `QUERY` p. 109; CMR `PUNCH`
@@ -1609,7 +1633,7 @@ Findings, not a recommendation.
 
 ## What this means for cc370
 
-Observations only. No design decisions.
+Observations from sections 1 to 8 only. No design decisions.
 
 1. **The CMS `TEXT` file is the OS/360 object deck the toolchain already
    writes.** Cards 1 to 6 (ESD, four TXT, RLD) of an `as370` deck and a CMS
@@ -1618,16 +1642,17 @@ Observations only. No design decisions.
    made on the host was not run.
 2. **A CMS program is entered with the OS-style register conventions.** The
    manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
-   point (UG p. 239); the register dumps of the `SVC 202` probe (section 7) show R0 and R1 set on
-   entry; R15 on entry was not recorded. The return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO`
-   macros; CMS library calls (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI`
-   macros that expand to `SVC 202` (or another SVC) with an inline parameter
-   list and an error address.
+   point (UG p. 239); the register dumps of the `SVC 202` probe (section 7)
+   show R0 and R1 set on entry; R15 on entry was not recorded. The return code
+   leaves in R15. `SAVE`/`RETURN` are `OSMACRO` macros; CMS library calls
+   (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI` macros that expand to
+   `SVC 202` (or another SVC) with an inline parameter list and an error
+   address.
 3. **There is no load module and no linkage editor on CMS for this path.** A
    `MODULE` is a storage image at the fixed address it was loaded at (X'20000'
-   by default, `origin` changes it) made by `GENMOD`;
-   the `LOAD` map is the module map. The MVS load module that `ld370` writes is
-   a different format, and the `MODULE` record layout was not analysed.
+   by default, `origin` changes it) made by `GENMOD`; the `LOAD` map is the
+   module map. The MVS load module that `ld370` writes is a different format,
+   and the `MODULE` record layout was not analysed.
 4. **A TXTLIB is the CMS equivalent of an automatic-call library**, and `LOAD`
    resolves from it in `GLOBAL TXTLIB` order, and from `TEXT` files on the
    accessed disks. The libraries GCCLIB uses (`GCCLIB`, `GCCRES` and `PDPCLIB`
@@ -1658,8 +1683,8 @@ Observations only. No design decisions.
    for a 169-byte program; `PLSHOW MODULE` (LRECL 648) and `SVC202 MODULE`
    (456) are larger. Not analysed.
 3. What is the meaning of R0 = X'00000E08' and the high byte X'0B' of R1 on a
-   command typed at the terminal? Neither the manuals available for this work nor the runs say.
-   *CMS Program Logic* (SY20-0887) was not available.
+   command typed at the terminal? Neither the manuals available for this work
+   nor the runs say. *CMS Program Logic* (SY20-0887) was not available.
 4. `WAITRD` is in none of the 14 MACLIBs on the image, although `WAITT` and
    `WAITD` are. Is it from another CMS release, or a different name?
 5. Of the macros listed in section 4, only `WRTERM`, `DMSFREE`, `DMSFRET`,
