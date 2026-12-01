@@ -414,6 +414,9 @@ WRTERM      38   132
 REGEQU     812    57
 RDTERM     870    68
 ...
+FSERASE   2366    59
+FSCLOSE   2439    58
+...
 PUNCHC    1035    30
 PRINTL    1066    58
 ...
@@ -846,7 +849,7 @@ What the run shows:
   X'17' = 23, the length of `abc defghijklmnopq (opt`; in the second X'11' = 17,
   the length of `HELLO FROM SVC202`. The EPLIST text keeps the case the user
   typed; the PLIST tokens do not. This layout is read off the runs; it is not
-  described in the manuals I had.
+  described in the manuals available for this work.
 - In the second run the program built both lists itself and CMS ran `PLSHOW`
   with them, so the EPLIST layout above is the one the callee reads.
 - `ERASE FDEMO COPY A` through `SVC 202` returned normally; the same call again
@@ -856,9 +859,9 @@ What the run shows:
 - The calling program is loaded with `origin 30000`. The called module
   (`PLSHOW`) is a MODULE that starts at X'20000', and a caller loaded at the
   same address would be overwritten; the manual says to load the caller higher
-  (UG p. 243). The first attempt without `origin` ended in a flood of console output, and the virtual machine had to be logged on again.
+  (UG p. 243). The first attempt without `origin` did not return to `Ready;`: the probe run timed out, the console stopped answering, and the virtual machine had to be logged on again.
 - R0 = X'00000E08' and the high byte X'0B' of R1 on a command typed at the
-  terminal are not explained by the manuals I had. They are what the CMS
+  terminal are not explained by the manuals available for this work. They are what the CMS
   command scanner supplied in these runs.
 
 **The macro family.** The CMS macros are macros because they wrap this kind of
@@ -878,13 +881,11 @@ COPIED INTO A DMSFREE BLOCK
 DMSFRET RETURNED THE BLOCK
 ```
 
-The block address was X'1FF80', just below X'20000'. An earlier version of the
-probe with `LOC=(4)` (a register other than 1) gave a `DMSFRE161T` error, and
-`LOC=(1)` worked.
+The block address was X'1FF80', just below X'20000'.
 
 *Manual:* UG Section 13, "Program Linkage" to "Executing Program Modules",
 pp. 239-243. The macros `DMSFREE`, `DMSFRET` and the `EPLIST` structure are not
-described in CMR or UG; that is a gap in the manuals I had, and *CMS Program
+described in CMR or UG; that is a gap in the manuals available for this work, and *CMS Program
 Logic* would be the place.
 
 ## 8. Spool, reader, punch, printer, console
@@ -1045,7 +1046,7 @@ only after the EXEC had ended.
 
 *Console as spool.* This system's `PROFILE EXEC` runs `CP SPOOL CONSOLE *
 START`, so the terminal session is written to a spool file for the user's own
-reader. `cp q rdr all` therefore lists `T CON` files (here `1202`, 21 records, dated 09/20, and `1207`, 288729 records, dated at the start of the working session). I did not look at what the larger one holds. The nearest MVS
+reader. `cp q rdr all` therefore lists `T CON` files (here `1202`, 21 records, dated 09/20, and `1207`, 288729 records, dated at the start of the working session). What the larger one holds was not examined. The nearest MVS
 counterpart is a SYSLOG or job-log SYSOUT.
 
 *Manual:* CPR `SPOOL` p. 141, `CLOSE` p. 53, `QUERY` p. 109; CMR `PUNCH`
@@ -1612,8 +1613,8 @@ Observations only. No design decisions.
    made on the host was not run.
 2. **A CMS program is entered with the OS-style register conventions.** The
    manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
-   point (UG p. 239); the probes also found R15 = entry address and R0 = EPLIST
-   for a command. The return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO`
+   point (UG p. 239); the register dumps of the `SVC 202` probe (section 7) show R0 and R1 set on
+   entry; R15 on entry was not recorded. The return code leaves in R15. `SAVE`/`RETURN` are `OSMACRO`
    macros; CMS library calls (`WRTERM`, `DMSFREE`, `FS*`) are `CMSLIB`/`DMSGPI`
    macros that expand to `SVC 202` (or another SVC) with an inline parameter
    list and an error address.
@@ -1652,7 +1653,7 @@ Observations only. No design decisions.
    for a 169-byte program; `PLSHOW MODULE` (LRECL 648) and `SVC202 MODULE`
    (456) are larger. Not analysed.
 3. What is the meaning of R0 = X'00000E08' and the high byte X'0B' of R1 on a
-   command typed at the terminal? Neither the manuals I had nor the runs say.
+   command typed at the terminal? Neither the manuals available for this work nor the runs say.
    *CMS Program Logic* (SY20-0887) was not available.
 4. `WAITRD` is in none of the 14 MACLIBs on the image, although `WAITT` and
    `WAITD` are. Is it from another CMS release, or a different name?
