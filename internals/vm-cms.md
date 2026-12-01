@@ -367,8 +367,11 @@ were made on the same day.
 
 *Manual:* CMR `ASSEMBLE` p. 23.
 
-*Not tested:* loading the `as370` deck on CMS. The reader path of section 8
-translates ASCII to EBCDIC and cannot carry binary cards.
+*Not tested:* loading the `hellox` deck on CMS. A different `as370` deck, the
+one `cc370 -mcms` and `as370` make from a C `hello`, was loaded and run: it went
+through the reader with the option `EBCDIC`, `LOAD` accepted it and the `MODULE`
+printed `Hello, world` (section 8). The reader as the image configures it
+(`ASCII`) translates every byte and cannot carry binary cards.
 
 ## 4. MACLIB and TXTLIB, with GLOBAL
 
@@ -1004,10 +1007,11 @@ card, the 7 cards of the deck, and a blank card; the 7 cards are the 560 bytes
 compared in section 3.
 
 *Run: a file from the host through the reader.* The reader (00C) is a socket
-device. It takes ASCII text, translates it to EBCDIC, truncates lines to 80
-columns and treats the end of the connection as the end of the file. GCCLIB's
-`cmsbuild.sh` uses the same device: a `USERID` card, a `:READ` card, then the
-file. For this run the host sent:
+device. As the image configures it (`SOCKDEV ASCII`) it takes ASCII text,
+translates it to EBCDIC, truncates lines to 80 columns and treats the end of
+the connection as the end of the file. GCCLIB's `cmsbuild.sh` uses the same
+device: a `USERID` card, a `:READ` card, then the file. For this run the host
+sent:
 
 ```text
 $ { printf 'USERID  MAINTC\n'; printf ':READ  HELLO    ASSEMBLE\n'; cat hello.assemble; } \
@@ -1036,6 +1040,75 @@ as the first line of the file, as the manual says it will (UG p. 117); that is
 why `* *` is used. The reader device of this image is bound to the container's
 loopback interface only, so the host side of the pipe has to run inside the
 container.
+
+*Run: a binary TEXT deck through an EBCDIC reader.* The default reader cannot
+carry a binary deck. The option list of the device can be changed while the
+guest runs: `devinit` is a command of the Hercules console, not of CP, and
+here it binds the same device 000C again, with `EBCDIC` instead of `ASCII`. It
+is not a second reader and `hercules.conf` is not changed. The reader had been
+started before, as `OPERATOR` (`start c`, as in section 10). The deck was made
+on the host: `hello.o`, from a C `hello` through `cc370 -mcms` and `as370`,
+640 bytes, 8 cards. In front of it went one `USERID` card for `MAINTC`, written
+in EBCDIC and padded with blanks to 80 bytes, because nothing is translated
+any more. There is no `:READ` card. The host side of the pipe ran inside the
+container, as above, and sent the cards in one connection:
+
+```text
+> devinit 00c localhost:3505 sockdev ebcdic eof
+...
+HHCSD007I Device 000C unbound from socket localhost:3505
+HHCSD004I Device 000C bound to socket localhost:3505
+HHCPN098I Device 0:000C initialized
+...
+> logon maintc maintc
+FILES: 001 RDR,  NO PRT,  NO PUN
+LOGON AT 15:15:35 GMT TUESDAY 12/01/26
+$ netcat -q 0 localhost 3505 < deck.bin
+HHCSD018I Client localhost (127.0.0.1) connected to device 000C (localhost:3505)
+HHCRD012I 127.0.0.1 (localhost) disconnected from device 000C (localhost:3505)
+> q rdr all
+RDR FILE 1210 HAS BEEN READ
+ORIGINID FILE CLASS RECDS  CPY HOLD DATE  TIME     NAME        TYPE     DIST
+MAINTC   1202 T CON 000021  01 NONE 09/20 23:23:35                      MAINTC
+MAINTC   1210 A RDR 000008  01 NONE 12/01 15:15:40
+> readcard hello text a
+> listfile hello text a (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+HELLO    TEXT     A1  F    80      8      1  12/01/26   15:15
+> global txtlib gcclib
+> load hello (clear
+> genmod hello
+> hello
+Hello, world
+Ready; T=0.01/0.01 15:15:45
+```
+
+The first command was typed at the Hercules console, the others at the guest's
+console. The `$` line is the host side. The `HHCSD018I` and `HHCRD012I` lines
+are shown at the send, where they stand in the repeat by a second person; the
+log of the first run has them after the later commands, where the console
+printed them. The spool file has 8 records: CP consumes the `USERID` card, as in
+the run above, and the 8 cards of the deck remain. `readcard hello text a`
+with a fixed name stored them as `HELLO TEXT A1`, `F 80`, 8 records. The
+`Ready;` line is kept for the last command: it has no number in brackets, so
+the return code was 0. The other commands ended the same way. `LOAD` resolved
+the deck's external references (`@@CRT0`, `@DSTAKIN`, `@DSTAKOT`, `PUTS`) from
+the `GCCLIB` TXTLIB, where all four are entries. The repeat by a second person
+ran another deck of this kind without the `GLOBAL`; `LOAD` then listed
+`@DSTAKIN`, `@DSTAKOT` and `@@CRT0` among the undefined names and ended with
+`Ready(00004);`.
+
+That `READCARD` gave the cards back unchanged was not compared card by card.
+The evidence is that `LOAD` took ESD, TXT, RLD and END cards and that the
+`MODULE` made from them printed its text. A second person repeated the run from
+the recipe with the same output, and with a 30-card deck that opens a CMS file,
+writes three lines to it and reads them back. This also answers the question
+whether CMS `LOAD` accepts a deck that `as370` made: it does, for these two
+decks.
+
+The console log of the run (from the logon of `OPERATOR` to the `TXTLIB MAP` of
+`GCCLIB`, including the `FILEIO` run) is kept with the records of the spike, not
+in this repository.
 
 *Run: the console stack.* The stack is a queue of lines CMS takes as terminal
 input before it asks the terminal (EXEC `&STACK`, `&READ`).
@@ -1075,7 +1148,9 @@ counterpart is a SYSLOG or job-log SYSOUT.
 
 *Manual:* CPR `SPOOL` p. 141, `CLOSE` p. 53, `QUERY` p. 109; CMR `PUNCH`
 p. 144, `PRINT` p. 139, `READCARD` p. 155; UG Section 7 (pp. 113-123),
-Section 6 (EXEC, `&STACK` p. 107) and Section 14 (stack, pp. 289-294).
+Section 6 (EXEC, `&STACK` p. 107) and Section 14 (stack, pp. 289-294). For
+`devinit` and the `sockdev`, `ascii`, `ebcdic`, `trunc` and `eof` options of the
+card reader: the Hercules documentation (not in the table of section 0).
 
 ## 9. Sockets under CP
 
@@ -1399,6 +1474,16 @@ forms and the marker method are from reading the sources of mbt and
   after `USERID` (as the GCCLIB script `cmsbuild.sh` does) and read with
   `readcard * *`. Read with a fixed name, the `:READ` card becomes the first
   line of the file (section 8).
+- **Binary decks.** With `ASCII` the reader translates every byte, which
+  destroys a TEXT deck (X'02' in column 1, binary address and data fields).
+  Measured: `devinit 00c localhost:3505 sockdev ebcdic eof` at the Hercules
+  console, on the running device, is enough. `READCARD` then reads the raw
+  80-byte cards (the `MODULE` made from them ran, section 8). A second reader, a
+  change to `hercules.conf` and the `yata` detour of GCCLIB's `cmsbuild.sh` (an
+  ASCII archive unpacked on CMS with `yata -x -f READER`) were not needed. For
+  the helper this means that it needs the Hercules console (HTTP) for the
+  `devinit`, not only the reader port. In the measured run the `USERID` card was
+  written in EBCDIC and there was no `:READ` card.
 - **On CMS: `READCARD <fn> <ft>`**, for example `READCARD X75PROBE
   ASSEMBLE`. It is not `RECEIVE`: `RECEIVE` expects spool files in SENDFILE
   format.
@@ -1578,7 +1663,7 @@ is a network action and belongs to `mbt run`.
   which is the container script's business.
 - **The container's life** belongs to the container script
   (`vm370-target`), as `mvsce-target` does not belong to mbt. So does
-  `hercules.conf`, including a second reader for binary decks.
+  `hercules.conf`.
 - **Console scraping is fragile.** Lines can wrap (the 3215 writes 130
   characters, a figure of the sketch, not measured), and Hercules messages (`HHC...`) mix with guest lines. The
   helper does not filter `HHC` lines away but marks them with `#`. Test
@@ -1605,18 +1690,6 @@ Findings, not a recommendation.
 
 ### Open points
 
-- **Binary decks through the card reader.** The container's reader is
-  `ASCII`: Hercules translates every byte from ASCII to EBCDIC and closes
-  the file at the end of the connection. That carries text cards. It does
-  not carry binary cards. A TEXT deck has X'02' in column 1 and binary
-  address and data fields, and the translation would corrupt them. GCCLIB
-  avoids it: `cmsbuild.sh` sends an ASCII archive (`yata -c`) and CMS
-  unpacks it with `yata -x -f READER`. Two ways are open, and a prototype
-  has to measure which carries: a second reader with the option `EBCDIC`
-  instead of `ASCII` (raw 80-byte cards, own port, a change to the
-  container's `hercules.conf`), or the `yata` detour (the deck as hex text
-  in an archive, unpacked on CMS). Whether `READCARD` then reads such cards
-  unchanged is not known.
 - **Spinhawk has no `api/v1`** (see the console above). A helper must
   speak both web-console forms and tell them apart by the answer.
 - **Line length of the 3215 and wrapping in the syslog:** to measure with a
@@ -1624,12 +1697,13 @@ Findings, not a recommendation.
 - **Time per `ready`:** not measured. Ross Patterson's runs wait 120 to 240
   seconds per step (GCC on the guest). For decks that the guest only loads
   and runs, seconds are expected.
-- **The `:READ` card.** Two forms have been seen, both with text: `USERID`
-  and data, read with `READCARD <fn> <ft>` (section 9), and `USERID`,
-  `:READ` and data, read with `readcard * *` (section 8). Section 8 also
-  saw that a read with a fixed name keeps the `:READ` card as the first line
-  of the file. The card file above therefore has no `:READ` card, and the
-  deck is read with a fixed name. Neither form was seen with a binary deck.
+- **The `:READ` card.** Three forms have been seen: `USERID` and text data,
+  read with `READCARD <fn> <ft>` (section 9); `USERID`, `:READ` and text data,
+  read with `readcard * *` (section 8); and `USERID` and binary cards through
+  the `EBCDIC` reader, read with `READCARD <fn> <ft> A` (section 8). Section 8
+  also saw that a read with a fixed name keeps the `:READ` card as the first
+  line of the file. The card file above therefore has no `:READ` card, and the
+  deck is read with a fixed name.
 
 ## What this means for cc370
 
@@ -1638,8 +1712,9 @@ Observations from sections 1 to 8 only. No design decisions.
 1. **The CMS `TEXT` file is the OS/360 object deck the toolchain already
    writes.** Cards 1 to 6 (ESD, four TXT, RLD) of an `as370` deck and a CMS
    `ASSEMBLE` deck for the same program were byte-identical. Only the translator
-   identification on the END card differs. Whether CMS `LOAD` accepts a deck
-   made on the host was not run.
+   identification on the END card differs. A deck made on the host
+   (`cc370 -mcms`, `as370`) was loaded: `LOAD` accepted it and the `MODULE` ran
+   (section 8).
 2. **A CMS program is entered with the OS-style register conventions.** The
    manual gives R1 = PLIST, R13 = save area, R14 = return address, R12 = entry
    point (UG p. 239); the register dumps of the `SVC 202` probe (section 7)
@@ -1663,9 +1738,11 @@ Observations from sections 1 to 8 only. No design decisions.
    GCCLIB source was assembled without GCCLIB's own macros were GCCLIB's own.
    The macro libraries are not part of this repository, and what to do about
    them is outside this document.
-6. **Host to CMS is text and 80 columns.** The reader path translates ASCII to
-   EBCDIC and truncates at 80, so it carries source, not binary. CMS to host
-   can carry binary if the emulated punch is set to write raw bytes.
+6. **Host to CMS is 80-column cards, text or binary.** With the reader as the
+   image configures it (`ASCII`) the path translates ASCII to EBCDIC and
+   truncates at 80, so it carries source. After `devinit 00c ... ebcdic` at the
+   Hercules console the reader carries raw 80-byte cards (measured, section 8).
+   CMS to host can carry binary if the emulated punch is set to write raw bytes.
 7. **File names and case.** `fn ft fm` is 8+8+2 characters and the command
    line is upper-cased into the PLIST (the EPLIST text keeps case). A name used
    in a `FILEDEF`, `LOAD` or `INCLUDE` is an eight-character CMS name, not a
@@ -1676,28 +1753,25 @@ Observations from sections 1 to 8 only. No design decisions.
 
 ## Open questions
 
-1. Does CMS `LOAD` accept an `as370` deck as it is, and run it? Needs a way to
-   move binary cards to the virtual reader; the ASCII reader of this image
-   cannot.
-2. What does a `MODULE` file contain? `HELLO MODULE` is 3 records of LRECL 176
+1. What does a `MODULE` file contain? `HELLO MODULE` is 3 records of LRECL 176
    for a 169-byte program; `PLSHOW MODULE` (LRECL 648) and `SVC202 MODULE`
    (456) are larger. Not analysed.
-3. What is the meaning of R0 = X'00000E08' and the high byte X'0B' of R1 on a
+2. What is the meaning of R0 = X'00000E08' and the high byte X'0B' of R1 on a
    command typed at the terminal? Neither the manuals available for this work
    nor the runs say. *CMS Program Logic* (SY20-0887) was not available.
-4. `WAITRD` is in none of the 14 MACLIBs on the image, although `WAITT` and
+3. `WAITRD` is in none of the 14 MACLIBs on the image, although `WAITT` and
    `WAITD` are. Is it from another CMS release, or a different name?
-5. Of the macros listed in section 4, only `WRTERM`, `DMSFREE`, `DMSFRET`,
+4. Of the macros listed in section 4, only `WRTERM`, `DMSFREE`, `DMSFRET`,
    `SAVE`, `RETURN`, `OPEN`, `GET`, `PUT`, `CLOSE` and `DCB` were run. `FSOPEN`,
    `FSREAD`, `FSWRITE`, `FSCLOSE`, `FSSTATE`, `FSERASE`, `RDTERM`, `LINEDIT`,
    `PRINTL`, `PUNCHC`, `NUCON` and `REGEQU` are known only from the maps.
-6. What does `OPEN` for input do when an explicit `FILEDEF` names a disk file
+5. What does `OPEN` for input do when an explicit `FILEDEF` names a disk file
    that does not exist? One run ended silently; another, with no `FILEDEF` at
    all, abended.
-7. `FILEDEF` to the punch, and the `PERM` option, were not run. BSAM, BDAM and
+6. `FILEDEF` to the punch, and the `PERM` option, were not run. BSAM, BDAM and
    partitioned data sets under the OS simulation were not run.
-8. Search order for a duplicate name across A, S and the `/S` extension disks
+7. Search order for a duplicate name across A, S and the `/S` extension disks
    was seen only in `listfile` output, not by running a `LOAD` or `ASSEMBLE`
    against a deliberately duplicated name.
-9. Licence and provenance of the CMS macro libraries. This document does not
+8. Licence and provenance of the CMS macro libraries. This document does not
    assess them and quotes nothing from the macros.
