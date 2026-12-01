@@ -1305,9 +1305,21 @@ enum reg_class
 	    cc_status.value2 = 0;					\
 	  switch (GET_CODE (XEXP (xexp, 1)))				\
 	    {								\
+	      /* A, S, LCR and LPR set CC 3 on fixed-point overflow,	\
+		 and CC 3 says nothing about the wrapped result: it is	\
+		 0x80000000+0x80000000 (zero) and 0x7FFFFFFF+1		\
+		 (negative) alike.  RTL cannot tell an unsigned add,	\
+		 which wraps by definition, from a signed one, so the	\
+		 CC of an integer add/subtract/negate/abs never stands	\
+		 in for a test of its result: the LTR stays (#951).	\
+		 Floating point has no CC 3 and keeps the reuse.  */	\
 	      case PLUS:     case MINUS: case NEG:    			\
 	      case NOT:	 case ABS:					\
-		CC_STATUS_SET (XEXP (xexp, 0), XEXP (xexp, 1));		\
+		if (GET_MODE_CLASS (GET_MODE (XEXP (xexp, 0))) == MODE_INT) \
+		  CC_STATUS_INIT;					\
+		else							\
+		  CC_STATUS_SET (XEXP (xexp, 0), XEXP (xexp, 1));	\
+		break;							\
 									\
               /* mult and div don't set any cc codes !! */		\
 	      case MULT:  /* case UMULT: */ case DIV:      case UDIV: 	\

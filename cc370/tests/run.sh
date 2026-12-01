@@ -916,5 +916,31 @@ if [ "$n" = 2 ] && ! grep -q "'__[0-9]" "$WORK/cl2.err"; then
     echo "compound-literal-rent: OK (two writable literals named as such, the const one not reported)"
 else echo "compound-literal-rent: FAIL ($n literal warnings: $(tr '\n' '|' < "$WORK/cl2.err"))"; fail=1; fi
 
+# --- issue #951: the CC of an integer add/subtract never replaces a test -----
+# A, S, LCR and LPR set CC 3 on fixed-point overflow, and CC 3 says nothing
+# about the wrapped result's sign or zero.  At -O1 final dropped the LTR and
+# branched on the arithmetic's own CC, so ((a - b) & 0x80000000u) != 0 came
+# out 0 for a - b = 0x80000000 (S 2,...  BNL).  Unsigned arithmetic wraps by
+# definition, and RTL cannot tell it from signed, so every one of these needs
+# its test.  The pre-fix cc1 has no LTR in any of the five.
+cat > "$WORK/arcc.c" <<'EOF'
+int topbit(unsigned int a, unsigned int b)  { return ((a - b) & 0x80000000u) != 0; }
+int addbit(unsigned int a, unsigned int b)  { return ((a + b) & 0x80000000u) != 0; }
+int castneg(unsigned int a, unsigned int b) { return (int)(a - b) < 0; }
+int ueq(unsigned int a, unsigned int b)     { return a + b == 0; }
+int neglt(unsigned int a)                   { return (int)(0u - a) < 0; }
+EOF
+compile arcc "$WORK/arcc.c" "-O1"
+# a conditional branch straight after the arithmetic is the defect
+bad=$(awk '/^ +(AR?|SR?|LCR|LPR) /{a=1; next}
+           a && /^ +B(N?[LHEMOPZ]) /{n++}
+           {a=0} END{print n+0}' "$WORK/arcc.s")
+ltr=$(grep -c '^ *LTR ' "$WORK/arcc.s")
+if [ "$bad" = 0 ] && [ "$ltr" = 5 ]; then
+    echo "arith-cc: OK (a test between every add/subtract/negate and its branch, 5 LTR)"
+else
+    echo "arith-cc: FAIL ($bad branches on an arithmetic CC, $ltr LTR; want 0 and 5)"; fail=1
+fi
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail
