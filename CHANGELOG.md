@@ -20,6 +20,24 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Fixed
+- **`as370`: a malformed machine-instruction operand is diagnosed and the
+  instruction zeroed, as IFOX00 does** (#946). The expression evaluator stopped
+  at the first character it could not use and the rest of the operand was
+  never looked at, so `LR 2,/` assembled to `1820` and `MVC 0(2,5)(4),W` to
+  `D201 5000 ...`, both at return code 0 — a host build passed what the
+  assembler on MVS rejects. Now, at severity 8, with the instruction written
+  as zeros at its full length:
+  - IFO170 for a `/` where a term belongs (`LR 2,/`, `LR 2,3//1`);
+  - IFO234 for an operand that ends where a term belongs (`LR 2,3+`, `LR 2,)`);
+  - IFO178 for anything after a complete operand (`LR 2,3)`, `MVC 0(2,5)(4),W`,
+    `L 2,W(3)(4)`, `MVC W(4)X,W` — the last one used to be reported as an
+    undefined symbol `X`).
+
+  A leading `+` or `-` stays unary and `*` in term position stays the location
+  counter. The assembler listing's ADDR1/ADDR2 columns on such a statement
+  still show zeros where IFOX00 can print an address.
+
 ## [1.6.3] - 2026-10-14
 
 ### Fixed

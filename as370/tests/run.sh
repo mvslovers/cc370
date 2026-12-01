@@ -3371,6 +3371,44 @@ PY
 fi
 rm -f /tmp/_rl$$.obj /tmp/_rl$$.out
 
+# ---------------------------------------------------------------- opsyntax --
+# cc370#946: a malformed machine operand. The evaluator stopped at the first
+# character it could not use and nobody looked at the rest, so `LR 2,/' was
+# 1820 and `MVC 0(2,5)(4),W' was D201 5000 ..., both silent at rc 0. IFOX00
+# flags each, severity 8, and zeroes the instruction at its full length.
+# Oracle: TK5 JOB00046 -- 12 statements flagged, highest severity 8:
+#   IFO170 x4  a `/' where a term belongs
+#   IFO234 x3  the operand ends where a term belongs
+#   IFO178 x5  something after a complete operand
+# and the controls between them (unary +/-, (W-T)(9), 4((3),5)) assemble.
+# `W(4)X' and `W(3)X' are IFO178 only: as370 used to call X an undefined
+# symbol there (IFO188), which zeroed the right bytes for the wrong reason.
+./as370 tests/opsyntax.s -o /tmp/_os$$.obj >/tmp/_os$$.out 2>&1
+rco=$?
+if [ $rco != 8 ]; then
+    echo "opsyntax: FAIL -- expected RC 8, got $rco"; fail=$((fail + 1))
+elif ! grep -q "12 Statements Flagged" /tmp/_os$$.out; then
+    echo "opsyntax: FAIL -- twelve statements are flagged, the controls are not"
+    grep -i flagged /tmp/_os$$.out; fail=$((fail + 1))
+elif [ "$(grep -c 'IFO170' /tmp/_os$$.out)" != 4 ] || [ "$(grep -c 'IFO234' /tmp/_os$$.out)" != 3 ] \
+     || [ "$(grep -c 'IFO178' /tmp/_os$$.out)" != 5 ] || grep -q 'Undefined symbol' /tmp/_os$$.out; then
+    echo "opsyntax: FAIL -- expected 4x IFO170, 3x IFO234, 5x IFO178 and no undefined symbol"
+    grep ERROR /tmp/_os$$.out; fail=$((fail + 1))
+else
+    python3 - /tmp/_os$$.obj tests/ref/opsyntax.obj <<'PY'
+import sys
+def body(p):
+    d = open(p, 'rb').read()
+    return [d[i:i+72] for i in range(0, len(d), 80) if d[i+1:i+4] != b"\xc5\xd5\xc4"]
+a, b = body(sys.argv[1]), body(sys.argv[2])
+if a != b:
+    print("opsyntax: FAIL -- deck differs from IFOX00"); sys.exit(1)
+print("opsyntax: OK (4x IFO170, 3x IFO234, 5x IFO178, twelve instructions zeroed, deck == IFOX00)")
+PY
+    [ $? = 0 ] || fail=$((fail + 1))
+fi
+rm -f /tmp/_os$$.obj /tmp/_os$$.out
+
 # --------------------------------------------------------------- usingreloc --
 # cc370#362: the same rule on a USING base, where IFOX00 answers IFO217 for
 # every failure -- including the two-section sum that is IFO213 in a machine
