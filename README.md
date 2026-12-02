@@ -218,6 +218,9 @@ compiler is developed against the ecosystem's own requirements from here on. The
 earlier GCC 3.2.3-based generation is the frozen `mvslovers/c2asm370` repo
 (**v1.x**), kept as a fallback for projects still on the old name.
 
+[`THIRD-PARTY.md`](THIRD-PARTY.md) lists every piece of third-party content in
+the tree: origin, licence, path.
+
 What this snapshot carries over stock GCC 3.4.6:
 
 - **EBCDIC charset (CP037 + ecosystem NEL):** char constants and string literals
