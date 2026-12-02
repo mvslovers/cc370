@@ -1,4 +1,4 @@
-/* txtlib.h -- reader for a CMS TXTLIB (F 80), the layout of
+/* txtlib.h -- reader and writer for a CMS TXTLIB (F 80), the layout of
  * internals/cms-module-format.md "TXTLIB layout".
  *
  * The file is the library's records, 80 bytes each, one after the other: a
@@ -23,6 +23,11 @@ struct txtlib_entry {
     int member;                 /* index into mem[] */
 };
 
+struct txtlib_deck {
+    const unsigned char *cards;     /* a TEXT deck: 80-byte cards */
+    long len;
+};
+
 struct txtlib {
     const unsigned char *rec;   /* the records, nrec * 80 bytes */
     long nrec;
@@ -41,5 +46,15 @@ void txtlib_close(struct txtlib *t);
 
 /* member m's cards, ESD up to and including END: what a TEXT file of it holds */
 const unsigned char *txtlib_cards(const struct txtlib *t, int m, long *len);
+
+/* Is this one TEXT deck a member that TXTLIB GEN takes and the reader reads back:
+ * ESD, TXT, RLD cards and one END card, last, and at least one SD or LD name?
+ * Returns 0, or -1 with the reason in err. */
+int txtlib_check_deck(const unsigned char *d, long n, char *err, size_t errsz);
+
+/* The TXTLIB of the n decks, in this order, as TXTLIB GEN writes it.  Each deck
+ * must pass txtlib_check_deck.  Returns a malloc'd buffer of *len bytes, or NULL
+ * with the reason in err (no deck, or more records than the directory can address). */
+unsigned char *txtlib_build(const struct txtlib_deck *deck, int n, long *len, char *err, size_t errsz);
 
 #endif

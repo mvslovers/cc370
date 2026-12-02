@@ -159,6 +159,104 @@ LONGDIR=$(printf 'd%.0s' $(seq 1 1100))
     || bad "long -o: rc $r, $(cat "$W/err")"
 else echo "skip: no python3 (TXTLIB cases)"; fi
 
+# 10. writing a CMS TXTLIB (#977): rc LIB.txtlib DECK...  The oracle files are what TXTLIB GEN and TXTLIB ADD
+#     wrote on a VM/370 CE guest from the same decks; the output must be byte for byte the same.
+if command -v python3 >/dev/null 2>&1; then
+TW=ar370/tests/fixtures/txtlib-write
+"$AR" t "$W/GCCLIB.txtlib" | awk '/^members:/{f=1;next} /^directory:/{f=0} f{print $1 ".text"}' > "$W/order"
+( cd "$W/xo" && tr '\n' '\0' < ../order | xargs -0 "$AR" rcv "$W/RE.txtlib" > "$W/rcv.out" ) 2>"$W/err"; r=$?
+[ $r = 0 ] && cmp -s "$W/RE.txtlib" "$W/GCCLIB.txtlib" && [ "$(wc -l < "$W/rcv.out" | tr -d ' ')" = 26 ] \
+    && grep -qx 'a - CMSRUNT@.text' "$W/rcv.out" \
+    && ok "the 26 members of GCCLIB, written back in directory order, are the TXTLIB the guest built (2741 records)" \
+    || bad "GCCLIB rebuild: rc $r, $(cat "$W/err")"
+bad_one=""
+for n in com dxd ersd ext lc ldsd ldsd2 multi noent ord unn; do
+    "$AR" rc "$W/one.txtlib" "$TW/$n.text" 2>"$W/err" && cmp -s "$W/one.txtlib" "$TW/oracle/$n.txtlib" || bad_one="$bad_one $n"
+done
+[ -z "$bad_one" ] && ok "11 single-deck libraries equal the guest's GEN (COM, DXD, ER, WX, LD, several SDs, unnamed PC, ...)" \
+    || bad "single-deck GEN differs for:$bad_one"
+"$AR" rc "$W/one.txtlib" "$TW/dup1.text" "$TW/dup2.text" 2>"$W/err" && cmp -s "$W/one.txtlib" "$TW/oracle/dup1-dup2.txtlib" \
+    && "$AR" rc "$W/one.txtlib" "$TW/dup1.text" "$TW/dup2.text" "$TW/dup1.text" 2>"$W/err" \
+    && cmp -s "$W/one.txtlib" "$TW/oracle/dup1-dup2-dup1.txtlib" \
+    && ok "members of one name stay members, in the order given, none replaced" || bad "duplicate members"
+"$AR" rc "$W/one.txtlib" "$TW/dup1.text" "$TW/com.text" "$TW/ldsd.text" "$TW/dup2.text" 2>"$W/err" \
+    && cmp -s "$W/one.txtlib" "$TW/oracle/dup1-add-com-ldsd-dup2.txtlib" \
+    && ok "GEN of four decks equals the guest's GEN of one plus TXTLIB ADD of three" || bad "GEN vs GEN+ADD"
+"$AR" rc "$W/UP.TXTLIB" "$TW/com.text" 2>"$W/err" && cmp -s "$W/UP.TXTLIB" "$TW/oracle/com.txtlib" \
+    && cp "$TW/ldsd.text" "$W/Same.Text" && "$AR" rc "$W/UP.TXTLIB" "$W/Same.Text" 2>"$W/err" \
+    && cmp -s "$W/UP.TXTLIB" "$TW/oracle/ldsd.txtlib" \
+    && ok "the .txtlib suffix is matched without case; an existing library is replaced, not added to" \
+    || bad "suffix case / replace"
+"$AR" rc "$W/rb.txtlib" "$TW/com.text" "$TW/ldsd.text" "$TW/ext.text" 2>"$W/err"
+"$AR" t "$W/rb.txtlib" > "$W/w.t" 2>>"$W/err"; r=$?
+[ $r = 0 ] && grep -qx 'directory: 6 entry(ies)' "$W/w.t" && grep -qE '^  LS1B +LS1$' "$W/w.t" \
+    && mkdir "$W/wo" \
+    && "$AR" x "$W/rb.txtlib" -o "$W/wo" CS1 2>"$W/err" && cmp -s "$W/wo/CS1.text" "$TW/com.text" \
+    && ok "t and x read back what rc wrote" || bad "read back: rc $r, $(cat "$W/err")"
+
+# what TXTLIB GEN refuses, or what the oracle did not measure, is refused with a reason; no library is written
+refuse() {                                      # NAME PATTERN DECK...
+    rn=$1; rp=$2; shift 2
+    printf 'old' > "$W/keep.txtlib"
+    "$AR" rc "$W/keep.txtlib" "$@" 2>"$W/err"; r=$?
+    [ $r = 1 ] && grep -q -- "$rp" "$W/err" && [ "$(cat "$W/keep.txtlib")" = old ] \
+        && ok "$rn is refused, rc 1, the library is untouched" || bad "$rn: rc $r, $(cat "$W/err")"
+}
+refuse "a deck with no SD or LD name (DSECT only)" "no SD or LD name" "$TW/dsect.text"
+refuse "a deck with no SD or LD name (unnamed PC only)" "no SD or LD name" "$TW/pcnone.text"
+refuse "a file of two decks" "cards follow it" "$TW/two.text"
+refuse "an object deck in a bad second argument after a good one" "not a whole number" "$TW/com.text" "$W/short.txtlib"
+refuse "an ar archive" "not a whole number" "$W/many.a"
+refuse "a TXTLIB" "does not begin X'02'" "$W/GCCLIB.txtlib"
+refuse "a file that is not there" "NOSUCH" "$TW/com.text" "$W/NOSUCH.text"
+python3 - "$TW" "$W" <<'PY'
+import sys
+tw, w = sys.argv[1:3]
+d = open(tw + "/ldsd.text", "rb").read()
+cards = [d[i:i + 80] for i in range(0, len(d), 80)]            # ESD, TXT, END
+def put(name, cs): open(w + "/" + name, "wb").write(b"".join(cs))
+rep = b"\x02\xd9\xc5\xd7".ljust(80, b"\x40")                   # a REP card: a control card, not measured
+put("ctl.text", [cards[0], rep, cards[1], cards[2]])
+put("noend.text", cards[:2])
+put("endfirst.text", [cards[2], cards[0], cards[1]])
+put("empty.text", [])
+put("odd.text", [d + b"\x40"][0:1])
+esd = bytearray(cards[0]); esd[10:12] = b"\x00\x11"           # 17 data bytes: not whole items
+put("badesd.text", [bytes(esd), cards[1], cards[2]])
+sd = bytearray(cards[0]); sd[16:24] = b"\x40" * 8              # an SD item with a blank name
+put("blank.text", [bytes(sd), cards[1], cards[2]])
+txt = cards[1]
+big = [cards[0]] + [txt] * 65530 + [cards[2]]                  # 65532 cards + LDT + 61FFFF61 + header: one too many
+put("big.text", big)
+ok_big = [cards[0]] + [txt] * 65529 + [cards[2]]               # the last first-directory-record number a halfword holds
+put("fit.text", ok_big)
+item = cards[0][16:32]
+def esd(n): c = bytearray(cards[0]); c[10:12] = b"\x00\x30"; c[16:64] = b"".join(bytes(item[:7]) + bytes([0x40 + k]) + item[8:] for k in range(3)); return bytes(c)
+names = lambda cnt: [esd(0)] * (cnt // 3) + [cards[1], cards[2]]
+put("n255.text", names(255))
+put("n258.text", names(258))
+PY
+refuse "a control card" "not measured" "$W/ctl.text"
+refuse "a deck without an END card" "no END card" "$W/noend.text"
+refuse "an END card first" "cards follow it" "$W/endfirst.text"
+refuse "an empty file" "not a whole number" "$W/empty.text"
+refuse "an ESD card with a data length that is not whole items" "data length" "$W/badesd.text"
+refuse "an SD item with a blank name" "blank name" "$W/blank.text"
+refuse "members that take more records than a halfword addresses" "halfword" "$W/big.text"
+"$AR" rc "$W/keep.txtlib" 2>"$W/err"; r=$?
+[ $r = 2 ] && grep -q "no TEXT deck given" "$W/err" && [ "$(cat "$W/keep.txtlib")" = old ] \
+    && ok "no deck at all is refused, rc 2, the library is untouched" || bad "no deck: rc $r, $(cat "$W/err")"
+refuse "a deck with 258 names" "at most 255" "$W/n258.text"
+"$AR" rc "$W/n.txtlib" "$W/n255.text" 2>"$W/err" && "$AR" t "$W/n.txtlib" | grep -qx 'directory: 255 entry(ies)' \
+    && ok "a deck with 255 names is written" || bad "255 names: $(cat "$W/err")"
+refuse "1001 decks" "at most 1000" $(yes "$TW/com.text" | head -1001)
+"$AR" rc "$W/m.txtlib" $(yes "$TW/com.text" | head -1000) 2>"$W/err" && [ "$("$AR" t "$W/m.txtlib" | grep -c ' 320 bytes')" = 1000 ] \
+    && ok "1000 decks are written" || bad "1000 decks: $(cat "$W/err")"
+"$AR" rc "$W/fit.txtlib" "$W/fit.text" 2>"$W/err"; r=$?
+[ $r = 0 ] && [ "$(wc -c < "$W/fit.txtlib" | tr -d ' ')" = $(( (65534 + 1) * 80 )) ] && "$AR" t "$W/fit.txtlib" >/dev/null 2>&1 \
+    && ok "the largest library the directory addresses is written, and the reader takes it" || bad "largest library: rc $r, $(cat "$W/err")"
+else echo "skip: no python3 (TXTLIB writer cases)"; fi
+
 # ld370 refuses an archive whose symbol table does not fit in the file
 { head -c 68 "$W/liblong.a"; printf '\377\377\377\377'; tail -c +73 "$W/liblong.a"; } > "$W/libbigcnt.a"
 "$LD" -o "$W/LNK2" -L "$W" -l bigcnt >"$W/ld.out" 2>&1; r=$?

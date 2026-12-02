@@ -132,10 +132,12 @@ record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`,
 - **MAP / ALL / SYSTEM / NOMAP** variants of the header and table (`MODFLGS`, `FLAG1 X'01'`,
   no table record).
 - **Transient / `SYSTEM` F form** (§12).
-- **TXTLIB writer, and the other TXTLIB variants**: `ar370` reads a TXTLIB (`t`, `x`) and
-  `ld370 --cms-module` links against one (§18); a writer is not done. The reader refuses the
+- **The other TXTLIB variants**: `ar370` reads a TXTLIB (`t`, `x`), writes one (`rc LIB.txtlib`)
+  and `ld370 --cms-module` links against one (§18). The reader refuses the
   variants measured on the image but not understood: directory flag `X'0000'`, comment
   records after a member, members of several decks, a file without the `DMSLIB` header.
+  The writer refuses control cards (`NAME`, `ALIAS`, `ENTRY`, `SETSSI`, `REP`, ...) and the
+  limits of `HELP TXTLIB` (1000 members, 255 names per member) are not exercised on the guest.
 - **Library-phase order** beyond `hello` (restart at the first unresolved name is measured on
   one link only), `REFLBT` on explicitly named members, CSECTs not assembled at origin 0.
 - Duplicate definitions, CM/PR/WX and Q/CXD constants: refused, not measured.

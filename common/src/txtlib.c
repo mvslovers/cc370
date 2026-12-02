@@ -173,3 +173,148 @@ int txtlib_open(struct txtlib *t, const unsigned char *d, long n, char *err, siz
     }
     return 0;
 }
+
+/* ---- writer ---------------------------------------------------------- */
+
+#define MAX_REC 0xFFFFL                     /* the directory addresses records by a halfword */
+#define MAX_MEMBERS 1000                    /* the limits HELP TXTLIB gives; ar370 does not write beyond them */
+#define MAX_NAMES 255
+
+/* the names TXTLIB GEN enters in the directory: the SD and LD items of the ESD
+ * cards, in card order; ER, WX, CM, PC and XD items stay out */
+static int esd_names(const unsigned char *card, int (*put)(void *, const unsigned char *), void *arg,
+                     char *err, size_t errsz)
+{
+    unsigned cnt = ((unsigned)card[10] << 8) | card[11];
+    unsigned k;
+    if (cnt % 16 || cnt > 48)
+        return fail(err, errsz, "an ESD card has a data length of %u, not 16, 32 or 48", cnt);
+    for (k = 0; k < cnt / 16; k++) {
+        const unsigned char *e = card + 16 + k * 16;
+        unsigned t = e[8] & 0x0f;
+        if (t != 0 && t != 1) continue;
+        if (!memcmp(e, "\x40\x40\x40\x40\x40\x40\x40\x40", 8))
+            return fail(err, errsz, "an SD or LD item has a blank name");
+        if (put && put(arg, e)) return -1;
+    }
+    return 0;
+}
+
+int txtlib_check_deck(const unsigned char *d, long n, char *err, size_t errsz)
+{
+    long i, ncard = n / REC, names = 0;
+    if (n <= 0 || n % REC) return fail(err, errsz, "%ld bytes is not a whole number of 80-byte cards", n);
+    for (i = 0; i < ncard; i++) {
+        const unsigned char *c = d + i * REC;
+        if (c[0] != 0x02) return fail(err, errsz, "card %ld does not begin X'02'", i + 1);
+        if (is_card(c, 0xC5, 0xE2, 0xC4)) {                                     /* ESD */
+            unsigned cnt = ((unsigned)c[10] << 8) | c[11], k;
+            if (esd_names(c, NULL, NULL, err, errsz)) return -1;
+            for (k = 0; k < cnt / 16; k++) if ((c[16 + k * 16 + 8] & 0x0f) <= 1) names++;
+        } else if (is_card(c, 0xC5, 0xD5, 0xC4)) {                              /* END */
+            if (i != ncard - 1)
+                return fail(err, errsz, "card %ld is an END card, and cards follow it: a TEXT file of "
+                            "several decks is not one member", i + 1);
+        } else if (!is_card(c, 0xE3, 0xE7, 0xE3) && !is_card(c, 0xD9, 0xD3, 0xC4)) {   /* TXT, RLD */
+            return fail(err, errsz, "card %ld is %02X%02X%02X%02X, not an ESD, TXT, RLD or END card "
+                        "(other cards are not measured)", i + 1, c[0], c[1], c[2], c[3]);
+        }
+    }
+    if (!is_card(d + (ncard - 1) * REC, 0xC5, 0xD5, 0xC4)) return fail(err, errsz, "no END card");
+    if (!names) return fail(err, errsz, "no SD or LD name: TXTLIB GEN refuses such a deck");
+    if (names > MAX_NAMES)
+        return fail(err, errsz, "%ld SD and LD names; a TXTLIB member takes at most %d", names, MAX_NAMES);
+    return 0;
+}
+
+struct dir_out {
+    unsigned char *buf;                     /* the entries, 12 bytes each */
+    long n, cap;
+    long rec;                               /* the member's first record, 1-based */
+};
+
+static int add_entry(void *arg, const unsigned char *item)
+{
+    struct dir_out *o = arg;
+    unsigned char *e;
+    if (o->n == o->cap) {
+        int cap = (int)o->cap;
+        o->buf = grow(o->buf, &cap, (int)o->n + 1, 12);
+        o->cap = cap;
+    }
+    e = o->buf + o->n * 12;
+    memcpy(e, item, 8);
+    e[8] = (unsigned char)(o->rec >> 8);
+    e[9] = (unsigned char)o->rec;
+    e[10] = 0x00;
+    e[11] = 0x80;
+    o->n++;
+    return 0;
+}
+
+static void put_record(unsigned char *p, const void *src, size_t len)
+{
+    memset(p, 0x40, REC);
+    memcpy(p, src, len);
+}
+
+unsigned char *txtlib_build(const struct txtlib_deck *deck, int n, long *len, char *err, size_t errsz)
+{
+    struct dir_out o;
+    long nrec = 1, dirrecs, i, r, k;
+    unsigned char *out, *p;
+    int m;
+
+    memset(&o, 0, sizeof o);
+    if (n < 1) { fail(err, errsz, "no deck"); return NULL; }
+    if (n > MAX_MEMBERS) {
+        fail(err, errsz, "%d decks; a TXTLIB holds at most %d members", n, MAX_MEMBERS);
+        return NULL;
+    }
+    for (m = 0; m < n; m++) nrec += deck[m].len / REC + 2;
+    if (nrec + 1 > MAX_REC) {
+        fail(err, errsz, "the members take %ld records, and the directory addresses records by a "
+             "halfword (at most %ld)", nrec, MAX_REC);
+        return NULL;
+    }
+    nrec = 1;
+    for (m = 0; m < n; m++) {
+        long c;
+        o.rec = nrec + 1;
+        for (c = 0; c < deck[m].len / REC; c++) {
+            const unsigned char *cd = deck[m].cards + c * REC;
+            if (is_card(cd, 0xC5, 0xE2, 0xC4)) esd_names(cd, add_entry, &o, err, errsz);
+        }
+        nrec += deck[m].len / REC + 2;
+    }
+    dirrecs = (o.n + PER_REC - 1) / PER_REC;
+    out = malloc((size_t)(nrec + dirrecs) * REC);
+    if (!out) { fprintf(stderr, "txtlib: out of memory\n"); exit(1); }
+
+    memset(out, 0x40, REC);
+    memcpy(out, DMSLIB, 6);
+    out[6] = (unsigned char)((nrec + 1) >> 8);
+    out[7] = (unsigned char)(nrec + 1);
+    mvs_put32(out + 8, (unsigned long)(12 * o.n));
+    mvs_put32(out + 12, (unsigned long)dirrecs);
+    mvs_put32(out + 16, (unsigned long)(12 * dirrecs));
+
+    p = out + REC;
+    for (m = 0; m < n; m++) {
+        memcpy(p, deck[m].cards, (size_t)deck[m].len);
+        p += deck[m].len;
+        put_record(p, "\x02\xD3\xC4\xE3", 4);
+        p += REC;
+        put_record(p, "\x61\xFF\xFF\x61\x02\xD3\xC4\xE3", 8);
+        p += REC;
+    }
+    for (r = 0; r < dirrecs; r++) {
+        memset(p, 0, REC);
+        for (k = 0; k < PER_REC && (i = r * PER_REC + k) < o.n; k++) memcpy(p + k * 12, o.buf + i * 12, 12);
+        if ((r + 1) * PER_REC < o.n) memcpy(p + PER_REC * 12, o.buf + (r + 1) * PER_REC * 12, 8);
+        p += REC;
+    }
+    free(o.buf);
+    *len = (nrec + dirrecs) * REC;
+    return out;
+}

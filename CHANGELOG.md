@@ -44,7 +44,17 @@ neither number is mistaken for the other.
   module the guest writes. A TXTLIB that does not have the measured layout
   (another directory flag, comment records between members, members of several
   decks, no `DMSLIB` header) is refused with the reason, not read in part.
-  Writing a TXTLIB is not covered.
+- **`ar370 rc LIB.txtlib DECK...` writes a CMS TXTLIB** (#977). A library name
+  ending in `.txtlib` makes `rc` write a TXTLIB instead of an archive: one
+  member per TEXT deck, in the order given, for host-built libraries that are
+  shipped to CMS. The file is byte for byte what `TXTLIB GEN` writes on VM/370
+  Community Edition from the same decks (and what `TXTLIB GEN` plus `TXTLIB ADD`
+  write), checked on the guest for the 26 members of the GCCLIB TXTLIB and for
+  edge cases (common, DXD, ER, several SDs, duplicates); `TXTLIB MAP`, a `LOAD`
+  of `hello` against it and `TXTLIB ADD` on it give the same results as on a
+  TXTLIB the guest built. A deck that `TXTLIB GEN` refuses (no SD or LD name) or
+  that was not measured (control cards, several decks in one file) is refused
+  with the reason and no library is written.
 - **`as370 -mcms`** (#974): assemble for VM/370 CMS. The built-in macro path is
   then `<exedir>/../macros/cms` and `<exedir>/../maclib370/cms/macros` only;
   no MVS directory is searched, because CMS ships its own OS macros and one
