@@ -51,12 +51,19 @@ static int verbose = 0;
 static int allow_unresolved = 0;
 /* --cms-module: write a VM/370 CMS MODULE (internals/cms-module-format.md) as a
  * V-record stream instead of an MVS load module.  cms_load is the address the
- * image is linked for; the default is the start of the CMS user area.  ncmserr
- * counts the inputs the CMS writer refuses (duplicate definitions). */
+ * image is linked for; the default is the start of the CMS user area.  */
 #define CMS_USER_AREA 0x20000L
 #define CMS_SYM_START 2      /* loader symbol counter of a fresh system: the first generated name is .000003 */
-static int cms_module = 0, cms_load_given = 0, ncmserr = 0;
+static int cms_module = 0, cms_load_given = 0;
 static long cms_load = CMS_USER_AREA;
+/* The CMS commands' options that reach the file (internals/cms-module-format.md §15):
+ * --genmod is the GENMOD option list, --cms-load the LOAD one, --load-address trans
+ * is LOAD ORIGIN TRANS (X'E000'). */
+#define CMS_TRANS_AREA 0xE000L
+static int cms_trans = 0, cms_opt_given = 0;
+static int gm_nomap = 0, gm_all = 0, gm_dos = 0, gm_system = 0, gm_str = 0;   /* gm_str: 1 STR, 2 NOSTR */
+static int ld_flag2 = 0;                  /* LOAD options that set FLAG2 bits: NOMAP NOAUTO NOLIBE TYPE NOREP NOINV */
+static int ld_nolibe = 0, ld_nodup = 0;
 /* Automatic library call diagnostics (cc370#8).  Two members of ONE archive
  * defining the symbol autocall resolves are always reported: IEWL cannot meet
  * that case at all -- it finds a member by directory name, and a directory
@@ -179,7 +186,8 @@ static void *grow_arr(void *arr, long *cap, long need, size_t elsz);   /* define
 struct gsym { unsigned char name[8]; int type; int is_sect; int gid; long org, len;
               int def_obj; long in_addr;   /* section: defining object + origin within it;
                                            * LR: offset within its owning section */
-              int owner; };                /* LR (label/entry): gsym index of the owning section */
+              int owner;                   /* LR (label/entry): gsym index of the owning section */
+              long asm_addr; };            /* section: the address the assembler gave it (--cms-module REFINFO) */
 static struct gsym *G; static long Gcap;   /* grow on demand (was G[MAXG]) */
 static int nG = 0;
 
@@ -197,7 +205,7 @@ static int g_new(const unsigned char *name)
     G = grow_arr(G, &Gcap, nG + 1, sizeof *G);
     memcpy(G[nG].name, name, 8);
     G[nG].type = 0; G[nG].is_sect = 0; G[nG].gid = 0; G[nG].org = 0; G[nG].len = 0;
-    G[nG].def_obj = -1; G[nG].in_addr = 0; G[nG].owner = -1;
+    G[nG].def_obj = -1; G[nG].in_addr = 0; G[nG].owner = -1; G[nG].asm_addr = 0;
     return nG++;
 }
 /* A common section is one area per NAME for the whole link, as long as the
@@ -257,6 +265,7 @@ struct esdit { unsigned char name[8]; int type; int id; };   /* id: the local ES
 
 /* per input object (each is single-CSECT in the cc370/as370 case) */
 struct lent { int used; unsigned char name[8]; int type; long addr, len;
+              int algn;       /* a pseudo-register (PR): the alignment byte, one less than the boundary */
               int dropped;    /* a later duplicate of an SD defined before: IEWL keeps the first (#102) */
               long newaddr;   /* origin within the object once dropped sections are compacted out */
 };
@@ -395,6 +404,7 @@ static void parse_object(const unsigned char *buf, long len, struct obj *o)
                 o->loc[id].addr = mvs_be24(e + 9);
                 o->loc[id].newaddr = o->loc[id].addr;
                 o->loc[id].len = mvs_be24(e + 13);
+                o->loc[id].algn = e[12];
                 if (is_sect_type(ty) && o->sect_local < 0) o->sect_local = id;
                 trace("  ESD id=%d  %-8s  %s  len=%06lX", id, mvs_nm(o->loc[id].name),
                       is_sect_type(ty) ? "SD(section)" : ty == T_ER ? "ER(extern ref)" :
@@ -2213,44 +2223,73 @@ static int write_map(const char *path, const char *mname, const char *entryname,
  * cms_load, and the loader table, written as the record stream CMS keeps in its
  * 800-byte blocks: a 2-byte big-endian length, then the record. ---- */
 
-static const char *cms_esd_name(int t, char *buf, size_t n)
+/* Pseudo-registers (ESD type 6, a DXD or the Q-type constants' target) and the CXD word.  The CMS
+ * loader gives each name a place in the pseudo-register area when it first meets it, on the
+ * alignment of its ESD item; a later item of the same name only lengthens the table entry, not
+ * the area (measured: probes/pr).  The CXD constant is the length of the whole area. */
+struct prent { unsigned char name[8]; long off, len; };
+static struct prent *PRT; static long prcap;
+static int nPR = 0, cxd_obj = -1;
+static long pr_cum = 0;
+
+static void cms_pr_scan(void)
 {
-    switch (t) {
-    case T_CM: return "common (CM)";
-    case 6:    return "a pseudo-register (PR)";
-    case T_WX: return "a weak external (WX)";
-    default:   snprintf(buf, n, "ESD type %d", t); return buf;
+    int i, k, j;
+    for (i = 0; i < nO; i++) {
+        const struct obj *o = &O[i];
+        for (k = 0; k < o->nesq; k++) {
+            const struct esdit *e = &o->esq[k];
+            long len; int algn, x;
+            if (e->type != 6 || e->id < 1 || e->id >= MAXESD) continue;
+            len = o->loc[e->id].len; algn = o->loc[e->id].algn & 7;
+            for (x = 0; x < nPR && memcmp(PRT[x].name, e->name, 8); x++)
+                ;
+            if (x < nPR) { if (len > PRT[x].len) PRT[x].len = len; continue; }
+            PRT = grow_arr(PRT, &prcap, nPR + 1, sizeof *PRT);
+            memcpy(PRT[nPR].name, e->name, 8);
+            PRT[nPR].off = (pr_cum + algn) & ~(long)algn;
+            PRT[nPR].len = len;
+            pr_cum = PRT[nPR].off + len;
+            nPR++;
+        }
+        for (j = 0; cxd_obj < 0 && j < o->nrld; j++)
+            if (((o->rld[j].flag >> 4) & 3) == 3) cxd_obj = i;
     }
+}
+
+static int cms_pr_find(const unsigned char *name)
+{
+    int x;
+    for (x = 0; x < nPR; x++) if (!memcmp(PRT[x].name, name, 8)) return x;
+    return -1;
 }
 
 /* What the writer does not carry: a refusal here is loud, never a dropped item. */
 static int cms_refuse(void)
 {
-    int n = ncmserr, i, k, j;
+    int n = 0, i, k, j;
     for (i = 0; i < nO; i++) {
         const struct obj *o = &O[i];
         const char *where = o->src_path ? o->src_path : "an archive member";
-        char tb[24];
         for (k = 0; k < o->nesq; k++) {
             int t = o->esq[k].type;
-            if (t == T_SD || t == T_LD || t == T_ER || t == T_PC) continue;
-            fprintf(stderr, "ld370: --cms-module: %s: '%s' is %s; only SD, LD, ER and PC items are written\n",
-                    where, mvs_nm(o->esq[k].name), cms_esd_name(t, tb, sizeof tb));
+            if (t == T_SD || t == T_LD || t == T_ER || t == T_PC || t == T_CM || t == T_WX || t == 6) continue;
+            fprintf(stderr, "ld370: --cms-module: %s: '%s' is an ESD item of type %d, which the CMS loader "
+                            "table has no entry for\n", where, mvs_nm(o->esq[k].name), t);
             n++;
         }
         for (j = 0; j < o->nrld; j++) {
-            int flag = o->rld[j].flag;
-            if (((flag >> 4) & 3) >= 2) {
-                fprintf(stderr, "ld370: --cms-module: %s: an RLD item of type %s at %06lX needs "
-                                "a pseudo-register or common area\n", where,
-                        ((flag >> 4) & 3) == 2 ? "Q" : "CXD", o->rld[j].addr);
-                n++;
-            } else if (flag & 0x02) {
-                fprintf(stderr, "ld370: --cms-module: %s: a subtracted address constant at %06lX "
-                                "was not measured\n", where, o->rld[j].addr);
+            int flag = o->rld[j].flag, R = o->rld[j].R;
+            if (((flag >> 4) & 3) == 2 && !(R >= 1 && R < MAXESD && o->loc[R].used && o->loc[R].type == 6)) {
+                fprintf(stderr, "ld370: --cms-module: %s: the Q-type constant at %06lX names no "
+                                "pseudo-register\n", where, o->rld[j].addr);
                 n++;
             }
         }
+    }
+    if (pr_cum > 0xFFFF) {
+        fprintf(stderr, "ld370: --cms-module: the pseudo-registers take %ld bytes; the header holds 65535\n", pr_cum);
+        n++;
     }
     return n;
 }
@@ -2394,10 +2433,13 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
                             const char *vmarc_path, const char *vmarc_fn, const struct ldclock *vclock)
 {
     unsigned char hdr[80], *tab = NULL;
-    struct tent { unsigned char name[8]; int pcg; } *nm = NULL;   /* pcg: gsym of a PC item, else -1 */
+    enum { TK_SYM, TK_PR, TK_CXD };
+    struct tent { unsigned char name[8]; int kind; int pcg; int weak; int dead; } *nm = NULL;   /* pcg: gsym of a PC item, else -1 */
     long nmcap = 0, nn = 0, p, tablen;
     long entry = 0;
     int i, k, nunres = 0, rc = 1, named = 0, npc = 0;
+    int fform = cms_trans && gm_system && gm_str != 1;   /* transient SYSTEM module without STR: one F record, no header */
+    int with_table = !gm_nomap && !cms_trans;
     FILE *f = NULL;
     struct vmarc va;
     struct cms_sink sk;
@@ -2410,11 +2452,18 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
         fprintf(stderr, "ld370: --cms-module: %ld bytes at %lX exceed 24-bit addressing\n", modlen, cms_load);
         return 1;
     }
+    if (cms_trans && modlen > 0x10000L - CMS_TRANS_AREA) {
+        fprintf(stderr, "ld370: --cms-module: %ld bytes do not fit the transient area (X'E000' to X'FFFF', "
+                        "%ld bytes); the CMS loader stops with DMSLIO109S\n", modlen, 0x10000L - CMS_TRANS_AREA);
+        return 1;
+    }
     if (cms_entry_addr(entryname, entry_rel, &entry, &named)) return 1;
 
     /* the loader's table lists a name from the card that first mentions it; a PC
-     * item has no name and gets the next generated one, ".000003" on a fresh system */
-    for (i = 0; i < nO; i++)
+     * item has no name and gets the next generated one, ".000003" on a fresh system.
+     * A pseudo-register is entered once, by its first ESD item; the CXD entry comes
+     * after the ESD items of the object whose RLD items first carry a CXD. */
+    for (i = 0; i < nO; i++) {
         for (k = 0; k < O[i].nesq; k++) {
             long x;
             if (O[i].esq[k].type == T_PC) {
@@ -2422,16 +2471,38 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
                 nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
                 snprintf(gn, sizeof gn, ".%06d", CMS_SYM_START + 1 + npc);
                 member_name(nm[nn].name, gn);
+                nm[nn].kind = TK_SYM; nm[nn].weak = nm[nn].dead = 0;
                 nm[nn++].pcg = O[i].loc_g[O[i].esq[k].id];
                 npc++;
                 continue;
             }
-            for (x = 0; x < nn; x++) if (nm[x].pcg < 0 && !memcmp(nm[x].name, O[i].esq[k].name, 8)) break;
-            if (x < nn) continue;
+            if (O[i].esq[k].type == 6) {
+                for (x = 0; x < nn; x++) if (nm[x].kind == TK_PR && !memcmp(nm[x].name, O[i].esq[k].name, 8)) break;
+                if (x < nn) continue;
+                nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
+                memcpy(nm[nn].name, O[i].esq[k].name, 8);
+                nm[nn].kind = TK_PR; nm[nn].weak = nm[nn].dead = 0; nm[nn++].pcg = -1;
+                continue;
+            }
+            for (x = 0; x < nn; x++)
+                if (nm[x].kind == TK_SYM && nm[x].pcg < 0 && !nm[x].dead && !memcmp(nm[x].name, O[i].esq[k].name, 8)) break;
+            if (x < nn) {
+                /* a strong reference to a name only a WX has entered voids the WX's entry
+                 * (it stays, nameless, value 0) and gets an entry of its own here */
+                if (!(nm[x].weak && O[i].esq[k].type == T_ER)) continue;
+                nm[x].dead = 1;
+            }
             nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
             memcpy(nm[nn].name, O[i].esq[k].name, 8);
-            nm[nn++].pcg = -1;
+            nm[nn].kind = TK_SYM; nm[nn].pcg = -1; nm[nn].dead = 0;
+            nm[nn++].weak = O[i].esq[k].type == T_WX;
         }
+        if (i == cxd_obj) {
+            nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
+            memset(nm[nn].name, 0, 8);
+            nm[nn].kind = TK_CXD; nm[nn].weak = nm[nn].dead = 0; nm[nn++].pcg = -1;
+        }
+    }
     if (nn + 2 > 65535 / 20) {
         fprintf(stderr, "ld370: --cms-module: %ld loader table entries do not fit one record\n", nn + 2);
         free(nm); return 1;
@@ -2441,17 +2512,36 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
     if (!tab) { fprintf(stderr, "ld370: out of memory\n"); free(nm); return 1; }
     for (k = 0; k < nn; k++) {                   /* the file holds the table in reverse order */
         unsigned char *t = tab + (nn - 1 - k) * 20;
-        int gi = nm[k].pcg >= 0 ? nm[k].pcg : g_find(nm[k].name);
+        int gi;
+        if (nm[k].kind == TK_PR) {               /* name zero; REFINFO the length, value the place in the area */
+            const struct prent *pr = &PRT[cms_pr_find(nm[k].name)];
+            mvs_put24(t + 9, pr->len);
+            mvs_put32(t + 12, (unsigned long)pr->off);
+            continue;
+        }
+        if (nm[k].kind == TK_CXD) {              /* name zero; the length of the whole area */
+            mvs_put32(t + 12, (unsigned long)pr_cum);
+            continue;
+        }
+        if (nm[k].dead) continue;
+        gi = nm[k].pcg >= 0 ? nm[k].pcg : g_find(nm[k].name);
         if (gi >= 0 && G[gi].is_sect && (G[gi].type == T_SD || G[gi].type == T_PC)) {
+            long fac = (G[gi].org + cms_load) - G[gi].asm_addr;   /* relocation factor, signed */
             memcpy(t, nm[k].name, 8);
-            mvs_put24(t + 9, O[G[gi].def_obj].object_base + cms_load);   /* relocation factor */
+            mvs_put24(t + 9, (unsigned long)fac & 0xFFFFFFUL);
             mvs_put32(t + 12, (unsigned long)(G[gi].org + cms_load));
-            t[16] = 0x02;
+            t[16] = (unsigned char)(0x02 | (fac < 0 ? 0x01 : 0));       /* CSECT, REFNEG */
+        } else if (gi >= 0 && G[gi].is_sect && G[gi].type == T_CM) {
+            memcpy(t, nm[k].name, 8);
+            mvs_put24(t + 9, G[gi].len);
+            mvs_put32(t + 12, (unsigned long)(G[gi].org + cms_load));
         } else if (gi >= 0 && G[gi].type == 0x03 && G[gi].owner >= 0 && G[G[gi].owner].is_sect) {
             memcpy(t, nm[k].name, 8);
             mvs_put32(t + 12, (unsigned long)(G[G[gi].owner].org + G[gi].in_addr + cms_load));
         } else {
-            nunres++;   /* CMS writes an all-zero entry; only its value, a loader work-area address, varies */
+            /* CMS writes an all-zero entry; only its value, a loader work-area address, varies.
+             * A weak external left unresolved is not an error: UNRES stays clear. */
+            if (!(gi >= 0 && G[gi].type == T_WX)) nunres++;
             continue;
         }
         for (i = 0; i < nO; i++)                 /* the name a library search looked up: REFLBT */
@@ -2470,11 +2560,16 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
     mvs_put32(hdr + 12, (unsigned long)(cms_load + modlen));
     mvs_put32(hdr + 16, 0x00F82774UL);
     mvs_put32(hdr + 28, 0x00000161UL);
-    hdr[32] = (unsigned char)(0x44 | (named ? 0x08 : 0));
-    hdr[33] = cms_load == CMS_USER_AREA ? 0x80 : 0x00;
+    hdr[32] = (unsigned char)(0x44 | (named ? 0x08 : 0) | (gm_system ? 0x01 : 0));
+    hdr[33] = (unsigned char)(cms_load == CMS_USER_AREA ? 0x80 : 0x00);
+    if (gm_str == 1) hdr[33] |= 0x80;
+    if (gm_str == 2) hdr[33] &= 0x7F;
+    hdr[33] |= (unsigned char)ld_flag2;
     mvs_put16(hdr + 34, (int)(nn + 2));
-    mvs_put16(hdr + 40, (int)(nn + 2));
+    mvs_put16(hdr + 36, (int)pr_cum);
+    mvs_put16(hdr + 40, with_table ? (int)(nn + 2) : 0);
     hdr[42] = nunres ? 0x80 : 0x00;
+    hdr[43] = (unsigned char)((gm_nomap ? 0x80 : 0) | (gm_dos ? 0x20 : 0) | (gm_all ? 0x10 : 0));
     mvs_put32(hdr + 44, 0x02C5E2C4UL);
     {   /* the symbol generator state after npc generated names: DSYM, JSYM, NXTSYM */
         char sym[16];
@@ -2495,14 +2590,18 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
         va.f = fopen(vmarc_path, "wb");
         if (!va.f) { fprintf(stderr, "ld370: cannot write %s: %s\n", vmarc_path, strerror(errno)); goto done; }
         sk.va = &va;
-        lrecl = tablen > 80 ? tablen : 80;                      /* the records: header, image chunks, table */
+        lrecl = with_table && tablen > 80 ? tablen : 80;        /* the records: header, image chunks, table */
         if (lrecl < (modlen > 65535 ? 65535 : modlen)) lrecl = modlen > 65535 ? 65535 : modlen;
         if (vmarc_begin(&va, vmarc_fn, "MODULE", "A1", lrecl, 'V', vclock)) goto vwerr;
     }
-    if ((r = cms_put_rec(&sk, hdr, sizeof hdr))) goto recerr;
-    for (p = 0; p < modlen; p += 65535)
-        if ((r = cms_put_rec(&sk, mod + p, modlen - p > 65535 ? 65535 : modlen - p))) goto recerr;
-    if ((r = cms_put_rec(&sk, tab, tablen))) goto recerr;
+    if (fform) {
+        if ((r = cms_put_rec(&sk, mod, modlen))) goto recerr;
+    } else {
+        if ((r = cms_put_rec(&sk, hdr, sizeof hdr))) goto recerr;
+        for (p = 0; p < modlen; p += 65535)
+            if ((r = cms_put_rec(&sk, mod + p, modlen - p > 65535 ? 65535 : modlen - p))) goto recerr;
+        if (with_table && (r = cms_put_rec(&sk, tab, tablen))) goto recerr;
+    }
     if (fclose(f)) { f = NULL; goto werr; }
     f = NULL;
     if (va.f) {
@@ -2735,11 +2834,16 @@ static void usage(FILE *f)
                 "             [--sparse-text] [--warn-shadow] [--map FILE [--xref]] OBJ...\n"
                 "         -o OUT writes a load-module member; -xmit/-iebcopy also\n"
                 "         emit OUT.xmit / OUT.iebcopy (host->MVS transport).  OUT defaults to a.out.\n"
-                "       ld370 --cms-module [--load-address HEX] [--entry NAME] [--allow-unresolved]\n"
-                "             [-vmarc [--name FN]] -o OUT [-L DIR -l NAME] [--include NAME] OBJ...\n"
+                "       ld370 --cms-module [--load-address HEX|trans] [--entry NAME] [--allow-unresolved]\n"
+                "             [--genmod LIST] [--cms-load LIST] [-vmarc [--name FN]] -o OUT [-L DIR -l NAME]\n"
+                "             [--include NAME] OBJ...\n"
                 "         writes a VM/370 CMS MODULE (record stream: 2-byte length + record) linked\n"
+                "         for the load address, default 20000; trans is LOAD ORIGIN TRANS (X'E000').\n"
+                "         --genmod gives the options of GENMOD (map nomap str nostr system os dos all),\n"
+                "         --cms-load those of LOAD (nomap noauto nolibe type norep noinv nodup), comma\n"
+                "         separated.  A transient module with system and without str is the one F\n"
+                "         record, no header.  Refuses what it cannot write.\n"
                 "         (a CMS TXTLIB, named *.txtlib, is a library here: ld370 --cms-module ... LIB.txtlib)\n"
-                "         for the load address, default 20000.  Refuses what it cannot write.\n"
                 "         -vmarc also writes OUT.vmarc, the MODULE as the VMARC archive (method\n"
                 "         STORE) of the file FN MODULE A1; FN is --name, default the -o name.\n"
                 "       ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE [FN.FT=FILE ...]\n"
@@ -2803,9 +2907,58 @@ static const char *pack_not_member(const unsigned char *b, long n)
 static int takes_value(const char *a)
 {
     static const char *const v[] = { "-o", "--dsn", "--name", "--entry", "-e", "--alias",
-        "--include", "-i", "--map", "--ac", "--blocksize", "-L", "-l", "--load-address", NULL };
+        "--include", "-i", "--map", "--ac", "--blocksize", "-L", "-l", "--load-address", "--genmod", "--cms-load", NULL };
     for (int k = 0; v[k]; k++) if (!strcmp(a, v[k])) return 1;
     return 0;
+}
+
+/* The option list of a CMS command the module file records: --genmod is GENMOD's
+ * (MAP NOMAP STR NOSTR SYSTEM OS DOS ALL), --cms-load is LOAD's (NOMAP NOAUTO NOLIBE TYPE
+ * NOREP NOINV NODUP and their opposites).  Words are separated by commas, in either case. */
+static int cms_options(const char *opt, const char *list, int genmod)
+{
+    const char *p = list;
+    while (*p) {
+        char w[16]; size_t n = 0;
+        while (*p == ',') p++;
+        if (!*p) break;
+        while (*p && *p != ',') { if (n < sizeof w - 1) w[n++] = (char)((*p >= 'A' && *p <= 'Z') ? *p + 32 : *p); p++; }
+        w[n] = 0;
+        if (genmod) {
+            if (!strcmp(w, "map")) gm_nomap = 0;
+            else if (!strcmp(w, "nomap")) gm_nomap = 1;
+            else if (!strcmp(w, "str")) gm_str = 1;
+            else if (!strcmp(w, "nostr")) gm_str = 2;
+            else if (!strcmp(w, "system")) gm_system = 1;
+            else if (!strcmp(w, "os")) gm_dos = 0;
+            else if (!strcmp(w, "dos")) gm_dos = 1;
+            else if (!strcmp(w, "all")) gm_all = 1;
+            else goto bad;
+        } else {
+            if (!strcmp(w, "nomap")) ld_flag2 |= 0x40;
+            else if (!strcmp(w, "map")) ld_flag2 &= ~0x40;
+            else if (!strcmp(w, "noauto")) ld_flag2 |= 0x10;
+            else if (!strcmp(w, "auto")) ld_flag2 &= ~0x10;
+            else if (!strcmp(w, "nolibe")) { ld_flag2 |= 0x01; ld_nolibe = 1; }
+            else if (!strcmp(w, "libe")) { ld_flag2 &= ~0x01; ld_nolibe = 0; }
+            else if (!strcmp(w, "type")) ld_flag2 |= 0x08;
+            else if (!strcmp(w, "notype")) ld_flag2 &= ~0x08;
+            else if (!strcmp(w, "norep")) ld_flag2 |= 0x04;
+            else if (!strcmp(w, "rep")) ld_flag2 &= ~0x04;
+            else if (!strcmp(w, "noinv")) ld_flag2 |= 0x02;
+            else if (!strcmp(w, "inv")) ld_flag2 &= ~0x02;
+            else if (!strcmp(w, "nodup")) ld_nodup = 1;
+            else if (!strcmp(w, "dup")) ld_nodup = 0;
+            else if (!strcmp(w, "clear") || !strcmp(w, "noclear")) ;    /* the image is always zero-filled */
+            else goto bad;
+        }
+    }
+    return 0;
+bad:
+    fprintf(stderr, "ld370: %s: not an option of %s (%s)\n", opt, genmod ? "GENMOD" : "LOAD",
+            genmod ? "map, nomap, str, nostr, system, os, dos, all"
+                   : "nomap, noauto, nolibe, type, norep, noinv, nodup, and their opposites");
+    return 2;
 }
 
 /* A whole decimal number, or -1 with a message naming the option. */
@@ -2883,6 +3036,11 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--map") && i + 1 < argc) mapfile = argv[++i];   /* text load map, "-" = stdout */
         else if (!strcmp(argv[i], "--xref")) want_xref = 1;           /* add the references to the map */
         else if (!strcmp(argv[i], "--cms-module")) cms_module = 1;     /* write a VM/370 CMS MODULE */
+        else if (!strcmp(argv[i], "--genmod") && i + 1 < argc) { if (cms_options("--genmod", argv[++i], 1)) return 2; cms_opt_given = 1; }
+        else if (!strcmp(argv[i], "--cms-load") && i + 1 < argc) { if (cms_options("--cms-load", argv[++i], 0)) return 2; cms_opt_given = 1; }
+        else if (!strcmp(argv[i], "--load-address") && i + 1 < argc && !strcmp(argv[i + 1], "trans")) {
+            i++; cms_trans = 1; cms_load = CMS_TRANS_AREA; cms_load_given = 1;     /* LOAD ORIGIN TRANS */
+        }
         else if (!strcmp(argv[i], "--load-address") && i + 1 < argc) {
             char *end; unsigned long v;
             const char *a = argv[++i], *q;
@@ -2891,7 +3049,7 @@ int main(int argc, char **argv)
             v = strtoul(a, &end, 16);
             if (!*a || *q || *end || v > 0xFFFFFFUL || v % 8 || v < (unsigned long)CMS_USER_AREA) {
                 fprintf(stderr, "ld370: --load-address takes a hexadecimal address, a multiple of 8, "
-                                "from 20000 to FFFFFF, not '%s'\n", a);
+                                "from 20000 to FFFFFF, or trans, not '%s'\n", a);
                 return 2;
             }
             cms_load = (long)v; cms_load_given = 1;
@@ -2950,8 +3108,8 @@ int main(int argc, char **argv)
                 return 2;
             }
     }
-    if (cms_load_given && !cms_module) {
-        fprintf(stderr, "ld370: --load-address belongs to --cms-module\n");
+    if ((cms_load_given || cms_opt_given) && !cms_module) {
+        fprintf(stderr, "ld370: %s needs --cms-module\n", cms_load_given ? "--load-address" : "--genmod and --cms-load");
         return 2;
     }
     if (want_vmarc && !cms_module) {
@@ -2980,6 +3138,7 @@ int main(int argc, char **argv)
             const struct { const char *name; int set; } not_for_pack[] = {
                 { "--name", mname != NULL }, { "--entry", entryname != NULL }, { "--include", ninc != 0 },
                 { "--load-address", cms_load_given != 0 }, { "--allow-unresolved", allow_unresolved != 0 },
+                { "--genmod and --cms-load", cms_opt_given != 0 },
             };
             size_t nb;
             for (nb = 0; nb < sizeof not_for_pack / sizeof *not_for_pack; nb++)
@@ -2995,6 +3154,11 @@ int main(int argc, char **argv)
             if (!cms_valid_name(vmarc_fn)) {
                 fprintf(stderr, "ld370: '%s' is not a CMS file name (1-8 characters: letters, digits, "
                                 "$ + - : _)\n", vmarc_fn);
+                return 2;
+            }
+            if (cms_trans && gm_system && gm_str != 1) {
+                fprintf(stderr, "ld370: -vmarc does not apply to the headerless SYSTEM module form "
+                                "(add --genmod STR)\n");
                 return 2;
             }
             ld_clock(&vclock, "the VMARC member date");   /* a bad LDDATE/LDTIME ends here, before a file is opened */
@@ -3259,7 +3423,7 @@ int main(int argc, char **argv)
         trace("=== include: %d forced member(s) ===", ninc);
         if (do_includes(incspec, ninc)) return 1;
     }
-    if (nAR) {
+    if (nAR && !(cms_module && ld_nolibe)) {      /* LOAD NOLIBE: no TXTLIB search at all */
         trace("=== autocall: %d archive(s) ===", nAR);
         if (autocall()) return 1;
         /* The entry point is a reference too (#107): nothing calls @@CRT0, so
@@ -3306,11 +3470,11 @@ int main(int argc, char **argv)
              * text stayed in the module. */
             if (t == T_SD && G[gi].is_sect && G[gi].type == T_SD) {
                 o->loc[j].dropped = 1; o->has_drop = 1;
-                if (cms_module) {
-                    fprintf(stderr, "ld370: --cms-module: CSECT %s defined again in %s; what the "
-                                    "CMS loader does with a duplicate was not measured\n",
-                            mvs_nm(o->loc[j].name), O[i].src_path ? O[i].src_path : "an object");
-                    ncmserr++;
+                if (cms_module) {      /* the CMS loader keeps the first and skips this one, DMSLDR 202W */
+                    if (!ld_nodup)
+                        fprintf(stderr, "ld370: warning: duplicate identifier '%s' in %s; the first "
+                                        "definition is kept and this one dropped, as the CMS loader does\n",
+                                mvs_nm(o->loc[j].name), O[i].src_path ? O[i].src_path : "an object");
                     continue;
                 }
                 /* IEWL says nothing and ends rc 0; ld370 does the same to the
@@ -3328,6 +3492,7 @@ int main(int argc, char **argv)
                                     O[i].src_path ? O[i].src_path : "an object");
                 G[gi].is_sect = 1; G[gi].type = t; G[gi].len = o->loc[j].len;
                 G[gi].def_obj = i; G[gi].in_addr = o->loc[j].addr;   /* its object + origin within it */
+                G[gi].asm_addr = o->loc[j].addr;
             }
         }
         for (j = 0; j < o->nld; j++) {            /* label defs (entries) -> composite LR (type 03) */
@@ -3346,10 +3511,10 @@ int main(int argc, char **argv)
             if (G[gi].type == 0x03 && G[gi].owner >= 0) {
                 trace("  duplicate entry '%s' ignored (first definition kept)", mvs_nm(o->ld[j].name));
                 if (cms_module) {
-                    fprintf(stderr, "ld370: --cms-module: '%s' is defined twice (%s); what the CMS "
-                                    "loader does with a duplicate was not measured\n",
-                            mvs_nm(o->ld[j].name), o->src_path ? o->src_path : "an archive member");
-                    ncmserr++;
+                    if (!ld_nodup)
+                        fprintf(stderr, "ld370: warning: duplicate identifier '%s' in %s; the first "
+                                        "definition is kept, as the CMS loader does\n",
+                                mvs_nm(o->ld[j].name), o->src_path ? o->src_path : "an archive member");
                     continue;
                 }
                 /* IEWL reports this whichever way the second definition came
@@ -3407,6 +3572,7 @@ int main(int argc, char **argv)
         if (nunres)
             fprintf(stderr, "ld370: %d unresolved external(s) left for the loader "
                             "(--allow-unresolved)\n", nunres);
+        if (cms_module) cms_pr_scan();
         if (cms_module && cms_refuse()) {
             fprintf(stderr, "ld370: --cms-module: no module written\n");
             return 1;
@@ -3423,6 +3589,19 @@ int main(int argc, char **argv)
     for (i = 0; i < nO; i++) {
         struct obj *o = &O[i];
         long osize = 0; int jj;
+        if (cms_module) {
+            /* The CMS loader places each control section, in ESD order, on the next doubleword,
+             * wherever the assembler put it; a duplicate takes no space (probes/org, probes/dup). */
+            o->has_drop = 1; o->object_base = 0;
+            for (jj = 1; jj < MAXESD; jj++) {
+                if (!o->loc[jj].used || !is_obj_sect(o->loc[jj].type) || o->loc[jj].dropped) continue;
+                running = roundup8(running);
+                o->loc[jj].newaddr = running;
+                if (G[o->loc_g[jj]].def_obj == i) G[o->loc_g[jj]].in_addr = running;
+                running += o->loc[jj].len;
+            }
+            continue;
+        }
         /* Compact a dropped duplicate out of its object: every section after
          * it moves down by the span it occupied (to the next section's origin),
          * which is IEWL's layout -- OC moved up to the doubleword after OB
@@ -3526,6 +3705,16 @@ int main(int argc, char **argv)
     memset(moddef, 0, modlen);
     for (i = 0; i < nO; i++) if (O[i].textlen) {
         struct obj *o = &O[i]; int jj;
+        if (cms_module) {                             /* each section at its own place (not CM: no text) */
+            for (jj = 1; jj < MAXESD; jj++) {
+                long a = o->loc[jj].addr, n = o->loc[jj].len;
+                if (!o->loc[jj].used || !is_obj_sect(o->loc[jj].type) || o->loc[jj].dropped) continue;
+                if (a >= o->textlen) continue;
+                if (a + n > o->textlen) n = o->textlen - a;
+                memcpy(mod + o->loc[jj].newaddr, o->text + a, n);
+            }
+            continue;
+        }
         if (!o->has_drop) {
             memcpy(mod + o->object_base, o->text, o->textlen);
             memcpy(moddef + o->object_base, o->defn, o->textlen);
@@ -3550,6 +3739,13 @@ int main(int argc, char **argv)
             int len = ((o->rld[j].flag >> 2) & 3) + 1;
             long base = -1;                           /* resolved final target address */
             if (rld_dropped(o, j)) continue;          /* located in a dropped duplicate: gone */
+            if (cms_module && ((o->rld[j].flag >> 4) & 3) >= 2) {
+                /* Q: the place of the pseudo-register in the area; CXD: the length of the area */
+                long v = mvs_rdval(mod + loc, len);
+                v += ((o->rld[j].flag >> 4) & 3) == 2 ? PRT[cms_pr_find(o->loc[R].name)].off : pr_cum;
+                mvs_wrval(mod + loc, v, len);
+                continue;
+            }
             /* Relative to a dropped duplicate, an adcon keeps its offset and is
              * relocated against the KEPT copy, as IEWL does (OC's A(QE) -> x10,
              * JOB01409).  At offset 0 that is the kept section's start; past it,
@@ -3573,7 +3769,7 @@ int main(int argc, char **argv)
                 base = G[G[Rg].owner].org + G[Rg].in_addr + cms_bias;   /* LR (entry): owner origin + offset */
             if (base >= 0) {                          /* relocate by (final target - input value) */
                 long delta = base - o->loc[o->rld[j].R].addr;
-                long v = mvs_rdval(mod + loc, len) + delta;
+                long v = mvs_rdval(mod + loc, len) + (cms_module && (o->rld[j].flag & 0x02) ? -delta : delta);
                 mvs_wrval(mod + loc, v, len);
                 trace("  adcon@%06lX -> %s: %+ld (final %06lX)", loc, mvs_nm(G[Rg].name), delta, base);
             } else {

@@ -1,0 +1,53 @@
+>> erase WSTRONG text a
+Ready; T=0.01/0.01 08:29:33
+
+/(0009) readcard WSTRONG TEXT A
+RDR FILE 1349 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:34
+
+>> erase WMAIN text a
+Ready; T=0.01/0.01 08:29:35
+
+/(0009) readcard WMAIN TEXT A
+RDR FILE 1350 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:37
+
+>> global txtlib LIBW
+Ready; T=0.01/0.01 08:29:38
+
+>> erase WB module a
+File 'WB MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:29:38
+
+>> load WSTRONG WMAIN (clear map
+Ready; T=0.01/0.01 08:29:39
+
+>> genmod wb
+Ready; T=0.01/0.01 08:29:40
+
+>> listfile WB module a (fo
+Filename Filetype Fm  Format
+WB       MODULE   A1  V   120
+Ready; T=0.01/0.01 08:29:40
+
+>> disk dump WB module a
+/(0009) disk dump WB MODULE A
+Ready; T=0.01/0.01 08:29:42
+
+WB MODULE A1  RECFM V LRECL 120  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1551  FSTYR 26  tail pad 546 bytes
+
+>> type load map a
+WSTRONG  SD 020000
+WMAIN    SD 020010
+W        SD 020020
+Q        SD 020028
+Ready; T=0.01/0.01 08:29:44
+
+>> modmap WB
+Q        020028
+WMAIN    020010
+W        020020
+WSTRONG  020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:29:45

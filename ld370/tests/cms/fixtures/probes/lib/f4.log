@@ -1,0 +1,41 @@
+>> erase QMAIN text a
+Ready; T=0.01/0.01 08:13:17
+
+/(0009) readcard QMAIN TEXT A
+RDR FILE 1284 HAS BEEN READ
+Ready; T=0.01/0.01 08:13:18
+
+>> global txtlib LIBW
+Ready; T=0.01/0.01 08:13:19
+
+>> erase F4 module a
+File 'F4 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:13:20
+
+>> load QMAIN (clear map nomap
+Ready; T=0.01/0.01 08:13:21
+
+>> genmod f4
+Ready; T=0.01/0.01 08:13:21
+
+>> listfile F4 module a (fo
+Filename Filetype Fm  Format
+F4       MODULE   A1  V    80
+Ready; T=0.01/0.01 08:13:22
+
+>> disk dump F4 module a
+/(0009) disk dump F4 MODULE A
+Ready; T=0.01/0.01 08:13:24
+
+F4 MODULE A1  RECFM V LRECL 80  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1154  FSTYR 26  tail pad 610 bytes
+
+>> type load map a
+FILE 'LOAD MAP A' NOT FOUND.
+Ready(00028); T=0.01/0.01 08:13:26
+
+>> modmap F4
+Q        020010
+QMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:13:27

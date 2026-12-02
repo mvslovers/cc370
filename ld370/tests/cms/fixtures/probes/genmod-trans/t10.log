@@ -1,0 +1,39 @@
+>> erase TR1 text a
+File 'TR1 TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:07:25
+
+/(0009) readcard TR1 TEXT A
+RDR FILE 1234 HAS BEEN READ
+Ready; T=0.01/0.01 08:07:27
+
+>> global txtlib
+Ready; T=0.01/0.01 08:07:28
+
+>> erase T10 module a
+File 'T10 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:07:29
+
+>> load TR1 (clear map origin trans
+Ready; T=0.01/0.01 08:07:29
+
+>> genmod t10 (system
+Ready; T=0.01/0.01 08:07:30
+
+>> listfile T10 module a (fo
+Filename Filetype Fm  Format
+T10      MODULE   A1  F  8192
+Ready; T=0.01/0.01 08:07:31
+
+>> disk dump T10 module a
+/(0009) disk dump T10 MODULE A
+Ready; T=0.01/0.04 08:07:33
+
+T10 MODULE A1  RECFM F LRECL 8192  1 records  11 data blocks  164 data cards  FSTM P1  FSTFCL 1177  FSTYR 26  tail pad 8 bytes
+
+>> type load map a
+TR1      SD 00E000
+Ready; T=0.01/0.01 08:07:36
+
+>> modmap T10
+NO LOAD MAP AVAILABLE.
+Ready(00040); T=0.01/0.01 08:07:37

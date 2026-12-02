@@ -1,0 +1,34 @@
+>> erase TR2 text a
+File 'TR2 TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:07:49
+
+/(0009) readcard TR2 TEXT A
+RDR FILE 1238 HAS BEEN READ
+Ready; T=0.01/0.01 08:07:51
+
+>> global txtlib
+Ready; T=0.01/0.01 08:07:52
+
+>> erase T12 module a
+File 'T12 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:07:53
+
+>> load TR2 (clear map origin trans
+DMSLIO109S VIRTUAL STORAGE CAPACITY EXCEEDED.
+Ready(00104); T=0.01/0.01 08:07:53
+
+>> genmod t12 (system
+NO FILES LOADED.
+Ready(00040); T=0.01/0.01 08:07:54
+
+>> listfile T12 module a (fo
+File not found.
+Ready(00028); T=0.01/0.01 08:07:55
+
+>> type load map a
+TR2      SD 00E000
+Ready; T=0.01/0.01 08:07:56
+
+>> modmap T12
+FILE T12 MODULE NOT FOUND.
+Ready(00028); T=0.01/0.01 08:07:56

@@ -1,0 +1,56 @@
+>> erase C1 text a
+Ready; T=0.01/0.01 08:18:18
+
+/(0009) readcard C1 TEXT A
+RDR FILE 1322 HAS BEEN READ
+Ready; T=0.01/0.01 08:18:20
+
+>> erase C2 text a
+File 'C2 TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:18:21
+
+/(0009) readcard C2 TEXT A
+RDR FILE 1323 HAS BEEN READ
+Ready; T=0.01/0.01 08:18:23
+
+>> global txtlib
+Ready; T=0.01/0.01 08:18:23
+
+>> erase M2 module a
+File 'M2 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:18:24
+
+>> load C1 C2 (clear map
+Ready; T=0.01/0.01 08:18:25
+
+>> genmod m2
+Ready; T=0.01/0.01 08:18:25
+
+>> listfile M2 module a (fo
+Filename Filetype Fm  Format
+M2       MODULE   A1  V   120
+Ready; T=0.01/0.01 08:18:26
+
+>> disk dump M2 module a
+/(0009) disk dump M2 MODULE A
+Ready; T=0.01/0.01 08:18:28
+
+M2 MODULE A1  RECFM V LRECL 120  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1525  FSTYR 26  tail pad 514 bytes
+
+>> type load map a
+C1       SD 020000
+C2       SD 020010
+COMMON:
+NAME     VALUE  LENGTH
+CMA      020020 000010
+CMB      020030 000020
+Ready; T=0.01/0.01 08:18:30
+
+>> modmap M2
+C2       020010
+CMB      020030
+CMA      020020
+C1       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:18:31

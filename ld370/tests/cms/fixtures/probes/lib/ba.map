@@ -1,0 +1,8 @@
+/(0009) type load map a
+LMAIN    SD 020000
+P        SD 020018
+Q        SD 020028
+X        SD 020038
+R        SD 020040
+S        SD 020048
+Ready; T=0.01/0.01 08:09:42

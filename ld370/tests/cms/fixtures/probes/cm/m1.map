@@ -1,0 +1,7 @@
+/(0009) type load map a
+C1       SD 020000
+COMMON:
+NAME     VALUE  LENGTH
+CMA      020010 000010
+CMB      020020 000008
+Ready; T=0.01/0.01 08:18:17

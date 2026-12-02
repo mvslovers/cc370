@@ -197,6 +197,109 @@ for f in pca pcb pcc mid; do "$AS" -o "$TMP/$f.text" "$FIX/probes/pc/$f.s" || fa
 pc_case pcm1 1 probes/pc/pcm1.module.recs "$TMP/pca.text" "$TMP/pcb.text"
 pc_case pcm2 3 probes/pc/pcm2.module.recs "$TMP/pca.text" "$TMP/mid.text" "$TMP/pcb.text" "$TMP/pcc.text"
 
+# The cases measured on the guest (fixtures/probes/*: LOAD and GENMOD as the oracle).  The
+# options are those of the guest commands; "# fst" is not compared, and a loader work-area
+# address (X'0001F4xx', the value of an entry no name resolved) is masked on the oracle side:
+# CMS puts there an address in its own loader area, ld370 writes zero (§17).
+for d in dup cm pr sub org lib trans; do
+    for s in "$FIX/$d"/*.s; do
+        "$AS" -o "$TMP/$d.$(basename "$s" .s).text" "$s" || { echo "as370 failed: $s"; fails=$((fails + 1)); }
+    done
+done
+mkdir -p "$TMP/libs"
+for l in "a mq mr xa" "b mp ms xb" "w wq ww" "v vq ww"; do
+    set -- $l; a="$1"; shift; mem=""
+    for m in "$@"; do mem="$mem $TMP/lib.$m.text"; done
+    # shellcheck disable=SC2086
+    "$AR" rc "$TMP/libs/lib$a.a" $mem >/dev/null || { echo "ar370 failed: $a"; fails=$((fails + 1)); }
+done
+# ocase NAME ORACLE.recs "ld370 options" OBJ... ; RECFM=F for the headerless transient module
+ocase() {
+    local name="$1" oracle="$2" opts="$3" rf="" ; shift 3
+    [ -n "$RECFM" ] && rf="--recfm $RECFM"
+    # shellcheck disable=SC2086
+    "$LD" --cms-module --allow-unresolved $opts -o "$TMP/$name.bin" "$@" 2>"$TMP/$name.err" \
+        || { echo "ld370 --cms-module failed: $name"; head -3 "$TMP/$name.err"; fails=$((fails + 1)); return; }
+    # shellcheck disable=SC2086
+    $DD recs --bin "$TMP/$name.bin" --fileid "$(echo "$name" | tr a-z A-Z)" MODULE A1 $rf | grep -v '^# fst ' > "$TMP/$name.got"
+    grep -v '^# fst ' "$FIX/$oracle" | sed 's/0001f4[0-9a-f][0-9a-f]/00000000/g' > "$TMP/$name.want"
+    printf '=== %s: ' "$name"
+    if cmp -s "$TMP/$name.want" "$TMP/$name.got"; then echo "identical to the VM/370 oracle"
+    else echo DIFFERS; diff "$TMP/$name.want" "$TMP/$name.got" | cut -c1-200 | head -10; fails=$((fails + 1)); fi
+}
+T() { local d="$1"; shift; local o=""; for n in "$@"; do o="$o $TMP/$d.$n.text"; done; echo "$o"; }
+PR=probes
+AD="$TMP/adcon.admain.text $TMP/adcon.adsub.text"
+# duplicate CSECTs: the first kept, the later takes no space; NODUP only silences the warning
+ocase u1 $PR/dup/u1.module.recs "" $(T dup dm d1 d2)
+ocase u2 $PR/dup/u2.module.recs "--cms-load nodup" $(T dup dm d1 d2)
+ocase u3 $PR/dup/u3.module.recs "" $(T dup dm d2 d1)
+# COM (after all CSECTs, REFINFO the length), PR and Q-cons/CXD, subtraction adcons
+ocase m1 $PR/cm/m1.module.recs "" $(T cm c1)
+ocase m2 $PR/cm/m2.module.recs "" $(T cm c1 c2)
+ocase m3 $PR/cm/m3.module.recs "" $(T cm c2 c1)
+ocase r1 $PR/pr/r1.module.recs "" $(T pr q1)
+ocase r2 $PR/pr/r2.module.recs "" $(T pr q1 q2)
+ocase r3 $PR/pr/r3.module.recs "" $(T pr q2 q1)
+ocase b1 $PR/sub/b1.module.recs "" $(T sub s1 s2)
+ocase b2 $PR/sub/b2.module.recs "" $(T sub s2 s1)
+# CSECTs not at their assembled origin: REFINFO, REFNEG, placement in ESD order
+ocase p1 $PR/org/p1.module.recs "" $(T org o1 o2)
+ocase p2 $PR/org/p2.module.recs "" $(T org o2 o1)
+ocase p3 $PR/org/p3.module.recs "" $(T org o3)
+ocase p4 $PR/org/p4.module.recs "" $(T org o2 o3 o1)
+# libraries: GLOBAL TXTLIB order is -l order; a WX is not searched for; NOAUTO only sets a flag;
+# NOLIBE stops the search; a strong reference voids the entry a WX made
+LB="-L $TMP/libs"
+ocase ab $PR/lib/ab.module.recs "$LB -l a -l b" $(T lib lmain)
+ocase ba $PR/lib/ba.module.recs "$LB -l b -l a" $(T lib lmain)
+ocase w1 $PR/lib/w1.module.recs "$LB -l w" $(T lib wmain)
+ocase w2 $PR/lib/w2.module.recs "$LB -l w --cms-load noauto" $(T lib wmain)
+ocase w3 $PR/lib/w3.module.recs "$LB -l w" $(T lib wmain)
+ocase w4 $PR/lib/w4.module.recs "$LB -l w --cms-load nolibe" $(T lib wmain)
+ocase w5 $PR/lib/w5.module.recs "" $(T lib wmain)
+ocase w6 $PR/lib/w6.module.recs "$LB -l w" $(T lib wmain ww)
+ocase w7 $PR/lib/w7.module.recs "$LB -l w" $(T lib wmain wstrong)
+ocase w8 $PR/lib/w8.module.recs "$LB -l v" $(T lib qmain)
+ocase w9 $PR/lib/w9.module.recs "" $(T lib wmain wstrong ww)
+ocase wa $PR/lib/wa.module.recs "" $(T lib ww wmain)
+ocase wb $PR/lib/wb.module.recs "$LB -l w" $(T lib wstrong wmain)
+ocase wc $PR/lib/wc.module.recs "$LB -l w" $(T lib wmain wstrong)
+ocase f1 $PR/lib/f1.module.recs "$LB -l w --cms-load type" $(T lib qmain)
+ocase f2 $PR/lib/f2.module.recs "$LB -l w --cms-load norep" $(T lib qmain)
+ocase f3 $PR/lib/f3.module.recs "$LB -l w --cms-load noinv" $(T lib qmain)
+ocase f4 $PR/lib/f4.module.recs "$LB -l w --cms-load nomap" $(T lib qmain)
+ocase f5 $PR/lib/f5.module.recs "$LB -l w" $(T lib qmain)
+ocase f6 $PR/lib/f6.module.recs "$LB -l w --cms-load noauto,nolibe,type,norep,noinv,nomap" $(T lib qmain)
+# GENMOD options and the transient area (LOAD ORIGIN TRANS: X'E000')
+ocase g0 $PR/genmod-opts/g0.module.recs "" $AD
+ocase g3 $PR/genmod-opts/g3.module.recs "--genmod nomap" $AD
+ocase g4 $PR/genmod-opts/g4.module.recs "--genmod str" $AD
+ocase g5 $PR/genmod-opts/g5.module.recs "--genmod nostr" $AD
+ocase g6 $PR/genmod-opts/g6.module.recs "--genmod system" $AD
+ocase g7 $PR/genmod-opts/g7.module.recs "--genmod all" $AD
+ocase g8 $PR/genmod-opts/g8.module.recs "--genmod dos" $AD
+ocase g9 $PR/genmod-opts/g9.module.recs "--genmod os" $AD
+ocase n1 $PR/genmod-flags/n1.module.recs "--genmod nomap,system" $AD
+ocase n2 $PR/genmod-flags/n2.module.recs "--genmod all,dos,str" $AD
+ocase n3 $PR/genmod-flags/n3.module.recs "--genmod system,dos,all,nomap,nostr" $AD
+ocase l1 $PR/genmod-flags/l1.module.recs "--cms-load nomap" $AD
+RC="$TMP/rc12.rc12.text"
+TR="--load-address trans"
+ocase t2 $PR/genmod-trans/t2.module.recs "$TR" $RC
+ocase t3 $PR/genmod-trans/t3.module.recs "$TR --genmod system,str" $RC
+ocase t4 $PR/genmod-flags/t4.module.recs "$TR --genmod nomap" $RC
+ocase t5 $PR/genmod-flags/t5.module.recs "$TR --genmod all" $RC
+ocase t9 $PR/genmod-flags/t9.module.recs "$TR --genmod system,str,nomap" $RC
+ocase t11 $PR/genmod-trans/t11.module.recs "$TR" $(T trans tr1)
+RECFM=F
+ocase t1 $PR/genmod-trans/t1.module.recs "$TR --genmod system" $RC
+ocase t6 $PR/genmod-flags/t6.module.recs "$TR --genmod system,all" $RC
+ocase t7 $PR/genmod-flags/t7.module.recs "$TR --genmod system,nomap" $RC
+ocase t8 $PR/genmod-flags/t8.module.recs "$TR --genmod system,dos" $RC
+ocase t10 $PR/genmod-trans/t10.module.recs "$TR --genmod system" $(T trans tr1)
+RECFM=
+
 # --- the writer's own rules (internals/cms-module-format.md, "Writer rules") ---
 expect() {   # expect "what" RC cmd... : the command must exit with RC
     local what="$1" want="$2" got; shift 2
@@ -222,9 +325,17 @@ expect "unresolved external is an error"   1 "$LD" --cms-module -o "$TMP/x" "$A"
 expect "--allow-unresolved links"          0 "$LD" --cms-module --allow-unresolved -o "$TMP/u" "$A"
 printf 'T1       CSECT\n         BR    14\nCOMX     COM\n         DS    CL8\n         END\n' > "$TMP/cm.s"
 "$AS" -o "$TMP/cm.text" "$TMP/cm.s" || fails=$((fails + 1))
-expect "a common area is refused"          1 "$LD" --cms-module -o "$TMP/cm.bin" "$TMP/cm.text"
-[ ! -e "$TMP/cm.bin" ] && echo "ok   a refused link writes no module" \
+expect "a common area is linked"           0 "$LD" --cms-module -o "$TMP/cm.bin" "$TMP/cm.text"
+expect "an image over X'2000' bytes is refused in the transient area" 1 \
+    "$LD" --cms-module --load-address trans -o "$TMP/cm-tr.bin" "$TMP/trans.tr2.text"
+[ ! -e "$TMP/cm-tr.bin" ] && echo "ok   a refused link writes no module" \
     || { echo "FAIL a refused link left a file"; fails=$((fails + 1)); }
+expect "--genmod: an unknown option"       2 "$LD" --cms-module --genmod foo -o "$TMP/x" "$R"
+expect "--genmod: FROM/TO are not written" 2 "$LD" --cms-module --genmod from -o "$TMP/x" "$R"
+expect "--cms-load: an unknown option"     2 "$LD" --cms-module --cms-load foo -o "$TMP/x" "$R"
+expect "--genmod needs --cms-module"       2 "$LD" --genmod map -o "$TMP/x" "$R"
+expect "--cms-load needs --cms-module"     2 "$LD" --cms-load nomap -o "$TMP/x" "$R"
+expect "a duplicate CSECT is a warning, rc 0" 0 "$LD" --cms-module -o "$TMP/x" "$TMP/dup.dm.text" "$TMP/dup.d1.text" "$TMP/dup.d2.text"
 expect "--entry of an unknown symbol"      1 "$LD" --cms-module --entry NOSUCH -o "$TMP/x" "$R"
 
 # header of the unresolved link: UNRES (byte 42) = X'80'
@@ -352,12 +463,23 @@ $VM list "$TMP/dt2.bin.vmarc" | grep -q '^HELLO_1  MODULE   A1 ' \
 $VM list "$TMP/n.1.2.vmarc" | grep -q '^N        MODULE' \
     && echo "ok   -o n.1.2: the name is the part before the first period (N)" \
     || { echo "FAIL name from -o n.1.2: $($VM list "$TMP/n.1.2.vmarc")"; fails=$((fails + 1)); }
+# -vmarc with --genmod nomap (a V module without the table record): the member holds the
+# records of the guest's NOMAP module (genmod-opts/g3), not the plain module's
+"$LD" --cms-module --allow-unresolved --genmod nomap -vmarc -o "$TMP/vnm.bin" $AD || fails=$((fails + 1))
+$VM recs "$TMP/vnm.bin.vmarc" | grep -v '^#' > "$TMP/vnm.got"
+grep -v '^# ' "$FIX/$PR/genmod-opts/g3.module.recs" | sed 's/0001f4[0-9a-f][0-9a-f]/00000000/g' > "$TMP/vnm.want"
+cmp -s "$TMP/vnm.want" "$TMP/vnm.got" \
+    && echo "ok   --genmod nomap -vmarc: the member is the guest's NOMAP module (no table record)" \
+    || { echo "FAIL --genmod nomap -vmarc"; diff "$TMP/vnm.want" "$TMP/vnm.got" | cut -c1-200 | head -6; fails=$((fails + 1)); }
 
 # refusals
 expect "-vmarc needs --cms-module"                   2 "$LD" -vmarc -o "$TMP/vx" "$R"
 expect "--name needs -vmarc under --cms-module"      2 "$LD" --cms-module --name FOO -o "$TMP/vx" "$R"
 expect "--dsn is refused with -vmarc"                2 "$LD" --cms-module -vmarc --dsn A.B -o "$TMP/vx" "$R"
 expect "-vmarc with -xmit is refused"                2 "$LD" --cms-module -vmarc -xmit -o "$TMP/vx" "$R"
+expect "-vmarc with the headerless F form is refused" 2 "$LD" --cms-module --load-address trans --genmod system -vmarc -o "$TMP/vx" "$R"
+[ ! -e "$TMP/vx" ] && [ ! -e "$TMP/vx.vmarc" ] && echo "ok   ... and writes no output" \
+    || { echo "FAIL the refused F form left output"; fails=$((fails + 1)); }
 for nm in 1.2 "A B" A.B ABCDEFGHI 'A#B' 'A@B' 'A*' 'A(B' ''; do
     expect "invalid CMS file name '$nm'"             2 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/vx" "$R"
 done
@@ -484,6 +606,8 @@ packfail "--name does not apply to --pack"        2 $PK --name FOO RC12.TEXT="$R
 packfail "--entry does not apply to --pack"       2 $PK --entry FOO RC12.TEXT="$RT"
 packfail "--load-address does not apply to --pack" 2 $PK --load-address 30000 RC12.TEXT="$RT"
 packfail "--allow-unresolved does not apply to --pack" 2 $PK --allow-unresolved RC12.TEXT="$RT"
+packfail "--genmod does not apply to --pack"      2 $PK --genmod nomap RC12.TEXT="$RT"
+packfail "--cms-load does not apply to --pack"    2 $PK --cms-load noauto RC12.TEXT="$RT"
 packfail "--pack under --cms-module needs -vmarc" 2 "$LD" --cms-module --pack -o "$TMP/pkf" RC12.TEXT="$RT"
 packfail "--pack -vmarc needs --cms-module"       2 "$LD" --pack -vmarc -o "$TMP/pkf" RC12.TEXT="$RT"
 expect "an unwritable archive path fails (pack)"  1 "$LD" --cms-module --pack -vmarc -o "$TMP/nodir/x" RC12.TEXT="$RT"
@@ -514,6 +638,7 @@ grep -q 'empty' "$TMP/out" && echo "ok   ... and says so" || { echo "FAIL messag
 # a TXTLIB as a library (internals/cms-module-format.md, "TXTLIB layout"): only for --cms-module,
 # only a whole, regular one, and named so that it is taken for a library
 T="$TMP/GCCLIB.txtlib"
+rm -f "$TMP/x"   # an earlier case (duplicate CSECT, rc 0) wrote it
 expect "a TXTLIB library needs --cms-module"       2 "$LD" -o "$TMP/x" "$H/hello.text" "$T"
 cp "$T" "$TMP/lib.dat"
 expect "a TXTLIB not named .txtlib is not an object deck" 1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/lib.dat"

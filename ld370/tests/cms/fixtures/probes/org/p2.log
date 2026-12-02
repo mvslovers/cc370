@@ -1,0 +1,56 @@
+>> erase O2 text a
+Ready; T=0.01/0.01 08:15:53
+
+/(0009) readcard O2 TEXT A
+RDR FILE 1299 HAS BEEN READ
+Ready; T=0.01/0.01 08:15:55
+
+>> erase O1 text a
+Ready; T=0.01/0.01 08:15:56
+
+/(0009) readcard O1 TEXT A
+RDR FILE 1300 HAS BEEN READ
+Ready; T=0.01/0.01 08:15:57
+
+>> global txtlib
+Ready; T=0.01/0.01 08:15:58
+
+>> erase P2 module a
+Ready; T=0.01/0.01 08:15:59
+
+>> load O2 O1 (clear map
+Ready; T=0.01/0.02 08:15:59
+
+>> genmod p2
+Ready; T=0.01/0.01 08:16:00
+
+>> listfile P2 module a (fo
+Filename Filetype Fm  Format
+P2       MODULE   A1  V   160
+Ready; T=0.01/0.01 08:16:01
+
+>> disk dump P2 module a
+/(0009) disk dump P2 MODULE A
+Ready; T=0.01/0.01 08:16:03
+
+P2 MODULE A1  RECFM V LRECL 160  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1463  FSTYR 26  tail pad 474 bytes
+
+>> type load map a
+O2       SD 020000
+O2LBL       020008
+O1       SD 020010
+LBL2        020024
+O1B      SD 020038
+LBL3        020048
+Ready; T=0.01/0.01 08:16:05
+
+>> modmap P2
+LBL3     020048
+O1B      020038
+O1       020010
+LBL2     020024
+O2LBL    020008
+O2       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:16:06

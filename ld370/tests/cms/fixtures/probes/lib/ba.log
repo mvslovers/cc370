@@ -1,0 +1,104 @@
+>> erase LMAIN text a
+Ready; T=0.01/0.01 08:09:07
+
+/(0009) readcard LMAIN TEXT A
+RDR FILE 1248 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:09
+
+>> erase LIBA txtlib a
+Ready; T=0.01/0.01 08:09:10
+
+>> erase MQ text a
+Ready; T=0.01/0.01 08:09:11
+
+/(0009) readcard MQ TEXT A
+RDR FILE 1249 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:13
+
+>> erase MR text a
+Ready; T=0.01/0.01 08:09:14
+
+/(0009) readcard MR TEXT A
+RDR FILE 1250 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:16
+
+>> erase XA text a
+Ready; T=0.01/0.01 08:09:17
+
+/(0009) readcard XA TEXT A
+RDR FILE 1251 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:19
+
+>> txtlib gen LIBA MQ MR XA
+Ready; T=0.01/0.01 08:09:19
+
+>> erase LIBB txtlib a
+Ready; T=0.01/0.01 08:09:20
+
+>> erase MP text a
+Ready; T=0.01/0.01 08:09:21
+
+/(0009) readcard MP TEXT A
+RDR FILE 1252 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:23
+
+>> erase MS text a
+Ready; T=0.01/0.01 08:09:24
+
+/(0009) readcard MS TEXT A
+RDR FILE 1253 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:27
+
+>> erase XB text a
+Ready; T=0.01/0.01 08:09:28
+
+/(0009) readcard XB TEXT A
+RDR FILE 1254 HAS BEEN READ
+Ready; T=0.01/0.01 08:09:30
+
+>> txtlib gen LIBB MP MS XB
+Ready; T=0.01/0.01 08:09:31
+
+>> global txtlib LIBB LIBA
+Ready; T=0.01/0.01 08:09:32
+
+>> erase BA module a
+File 'BA MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:09:33
+
+>> load LMAIN (clear map
+Ready; T=0.01/0.05 08:09:34
+
+>> genmod ba
+Ready; T=0.01/0.01 08:09:35
+
+>> listfile BA module a (fo
+Filename Filetype Fm  Format
+BA       MODULE   A1  V   160
+Ready; T=0.01/0.01 08:09:36
+
+>> disk dump BA module a
+/(0009) disk dump BA MODULE A
+Ready; T=0.01/0.01 08:09:39
+
+BA MODULE A1  RECFM V LRECL 160  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1333  FSTYR 26  tail pad 474 bytes
+
+>> type load map a
+LMAIN    SD 020000
+P        SD 020018
+Q        SD 020028
+X        SD 020038
+R        SD 020040
+S        SD 020048
+Ready; T=0.01/0.01 08:09:42
+
+>> modmap BA
+S        020048
+R        020040
+X        020038
+Q        020028
+P        020018
+LMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:09:43

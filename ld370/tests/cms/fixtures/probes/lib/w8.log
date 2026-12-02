@@ -1,0 +1,66 @@
+>> erase QMAIN text a
+File 'QMAIN TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:12:25
+
+/(0009) readcard QMAIN TEXT A
+RDR FILE 1274 HAS BEEN READ
+Ready; T=0.01/0.01 08:12:26
+
+>> erase LIBV txtlib a
+File 'LIBV TXTLIB A' not found.
+Ready(00028); T=0.01/0.01 08:12:27
+
+>> erase VQ text a
+File 'VQ TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:12:28
+
+/(0009) readcard VQ TEXT A
+RDR FILE 1275 HAS BEEN READ
+Ready; T=0.01/0.01 08:12:30
+
+>> erase WW text a
+Ready; T=0.01/0.01 08:12:30
+
+/(0009) readcard WW TEXT A
+RDR FILE 1276 HAS BEEN READ
+Ready; T=0.01/0.01 08:12:32
+
+>> txtlib gen LIBV VQ WW
+Ready; T=0.01/0.01 08:12:33
+
+>> global txtlib LIBV
+Ready; T=0.01/0.01 08:12:34
+
+>> erase W8 module a
+File 'W8 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:12:34
+
+>> load QMAIN (clear map
+Ready; T=0.01/0.02 08:12:35
+
+>> genmod w8
+Ready; T=0.01/0.01 08:12:36
+
+>> listfile W8 module a (fo
+Filename Filetype Fm  Format
+W8       MODULE   A1  V   100
+Ready; T=0.01/0.01 08:12:37
+
+>> disk dump W8 module a
+/(0009) disk dump W8 MODULE A
+Ready; T=0.01/0.01 08:12:39
+
+W8 MODULE A1  RECFM V LRECL 100  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1408  FSTYR 26  tail pad 582 bytes
+
+>> type load map a
+QMAIN    SD 020000
+Q        SD 020010
+Ready; T=0.01/0.01 08:12:41
+
+>> modmap W8
+01F490
+Q        020010
+QMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:12:42

@@ -1,0 +1,64 @@
+>> erase WMAIN text a
+Ready; T=0.01/0.01 08:29:04
+
+/(0009) readcard WMAIN TEXT A
+RDR FILE 1342 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:06
+
+>> erase WSTRONG text a
+Ready; T=0.01/0.01 08:29:06
+
+/(0009) readcard WSTRONG TEXT A
+RDR FILE 1343 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:08
+
+>> erase WW text a
+Ready; T=0.01/0.01 08:29:09
+
+/(0009) readcard WW TEXT A
+RDR FILE 1344 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:11
+
+>> global txtlib
+Ready; T=0.01/0.01 08:29:11
+
+>> erase W9 module a
+File 'W9 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:29:12
+
+>> load WMAIN WSTRONG WW (clear map
+THE FOLLOWING NAMES ARE UNDEFINED:
+Q
+Ready(00004); T=0.01/0.01 08:29:13
+
+>> genmod w9
+Ready; T=0.01/0.01 08:29:13
+
+>> listfile W9 module a (fo
+Filename Filetype Fm  Format
+W9       MODULE   A1  V   140
+Ready; T=0.01/0.01 08:29:14
+
+>> disk dump W9 module a
+/(0009) disk dump W9 MODULE A
+Ready; T=0.01/0.01 08:29:16
+
+W9 MODULE A1  RECFM V LRECL 140  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1548  FSTYR 26  tail pad 534 bytes
+
+>> type load map a
+WMAIN    SD 020000
+WSTRONG  SD 020010
+W        SD 020020
+THE FOLLOWING NAMES ARE UNDEFINED:
+Q
+Ready; T=0.01/0.01 08:29:18
+
+>> modmap W9
+W        020020
+WSTRONG  020010
+000000
+01F490
+WMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:29:19
