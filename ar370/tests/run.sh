@@ -193,6 +193,17 @@ done
     && mkdir "$W/wo" \
     && "$AR" x "$W/rb.txtlib" -o "$W/wo" CS1 2>"$W/err" && cmp -s "$W/wo/CS1.text" "$TW/com.text" \
     && ok "t and x read back what rc wrote" || bad "read back: rc $r, $(cat "$W/err")"
+# a deck of ESD and END cards only (no TXT): the guest's TXTLIB GEN and TXTLIB ADD took it, RC 0, and wrote a member
+"$AR" rc "$W/ee.txtlib" "$TW/esdend.text" 2>"$W/err" && cmp -s "$W/ee.txtlib" "$TW/oracle/esdend.txtlib" \
+    && "$AR" rc "$W/ee.txtlib" "$TW/dsonly.text" 2>"$W/err" && cmp -s "$W/ee.txtlib" "$TW/oracle/dsonly.txtlib" \
+    && "$AR" rc "$W/ee.txtlib" "$TW/ldsd.text" "$TW/esdend.text" 2>"$W/err" && cmp -s "$W/ee.txtlib" "$TW/oracle/ldsd-add-esdend.txtlib" \
+    && ok "decks of ESD and END cards only (an empty CSECT, a CSECT of DS only) equal the guest's GEN and ADD" \
+    || bad "ESD+END decks: $(cat "$W/err")"
+"$AR" rc "$W/ee.txtlib" "$TW/esdend.text" 2>"$W/err"; mkdir "$W/eex"
+"$AR" t "$W/ee.txtlib" > "$W/ee.t" 2>>"$W/err" && "$AR" x "$W/ee.txtlib" -o "$W/eex" 2>>"$W/err" \
+    && cmp -s "$W/eex/ESDEND.text" "$TW/esdend.text" && grep -qx 'directory: 1 entry(ies)' "$W/ee.t" \
+    && grep -q '^  ESDEND  *160 bytes' "$W/ee.t" \
+    && ok "t and x read back a member of ESD and END cards only" || bad "ESD+END read back: $(cat "$W/err")"
 
 # what TXTLIB GEN refuses, or what the oracle did not measure, is refused with a reason; no library is written
 refuse() {                                      # NAME PATTERN DECK...
@@ -243,6 +254,8 @@ refuse "an empty file" "not a whole number" "$W/empty.text"
 refuse "an ESD card with a data length that is not whole items" "data length" "$W/badesd.text"
 refuse "an SD item with a blank name" "blank name" "$W/blank.text"
 refuse "members that take more records than a halfword addresses" "halfword" "$W/big.text"
+refuse "65535 records before the directory: the text names 65534 as the limit and 65535 as the count" \
+    "take 65535 records.*(at most 65534)" "$W/big.text"
 "$AR" rc "$W/keep.txtlib" 2>"$W/err"; r=$?
 [ $r = 2 ] && grep -q "no TEXT deck given" "$W/err" && [ "$(cat "$W/keep.txtlib")" = old ] \
     && ok "no deck at all is refused, rc 2, the library is untouched" || bad "no deck: rc $r, $(cat "$W/err")"

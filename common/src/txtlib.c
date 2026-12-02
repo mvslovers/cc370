@@ -176,7 +176,8 @@ int txtlib_open(struct txtlib *t, const unsigned char *d, long n, char *err, siz
 
 /* ---- writer ---------------------------------------------------------- */
 
-#define MAX_REC 0xFFFFL                     /* the directory addresses records by a halfword */
+#define MAX_REC 0xFFFEL                     /* the header holds the directory's first record, 1-based, in a halfword:
+                                             * at most 0xFFFF, so at most 0xFFFE records precede it */
 #define MAX_MEMBERS 1000                    /* the limits HELP TXTLIB gives; ar370 does not write beyond them */
 #define MAX_NAMES 255
 
@@ -272,9 +273,9 @@ unsigned char *txtlib_build(const struct txtlib_deck *deck, int n, long *len, ch
         return NULL;
     }
     for (m = 0; m < n; m++) nrec += deck[m].len / REC + 2;
-    if (nrec + 1 > MAX_REC) {
-        fail(err, errsz, "the members take %ld records, and the directory addresses records by a "
-             "halfword (at most %ld)", nrec, MAX_REC);
+    if (nrec > MAX_REC) {
+        fail(err, errsz, "the header and the members take %ld records, and the header addresses the "
+             "directory, which follows them, by a halfword (at most %ld)", nrec, MAX_REC);
         return NULL;
     }
     nrec = 1;

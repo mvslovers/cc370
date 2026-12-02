@@ -21,6 +21,9 @@ TXTLIB files a VM/370 Community Edition V1 R1.2 guest wrote from the same decks 
 | `dup1-dup2.txtlib` | `dup1`, `dup2` (two decks with the same SD name) |
 | `dup1-dup2-dup1.txtlib` | the same three decks |
 | `dup1-add-com-ldsd-dup2.txtlib` | `GEN dup1`, then `ADD com ldsd dup2` |
+| `esdend.txtlib` | `esdend` (an empty CSECT: ESD and END cards, no TXT card; `TXTLIB GEN` RC 0) |
+| `dsonly.txtlib` | `dsonly` (a CSECT of one `DS`: ESD and END cards, no TXT card; `TXTLIB GEN` RC 0) |
+| `ldsd-add-esdend.txtlib` | `GEN ldsd`, then `ADD esdend` (RC 0) |
 
 `dsect`, `pcnone` (no SD or LD name: the guest answers RC 32) and `two` (two decks in one
 file) are refused by `ar370`. `ldsd2.text` and `two.text` have no `.s`: they were made from other decks.

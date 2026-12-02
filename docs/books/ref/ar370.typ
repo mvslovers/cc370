@@ -196,10 +196,15 @@ output as it is added, #cmd("a - ")#var("file").
 
 A deck must consist of ESD, TXT and RLD cards only, followed by one
 #cmd("END") card, and must define at least one SD or LD name, and at most 255
-names\; #cmd("TXTLIB GEN") refuses a deck without a name. At most 1000 decks go into a
+names\; #cmd("TXTLIB GEN") refuses a deck without a name. A deck without a
+TXT card, an empty section for example, is taken: #cmd("TXTLIB GEN") and
+#cmd("TXTLIB ADD") store such a deck with return code 0, and #cmd("ar370 rc")
+writes the same library. At most 1000 decks go into a
 library, the limits that #cmd("HELP TXTLIB") gives for the CMS command, and
-the members together take at most 65534 records, because the directory
-addresses records by a halfword. Anything else is refused with the reason and
+the header record and the members (each deck with the two records that
+close it) together take at most 65534 records, because the header gives the
+record where the directory starts as a halfword and the directory follows
+the members. Anything else is refused with the reason and
 return code 1, and nothing is written. A deck with any other kind of card is
 refused with a message such as
 #cmd("ar370: bad.o: card 1 is 02C1C1C1, not an ESD, TXT, RLD or END card").
