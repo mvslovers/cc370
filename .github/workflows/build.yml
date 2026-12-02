@@ -51,7 +51,7 @@ name: Build
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next]   # next: integration branch for 2.0.0; build the merge result, not only the PR head
   workflow_call:     # release.yml runs this first on a v* tag
 
 jobs:
