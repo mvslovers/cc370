@@ -2271,6 +2271,18 @@ static void cms_pr_free(void)
     cxd_obj = -1; pr_cum = 0;
 }
 
+/* The place of the pseudo-register a Q-type constant names, or -1 after a message. */
+static long cms_qcon_place(const struct obj *o, int j, long modaddr)
+{
+    int R = o->rld[j].R;
+    int px = R >= 1 && R < MAXESD ? cms_pr_find(o->loc[R].name) : -1;
+    if (px >= 0) return PRT[px].off;
+    fprintf(stderr, "ld370: --cms-module: %s: the Q-type constant at %06lX (module offset %06lX) names a "
+                    "pseudo-register with no entry in the pseudo-register table; no module written\n",
+            o->src_path ? o->src_path : "an archive member", o->rld[j].addr, modaddr);
+    return -1;
+}
+
 /* What the writer does not carry: a refusal here is loud, never a dropped item. */
 static int cms_refuse(void)
 {
@@ -3759,16 +3771,9 @@ int main(int argc, char **argv)
                 /* Q: the place of the pseudo-register in the area; CXD: the length of the area */
                 long v = mvs_rdval(mod + loc, len);
                 if (((o->rld[j].flag >> 4) & 3) == 2) {
-                    int px = R >= 1 && R < MAXESD ? cms_pr_find(o->loc[R].name) : -1;
-                    if (px < 0) {
-                        fprintf(stderr, "ld370: --cms-module: %s: the Q-type constant at %06lX names a "
-                                        "pseudo-register with no entry in the pseudo-register table; "
-                                        "no module written\n",
-                                o->src_path ? o->src_path : "an archive member", o->rld[j].addr);
-                        cms_pr_free();
-                        return 1;
-                    }
-                    v += PRT[px].off;
+                    long place = cms_qcon_place(o, j, loc);
+                    if (place < 0) { cms_pr_free(); return 1; }
+                    v += place;
                 } else
                     v += pr_cum;
                 mvs_wrval(mod + loc, v, len);
