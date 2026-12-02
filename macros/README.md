@@ -44,5 +44,5 @@ They are the CMS side of the same calling convention: `PDPPRLG` calls
 (GCCLIB's `dynstk.assemble`) does the stack handling. They use no CMS system
 macro (DMSFREE, FSREAD, ...). `cc370 -mcms` runs `as370 -mcms`, which reads
 `<prefix>/cc370/macros/cms` (these) and `<prefix>/cc370/maclib370/cms/macros`
-(the CMS system macros, #974) and never `macros/mvs` (#973). Do not edit them: a change belongs upstream, and the checksums
-above say what was taken.
+(the CMS system macros, #974) and never `macros/mvs` (#973). Do not edit them:
+a change belongs upstream, and the checksums above say what was taken.

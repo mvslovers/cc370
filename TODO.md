@@ -150,6 +150,20 @@ record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`,
 - **MODULE record check against the guest** was by size (blocks) and by running;
   the `-mcms` driver proof did not repeat the #957 record-for-record compare.
 
+### VMARC output (cc370#969, 2026-12-02)
+
+`ld370 --cms-module -vmarc` writes `OUT.vmarc`, the MODULE as a VMARC archive (STORE; format
+and measurements: `internals/vmarc-format.md`; fixtures `ld370/tests/cms/fixtures/vmarc/`, reader
+and model writer `ld370/tests/cms/vmarc.py`, tests in `ld370/tests/cms/run.sh`). Byte-identical
+to the guest's `VMARC PACK` for `rc12`, `admain`, `big`, `huge`; the four ran through UNPACK on
+the guest. Open:
+
+- **`--pack` with `FN.FT=FILE`** (second change of #969): arbitrary host files into a VMARC
+  archive, several members.
+- **File names**: `#` and `@` are refused although UNPACK takes them (the console cannot type
+  them); reversible if a use turns up.
+- **LZW and S2** members: not written, not read (the guest's own archives are fixtures for the refusal).
+
 ---
 
 ## cc370 1.6.3 released; 1.6.4-dev on main (2026-10-14)

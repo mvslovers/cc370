@@ -206,6 +206,7 @@ keeps the same file for its side.
 | touch entry points or fetch of large modules | `internals/entry-point-resolution.md`, `internals/multitext-fetch-truncation.md`, `internals/measurements/` |
 | need the history of ld370 (`--pack`, S106-0F, BLKSIZE, autocall) or of `-Os` | `internals/toolchain-history.md` |
 | work on the CMS MODULE output or the CMS fixtures | `internals/cms-module-format.md`, `ld370/tests/cms/README.md` |
+| work on the VMARC output (`ld370 --cms-module -vmarc`) | `internals/vmarc-format.md`, `ld370/tests/cms/README.md` |
 | plan a new tool | `internals/tool-roadmap.md` |
 
 ## Workflow

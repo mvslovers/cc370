@@ -1,0 +1,16 @@
+>> disk load
+RDR FILE 1245 HAS BEEN READ
+LDRC12   VMARC    A1
+Ready; T=0.01/0.01 09:04:13
+>> vmarc list ldrc12 vmarc a
+RC12     MODULE   A1. Bytes in=     240, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 09:04:14
+>> vmarc unpack ldrc12 vmarc a
+RC12     MODULE   A1. Bytes in=     240, bytes out=     148 (    61%).
+Ready; T=0.01/0.01 09:04:15
+>> listfile rc12 module a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+RC12     MODULE   A1  V    80      3      1  12/02/26    8:59  MNT191
+Ready; T=0.01/0.01 09:04:15
+>> rc12
+Ready(00012); T=0.01/0.01 09:04:16
