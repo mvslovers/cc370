@@ -910,10 +910,11 @@ writes nothing; a link that fails ends with 1.
   system to another. Return code 2; nothing is written.
 ][Add #mc("--cms-module"), or leave the option out.]
 
-#msg[#mc("ld370: --load-address takes a hexadecimal address, a multiple of 8, from 20000 to FFFFFF, or trans, not '")#mv("value")#mc("'")][
+#msg[#mc("ld370: --load-address takes a hexadecimal address, a multiple of 8, from 20000 to FFFFF8, or trans, not '")#mv("value")#mc("'")][
   The address at which the MODULE is to be loaded is written with
   hexadecimal digits only (no #mc("0x"), no sign), is a multiple of 8, and
-  lies from X'20000', where the user area of CMS begins, to X'FFFFFF'. The
+  lies from X'20000', where the user area of CMS begins, to X'FFFFF8', the
+  highest multiple of 8 below 16 MB. The
   word #mc("trans") asks for the transient area, X'E000', which holds a
   MODULE of at most 8192 bytes. Return code 2.
 ][Give a valid address, or leave the option out to load at X'20000'.]
@@ -921,13 +922,20 @@ writes nothing; a link that fails ends with 1.
 #msg[#mc("ld370: ")#mv("option")#mc(" is a load-module option and does not apply to --cms-module")][
   An option that shapes an MVS load module was given together with
   #mc("--cms-module"). #mv("option") is the first one found of
-  #mc("--map"), #mc("--dsn"), #mc("--name") (allowed with #mc("-vmarc"),
-  where it names the CMS file), #mc("--pack") (allowed with #mc("-vmarc")),
-  #mc("-xmit"), #mc("-iebcopy"), #mc("--alias"), #mc("--xref"),
-  #mc("--sparse-text"), #mc("--ac"), #mc("--rent"), #mc("--norent"),
-  #mc("--reus"), #mc("--noreus"), #mc("--refr") and #mc("--blocksize").
-  Return code 2; nothing is written.
+  #mc("--map"), #mc("--dsn"), #mc("-xmit"), #mc("-iebcopy"), #mc("--alias"),
+  #mc("--xref"), #mc("--sparse-text"), #mc("--ac"), #mc("--rent"),
+  #mc("--norent"), #mc("--reus"), #mc("--noreus"), #mc("--refr") and
+  #mc("--blocksize"). #mc("--name") and #mc("--pack") are allowed with
+  #mc("-vmarc") and have the next message without it. Return code 2; nothing
+  is written.
 ][Leave the option out, or link for MVS.]
+
+#msg[#mc("ld370: ")#mv("option")#mc(" applies to --cms-module only with -vmarc")][
+  #mv("option") is #mc("--name") or #mc("--pack"), given with
+  #mc("--cms-module") but without #mc("-vmarc"). With #mc("-vmarc"),
+  #mc("--name") names the CMS file and #mc("--pack") packs the files given
+  as members. Return code 2; nothing is written.
+][Add #mc("-vmarc"), or leave the option out.]
 
 #msg[#mc("ld370: --cms-module needs -o OUT")][
   The name of the output file has no default. Return code 2.

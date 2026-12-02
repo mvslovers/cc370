@@ -2833,7 +2833,8 @@ static void usage(FILE *f)
                 "             [--ac N] [--rent|--norent] [--reus|--noreus] [--refr]\n"
                 "             [--sparse-text] [--warn-shadow] [--map FILE [--xref]] OBJ...\n"
                 "         -o OUT writes a load-module member; -xmit/-iebcopy also\n"
-                "         emit OUT.xmit / OUT.iebcopy (host->MVS transport).  OUT defaults to a.out.\n"
+                "         emit OUT.xmit / OUT.iebcopy (host->MVS transport).  OUT defaults to a.out;\n"
+                "         with --cms-module there is no default and -o is required.\n"
                 "       ld370 --cms-module [--load-address HEX|trans] [--entry NAME] [--allow-unresolved]\n"
                 "             [--genmod LIST] [--cms-load LIST] [-vmarc [--name FN]] -o OUT [-L DIR -l NAME]\n"
                 "             [--include NAME] OBJ...\n"
@@ -3049,7 +3050,7 @@ int main(int argc, char **argv)
             v = strtoul(a, &end, 16);
             if (!*a || *q || *end || v > 0xFFFFFFUL || v % 8 || v < (unsigned long)CMS_USER_AREA) {
                 fprintf(stderr, "ld370: --load-address takes a hexadecimal address, a multiple of 8, "
-                                "from 20000 to FFFFFF, or trans, not '%s'\n", a);
+                                "from 20000 to FFFFF8, or trans, not '%s'\n", a);
                 return 2;
             }
             cms_load = (long)v; cms_load_given = 1;
@@ -3130,7 +3131,10 @@ int main(int argc, char **argv)
         for (nb = 0; !bad && nb < sizeof not_for_cms / sizeof *not_for_cms; nb++)
             if (not_for_cms[nb].set) bad = not_for_cms[nb].name;
         if (bad) {
-            fprintf(stderr, "ld370: %s is a load-module option and does not apply to --cms-module\n", bad);
+            if (!strcmp(bad, "--name") || !strcmp(bad, "--pack")) /* these two are allowed with -vmarc */
+                fprintf(stderr, "ld370: %s applies to --cms-module only with -vmarc\n", bad);
+            else
+                fprintf(stderr, "ld370: %s is a load-module option and does not apply to --cms-module\n", bad);
             return 2;
         }
         if (!outfile) { fprintf(stderr, "ld370: --cms-module needs -o OUT\n"); return 2; }
