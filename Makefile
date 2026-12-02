@@ -365,6 +365,8 @@ uninstall:
 	      $(PREFIX)/$(TRIPLE)/lib/libcc370rt.a \
 	      $(MANDIR)/cc370.1 $(MANDIR)/as370.1 $(MANDIR)/ld370.1 $(MANDIR)/ar370.1 \
 	      $(MANDIR)/file370.1 $(MANDIR)/xmit370.1 $(MANDIR)/dasm370.1
+	@rmdir $(PREFIX)/$(TRIPLE)/macros/mvs $(PREFIX)/$(TRIPLE)/macros/cms 2>/dev/null || true
+	@rmdir $(PREFIX)/$(TRIPLE)/macros 2>/dev/null || true
 
 help:
 	@sed -n '1,30p' $(firstword $(MAKEFILE_LIST))

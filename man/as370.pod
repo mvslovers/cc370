@@ -217,12 +217,16 @@ C<$AS370_MACLIB> --- a colon-separated override.
 
 =item 3.
 
-A built-in relocatable default F<< <exedir>/../macros/mvs >>. For an
-installed as370 (in F<I<prefix>/bin>) this resolves to F<I<prefix>/macros/mvs>,
-where B<cc370> installs its own prologue macros for MVS (PDPTOP, PDPPRLG,
-PDPEPIL), so as370 assembles the output of cc370 with no B<-I> and no
-environment. The CMS versions of the same three members are in
-F<I<prefix>/macros/cms>; they are only found with B<-I>.
+A built-in relocatable default F<< <exedir>/../macros/mvs >>. B<as370>
+resolves symbolic links to find F<< <exedir> >>, so for an installed as370
+this is F<I<prefix>/cc370/macros/mvs> whether it is started as
+F<I<prefix>/cc370/bin/as370> or through the F<I<prefix>/bin/as370> link: the
+link leads to the real binary in F<I<prefix>/cc370/bin>. There B<cc370>
+installs its own prologue macros for MVS (PDPTOP, PDPPRLG, PDPEPIL), so as370
+assembles the output of cc370 with no B<-I> and no environment. The CMS
+versions of the same three members are in F<I<prefix>/cc370/macros/cms>; they
+are only found with B<-I>. A copy of the binary (not a link) placed in
+F<I<prefix>/bin> does not find the macros; give it B<-I> or C<$AS370_MACLIB>.
 
 =item 4.
 
