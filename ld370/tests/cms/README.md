@@ -72,6 +72,9 @@ and "Build and test from the host"). The steps that belong to these fixtures:
                                          a MODULE of the F form (transient area, `SYSTEM` without
                                          `STR`): one record, `RECFM F`; V is the default
     diskdump.py raw DECK -o FILE         the records of an F file, one after the other (a TXTLIB)
+    diskdump.py unraw FILE --fileid FN FT FM -o DECK
+                                         the inverse of raw: a file of 80-byte records
+                                         (a TXTLIB ar370 wrote) to a DISK LOAD deck
     diskdump.py roundtrip DECK...        decode and encode, must be byte-identical
     diskdump.py selftest                 every *.dump under fixtures/ plus synthetic cases
 

@@ -130,10 +130,12 @@ deviations of §17): `rc12`, `adcon`, entries, `big`/`huge`, `hello`, and, from 
 MAP/NOMAP/ALL/SYSTEM/DOS, the transient F form, CSECTs not at origin 0, duplicates, CM/PR/WX,
 Q-cons/CXD, subtracted adcons, several TXTLIBs, NOAUTO/LIBE/NOLIBE. Open:
 
-- **TXTLIB writer, and the other TXTLIB variants**: `ar370` reads a TXTLIB (`t`, `x`) and
-  `ld370 --cms-module` links against one (§18); a writer is not done. The reader refuses the
+- **The other TXTLIB variants**: `ar370` reads a TXTLIB (`t`, `x`), writes one (`rc LIB.txtlib`)
+  and `ld370 --cms-module` links against one (§18). The reader refuses the
   variants measured on the image but not understood: directory flag `X'0000'`, comment
   records after a member, members of several decks, a file without the `DMSLIB` header.
+  The writer refuses control cards (`NAME`, `ALIAS`, `ENTRY`, `SETSSI`, `REP`, ...) and the
+  limits of `HELP TXTLIB` (1000 members, 255 names per member) are not exercised on the guest.
 - **`GENMOD FROM`/`TO`, `RLDSAVE`, overlays**, and the combinations listed in §16 #15.
 - **The CMS layer** (stage 3 of the epic): the libc370 seam, the CMS runtime, mbt-vm.
 

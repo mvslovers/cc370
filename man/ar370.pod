@@ -6,6 +6,8 @@ ar370 - OS/360 object-deck archiver with an ESD symbol index
 
 B<ar370> [B<->]B<rc>[B<v>] I<archive.a> I<obj>...
 
+B<ar370> [B<->]B<rc>[B<v>] I<lib.txtlib> I<deck>...
+
 B<ar370> [B<->]B<t> I<archive.a>
 
 B<ar370> B<--version> | B<-V>
@@ -45,6 +47,24 @@ than 63 characters is refused: L<ld370(1)> could not name it with B<--include>.
 With a trailing B<v> (B<rcv>, B<crv>, B<rv>, B<cv>) each member is named on
 standard output as it is written, C<a - >I<member>, as GNU B<ar> does.
 
+=item B<rc> I<lib.txtlib> I<deck>...
+
+If the library's name ends in F<.txtlib> (any case) B<ar370> writes a CMS TXTLIB
+instead of an archive: each I<deck> is one member, in the order given, and the
+file is byte for byte what C<TXTLIB GEN> writes on VM/370 Community Edition from
+the same decks (and, for decks added later, what C<TXTLIB GEN> of the first
+and C<TXTLIB ADD> of the rest write). The members are not rearranged,
+deduplicated or replaced: two decks of one name are two members. An existing file is replaced.
+The directory holds the SD and LD names of each deck, in ESD order. With a trailing B<v>
+each deck is named on standard output as it is added, C<a - >I<file>.
+
+A deck must be one object deck with ESD, TXT and RLD cards and one END card, last,
+with at least one SD or LD name (C<TXTLIB GEN> refuses a deck without; the other
+card types, a control card among them, were not measured) and at most 255 names;
+at most 1000 decks go into a library (the limits C<HELP TXTLIB> gives), and the
+members take at most 65534 records, because the directory addresses records by
+a halfword. Anything else is refused with the reason and RC=1, and nothing is written.
+
 =item B<t> I<archive.a>
 
 List the archive's members with their sizes, then every symbol of the symbol
@@ -70,8 +90,7 @@ GCCLIB TXTLIB of the VM/370 Community Edition image (F<internals/cms-module-form
 "TXTLIB layout"). Any other -- a directory entry with another flag, a member that
 is not a run of cards, a truncated file, header counts that do not match, a file
 without the header -- is refused with the reason and RC=1, and nothing is listed
-or written. So is a member named like a path, or two members of one name. A
-TXTLIB is not written by B<ar370>.
+or written. So is a member named like a path, or two members of one name.
 
 =back
 

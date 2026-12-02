@@ -18,9 +18,12 @@
  *
  * A CMS TXTLIB (the DMSLIB file of VM/370, 80-byte records) is read as well:
  * t lists its members and its directory, x writes each member out as the TEXT
- * deck it holds.  ar370 does not write one.
+ * deck it holds.  rc writes one when the library's name ends in .txtlib: the
+ * decks become members in the order given, byte for byte what TXTLIB GEN of
+ * the same decks writes on VM/370 CE (cc370#977).
  *
  * Usage: ar370 rc  ARCHIVE.a  OBJ1.o [OBJ2.o ...]   (re)create with symbol table
+ *        ar370 rc  LIB.txtlib A.text [B.text ...]     (re)create a CMS TXTLIB
  *        ar370 t   ARCHIVE.a                          list members + symbols
  *        ar370 t   LIB.txtlib                         list members + directory entries
  *        ar370 x   LIB.txtlib [-o DIR] [MEMBER ...]   extract MEMBER.text decks
@@ -28,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "mvs370.h"
 #include "txtlib.h"
@@ -224,8 +228,50 @@ static void write_members(FILE *f)
     }
 }
 
+static int has_txtlib_suffix(const char *p)
+{
+    size_t n = strlen(p);
+    return n > 7 && !strcasecmp(p + n - 7, ".txtlib");
+}
+
+/* The decks become the members of a CMS TXTLIB, in the order given.  Nothing
+ * is written unless every deck is accepted and the library fits. */
+static int create_txtlib(const char *lib, int argc, char **argv, int first)
+{
+    int n = argc - first;
+    struct txtlib_deck *deck;
+    unsigned char *out;
+    long len;
+    char err[256];
+    FILE *f;
+
+    if (n < 1) { fprintf(stderr, "ar370: %s: no TEXT deck given\n", lib); return 2; }
+    deck = calloc((size_t)n, sizeof *deck);
+    if (!deck) { fprintf(stderr, "ar370: out of memory\n"); return 1; }
+    for (int i = 0; i < n; i++) {
+        unsigned char *d = mvs_read_file(argv[first + i], &deck[i].len);
+        if (!d) { perror(argv[first + i]); return 1; }
+        deck[i].cards = d;
+        if (txtlib_check_deck(d, deck[i].len, err, sizeof err)) {
+            fprintf(stderr, "ar370: %s: %s\n", argv[first + i], err);
+            return 1;
+        }
+    }
+    out = txtlib_build(deck, n, &len, err, sizeof err);
+    if (!out) { fprintf(stderr, "ar370: %s: %s\n", lib, err); return 1; }
+    if (verbose)
+        for (int i = 0; i < n; i++) printf("a - %s\n", basename_of(argv[first + i]));
+    f = fopen(lib, "wb");
+    if (!f) { perror(lib); return 1; }
+    if (fwrite(out, 1, (size_t)len, f) != (size_t)len) { perror(lib); fclose(f); return 1; }
+    if (fclose(f)) { perror(lib); return 1; }
+    return 0;
+}
+
 static int create(const char *arch, int argc, char **argv, int first)
 {
+    if (has_txtlib_suffix(arch)) return create_txtlib(arch, argc, argv, first);
+
     long stringtab = 0;
     long lndata = read_inputs(argc, argv, first);
     if (lndata < 0) return 1;
@@ -450,6 +496,9 @@ static void usage(FILE *f)
                "                                    with a symbol table; an existing archive\n"
                "                                    is replaced, not added to (rcv: name each\n"
                "                                    member as it is written)\n"
+               "       ar370 rc LIB.txtlib DECK...  a library name ending in .txtlib: write a CMS\n"
+               "                                    TXTLIB, one member per TEXT deck in the order\n"
+               "                                    given, as TXTLIB GEN writes it\n"
                "       ar370 t  ARCHIVE.a           list the members and which defines each symbol\n"
                "       ar370 t  LIB.txtlib          a CMS TXTLIB: list its members and directory\n"
                "       ar370 x  LIB.txtlib [-o DIR] [MEMBER...]\n"

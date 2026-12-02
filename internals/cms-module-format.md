@@ -611,7 +611,7 @@ Where the measurements differ from what the spike's task description (the brief)
 
 ## 18. TXTLIB layout
 
-Measured on the GCCLIB TXTLIB (`GCCLIB TXTLIB A1`, F 80, 2741 records, 26 members, 251 directory entries) of the guest, taken as a DISK DUMP and read by `ld370/tests/cms/txtlib.py` (`list`, `split`, `check`; `check` verifies the assumptions below on the whole file). The DISK DUMP records concatenated have `sha256 5decc99d...070c93` (`fixtures/hello/oracle/gcclib.txtlib.sha256`; `gcclib.txtlib.list` is the directory listing). Only the layout that this file shows is stated; what `TXTLIB ADD` does with other inputs is not measured.
+Measured on the GCCLIB TXTLIB (`GCCLIB TXTLIB A1`, F 80, 2741 records, 26 members, 251 directory entries) of the guest, taken as a DISK DUMP and read by `ld370/tests/cms/txtlib.py` (`list`, `split`, `check`; `check` verifies the assumptions below on the whole file). The DISK DUMP records concatenated have `sha256 5decc99d...070c93` (`fixtures/hello/oracle/gcclib.txtlib.sha256`; `gcclib.txtlib.list` is the directory listing). Only the layout that this file shows is stated; the writer below rests on further `GEN`/`ADD` runs.
 
 | Part | Content |
 |---|---|
@@ -629,7 +629,18 @@ Measured on the GCCLIB TXTLIB (`GCCLIB TXTLIB A1`, F 80, 2741 records, 26 member
 
 **Other TXTLIBs on the same image.** The reader was also run on 16 other TXTLIB files of the Community Edition image. Seven more fit the layout and `ar370 x` gives the same members as `txtlib.py split` (COB360R, FORTLIB, GCCRES on two disks, PASMATH, PDPCLIB, XMSOURCE). Nine do not, and are refused: directory flag `X'0000'` instead of `X'0080'` (EREPLIB, ERPTFLIB, PL360LIB, SNOBOL4; PL360LIB also has members of several decks), records that are not cards (PLILIB, TSOLIB, WATLIB, CMSLIB: a member carries PTF comment records), and SORTLIB, which has no `DMSLIB` header at all. What `DMSLIB` does with those variants was not measured, so the reader does not guess at it.
 
-A writer must produce the `DMSLIB` header with the directory size words, the trailer records, the directory with its repeated-name tail and the entry names of every member; the header words and the `LDT` card contents are fixed by this measurement for GCCLIB-like members only. The library-phase order of `ld370` (§15.2) is independent of the container.
+**Writer (`txtlib_build` in `common/src/txtlib.c`, `ar370 rc LIB.txtlib DECK...`).** `TXTLIB GEN` and `TXTLIB ADD` were run on a VM/370 CE guest on the 26 GCCLIB members and on 16 edge decks (`ar370/tests/fixtures/txtlib-write/`: common, DXD, ER, WX, LD named like its SD, several SDs, five entries, entries out of alphabetical order, an unnamed PC before a named one, duplicate names, one deck added to a library). What they showed, and what `ar370` writes:
+
+- A pure function of the decks: the cards are copied verbatim, in file order, and nothing else is in the file (no date, no user, no library name). `GEN` of N decks equals `GEN` of the first and `ADD` of the other N-1, byte for byte. `ADD` appends and never replaces; a member of an existing name is a second member.
+- Record 1: `DMSLIB`, the halfword first directory record (members' records + 2), the word 12 × entries, the word number of directory records, the word 12 × that, then `X'40'`.
+- Per deck: its cards (ESD up to END), a record `X'02' 'LDT'` padded with `X'40'`, a record `X'61FFFF61' X'02' 'LDT'` padded with `X'40'`. The directory entry's record number is the 1-based record of the deck's first card.
+- Directory entries: the SD and LD items of the ESD cards, in ESD order, one per item; the name is copied as the card has it (a duplicate is kept). ER, WX, CM, PC and XD items are not entered. In the last 8 bytes of a record the first name of the next record's first entry; the last record has zeros there and its unused entries are zero.
+- `GEN` refuses a deck with no SD or LD name (a DSECT only, an unnamed PC only; "CONTAINS INVALID ESD RECORD FORMATS", RC 32). A deck file that holds several decks (several END cards) is taken by the guest as one member, and the library it writes is not one that the reader above takes (the first END is not followed by the `LDT` card).
+- No field differs from the guest's output. The only difference found between what a library of `ar370` and one of the guest give is the session counter of `LOAD` (the number of an unnamed PC, §7), which advances with every `LOAD` of the session.
+
+`ar370` writes only what was measured: one deck per member, ESD/TXT/RLD cards and one END card, at least one SD or LD name, at most 255 names (`HELP TXTLIB`: 255 per member) and at most 1000 members (the same help text); the library takes at most 65534 member records, as the header's first-directory-record halfword has to hold. The limits of `HELP TXTLIB` were not run on the guest. Control cards in or after a deck (`NAME`, `ALIAS`, `ENTRY`, `SETSSI`, `REP`, ...) were not measured and are refused. Checked on the guest with a TXTLIB of `ar370` (the 26 GCCLIB members): `DISK LOAD`, `TXTLIB MAP` (the `MAP` file is identical to the one of the guest-built library), `GLOBAL TXTLIB` + `LOAD hello` + `GENMOD` (the module prints `Hello, world`; the `LOAD MAP` and the module are identical to those of the guest-built library apart from the session counter), and `TXTLIB ADD` of four decks (identical to `ADD` on the guest-built library, and to what `ar370` writes for all 30 decks).
+
+The library-phase order of `ld370` (§15.2) is independent of the container.
 
 ---
 

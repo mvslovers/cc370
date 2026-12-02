@@ -23,6 +23,10 @@ Commands:
                                            one record of a headerless transient module
     diskdump.py raw DECK -o FILE           the file's records, one after the other,
                                            as the bytes CMS holds (F records only)
+    diskdump.py unraw FILE --fileid FN FT FM -o DECK
+                                           the inverse of raw: a file of 80-byte
+                                           records (a TXTLIB ar370 wrote) -> deck
+                                           for DISK LOAD
     diskdump.py roundtrip DECK...          decode+encode, must be identical
     diskdump.py selftest                   round trips over built-in cases and
                                            every oracle/*.dump next to this file
@@ -346,6 +350,8 @@ def main(argv):
     p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
     p.add_argument('--recfm', choices=('V', 'F'), default='V')
     p = sub.add_parser('raw'); p.add_argument('deck'); p.add_argument('-o', required=True)
+    p = sub.add_parser('unraw'); p.add_argument('file'); p.add_argument('-o', required=True)
+    p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'), required=True)
     p = sub.add_parser('roundtrip'); p.add_argument('deck', nargs='+')
     sub.add_parser('selftest')
     a = ap.parse_args(argv)
@@ -369,6 +375,12 @@ def main(argv):
         if dp.recfm != 'F':
             sys.exit('diskdump: raw takes a fixed-length file; %s is %s' % (a.deck, dp.recfm))
         open(a.o, 'wb').write(b''.join(dp.records()))
+    elif a.cmd == 'unraw':
+        data = open(a.file, 'rb').read()
+        if not data or len(data) % CARD:
+            sys.exit('diskdump: unraw takes whole 80-byte records; %s is %d bytes' % (a.file, len(data)))
+        recs = [data[i:i + CARD] for i in range(0, len(data), CARD)]
+        open(a.o, 'wb').write(encode(build(*a.fileid, recs, 'F')))
     elif a.cmd == 'roundtrip':
         for f in a.deck:
             print('ok', f, describe(roundtrip(open(f, 'rb').read(), f)))
