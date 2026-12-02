@@ -11,8 +11,8 @@
 | In | Out |
 |---|---|
 | the archive as a raw byte stream, written by `ld370` and read by the test tooling | LZW and S2 members (methods that compress; sections 5 and 11) |
-| method **STORE**, one member per archive | several members written by `ld370` (the reader reads several; `ld370` writes one) |
-| the file `FN MODULE A1` as a V file | other file types, F files (the model writer in the tests writes F files, `ld370` does not) |
+| method **STORE**, one or more members | other methods, written or read |
+| `ld370` writes `FN MODULE A1` (V) and `FN TEXT A1` (F 80) members, from a link or from files (`--pack`, section 7) | other file types and record formats (refused by `ld370`; the model writer in the tests writes any F or V file) |
 
 ## 2. The archive file
 
@@ -46,7 +46,7 @@ The records written are the same bytes that `ld370 --cms-module` writes to the M
 
 ## 4. The date
 
-The six date bytes carry the time stamp of the **guest file** that was packed (minute resolution, so the seconds are `00`; the `listfile` lines in the fixtures' logs show the same minute). `VMARC UNPACK` gives the file it creates that date again, not the time of the unpacking (`fixtures/vmarc/roundtrip-rc12.log`: the archive was read in at 09:04, the unpacked `RC12 MODULE` is listed at 8:59, the minute of the member). `ld370` has no file to take it from and stamps the time of the link: the host clock, or `LDDATE` (`YYDDD`) and `LDTIME` (`HHMMSS`) when they are set, the same two variables and resolution as the transmission date of `-xmit` and the IDR (`ld_clock` in `ld370/src/ld370.c`; the year has no century, 2000 is the epoch). With both pinned an archive is reproducible, and the tests pin them to the guest's time to compare byte for byte. A year after 1999 is stored as two digits, as the guest does (`26`).
+The six date bytes carry the time stamp of the **guest file** that was packed (minute resolution, so the seconds are `00`; the `listfile` lines in the fixtures' logs show the same minute). `VMARC UNPACK` gives the file it creates that date again, not the time of the unpacking (`fixtures/vmarc/roundtrip-rc12.log`: the archive was read in at 09:04, the unpacked `RC12 MODULE` is listed at 8:59, the minute of the member). `ld370` has no file to take it from and stamps the time of the link: the host clock, or `LDDATE` (`YYDDD`) and `LDTIME` (`HHMMSS`) when they are set, the same two variables and resolution as the transmission date of `-xmit` and the IDR (`ld_clock` in `ld370/src/ld370.c`; the year has no century, 2000 is the epoch). `LDDATE=26366` (day 366 in a common year) is accepted and written as `26/12/31`: this is the deliberate clamp in `ddd_to_md` (`ld370/src/ld370.c`), the same as in `-xmit`. With both pinned an archive is reproducible, and the tests pin them to the guest's time to compare byte for byte. A year after 1999 is stored as two digits, as the guest does (`26`).
 
 The seconds are the one field the guest's own archives never fill (they carry `00`). `ld370` writes the real seconds of its clock, so this was measured separately: an archive stamped `26/12/02 09:05:23` (`LDDATE=26336 LDTIME=090523`, `fixtures/vmarc/seconds-23.vmarc`) and one stamped with the host clock of the run (not kept, the clock is not reproducible) were both read in with `DISK LOAD`, listed by `VMARC LIST` and unpacked by `VMARC UNPACK` without a message other than the byte counts; the unpacked `MODULE` is listed at the minute of the member (`9:05` for the first), the module runs and ends with `Ready(00012);` (`fixtures/vmarc/roundtrip-seconds.log`). The guest takes the field and drops the seconds.
 
@@ -74,6 +74,7 @@ A CMS file name is 1 to 8 characters. The set `ld370` accepts, **measured on the
 
     ld370 --cms-module -vmarc -o OUT OBJ...      OUT (the MODULE) and OUT.vmarc
     ld370 --cms-module -vmarc --name FN -o OUT OBJ...
+    ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE...   OUT.vmarc only, no link, no MODULE
 
 | Rule | |
 |---|---|
@@ -83,10 +84,26 @@ A CMS file name is 1 to 8 characters. The set `ld370` accepts, **measured on the
 | `--name FN` | allowed under `--cms-module` only with `-vmarc`; `--dsn` stays refused |
 | the archive cannot be opened | RC 1, and the MODULE is not written either |
 | a write error | RC 1, the message names the file that failed |
+| an invalid `LDDATE`/`LDTIME` | RC 2, found before any file is opened: no `OUT` and no `OUT.vmarc` is left behind |
+
+`--pack` (with `--cms-module -vmarc`; without `-vmarc` it stays refused, RC 2):
+
+| Rule | |
+|---|---|
+| operand | `FN.FT=FILE`; FN and FT are folded to upper case, FN as for `--name`; the file mode is always `A1` |
+| `FT` | `MODULE` or `TEXT`; any other type is refused (RC 2) |
+| `MODULE` file | a `--cms-module` output (2-byte length + record, nothing else), copied record by record into a V member, LRECL = its longest record; refused (RC 2) when it is not one: a record that runs past the end of the file, an empty record (the guest's `VMARC PACK` fails on it, `emptyrec.log`), a first record that is not 80 bytes, fewer than 2 records (a header and an image, no loader table, is a MODULE: `--genmod nomap`; the guest packs V files of two records, `v2rec`) |
+| `TEXT` file | an F 80 member of `size / 80` records; refused (RC 2) when its size is 0 or not a multiple of 80 |
+| order and names | the members go in the order of the operands; the same `FN FT` twice is refused (RC 2) |
+| date | one clock for all members (`LDDATE`, `LDTIME`, else the host clock) |
+| output | `OUT.vmarc` only; `OUT` is not written. `--name`, `--entry`, `--include`, `--load-address` and `--allow-unresolved` are refused (RC 2) |
+| checks first | every file is read and checked before the archive is opened; a refused operand leaves no archive (RC 2), an unreadable file likewise (RC 1), a write error removes the half-written archive (RC 1) |
 
 ## 8. Equivalence with the guest
 
 For each of `rc12`, `admain` (two decks, an A- and a V-constant), `big` (4008-byte image) and `huge` (70008-byte image, the image record split at 65535) the archive that `ld370` writes is **byte-identical** to the one the guest's `VMARC PACK` writes from the MODULE that the guest's `LOAD` and `GENMOD` wrote (`ld370/tests/cms/run.sh`). Eight further guest archives (F files of 1, 3, 21 and 200 records, V files of 2 and 3 records and the two card boundaries) and one two-member archive are matched by the independent model writer in `vmarc.py`, which is not `ld370` code.
+
+`ld370 --cms-module --pack -vmarc` is **byte-identical** to the guest as well: `RC12.TEXT` (an F 80 member, `pktext`), `RC12.TEXT` followed by `RC12.MODULE` (two members, `pkmix`: `VMARC PACK ... (STORE`, then `(APPEND`), and the single MODULE members `rc12`, `admain`, `big` and `huge` of above. Two MODULEs in one archive are matched by the model writer. The guest unpacked the archive `ld370` wrote for `pkmix`: `RC12 TEXT` is back as the F 80 file of the same three cards (the dump of it equals the TEXT that went in), a module made of it with `LOAD` and `GENMOD` ends with `Ready(00012);`, and so does the unpacked `RC12 MODULE` (`fixtures/vmarc/roundtrip-pack.log`).
 
 On the guest the round trip was done for all four: `DISK LOAD` of the archive that `ld370` wrote, `VMARC UNPACK`, `listfile` shows `V`, the records and the blocks, the MODULE is identical to the one `ld370` wrote, and `rc12` run by name ends with `Ready(00012);` (`fixtures/vmarc/roundtrip-*.log`). A member date with non-zero seconds, which is what `ld370` writes whenever `LDTIME` is not set, was round-tripped separately (section 4).
 
@@ -114,12 +131,15 @@ All in `ld370/tests/cms/fixtures/vmarc/`, each name with up to four files: `NAME
 | `same-lzw`, `same-s2`, `mixed` | the guest's LZW and S2 archives and a STORE+LZW one (section 5); `same.recs` (a compressible F 80 file of 40 records) and `same.log` are the input and the log of their packing |
 | `emptyrec` | the V file of three records (4, 0 and 4 bytes) and the guest's refusal to pack it (`RC=6`); no archive |
 | `names`, `names-use` | the measurement of section 6, `.log` only |
+| `pktext`, `pkmix` | the guest's archives of `RC12 TEXT` (F 80, from `fixtures/rc12/rc12.text`) and of `RC12 TEXT` + `RC12 MODULE`; `pktext.recs` is the TEXT as records, `pack.log` the guest log of the packing and the punch |
+| `roundtrip-pack.log` | the guest round trip of `ld370 --pack`'s `pkmix` archive: `VMARC LIST`, `VMARC UNPACK`, both members run as `Ready(00012);`, the unpacked TEXT dumped |
 | `roundtrip-NAME.log` | the guest round trip of the archive that `ld370` wrote |
 | `seconds-23.vmarc`, `roundtrip-seconds.log` | an archive that `ld370` wrote with the date `26/12/02 09:05:23`, and the guest log of its round trip and of one stamped with the host clock (section 4) |
 
-The reader and the model writer are `ld370/tests/cms/vmarc.py`; the tests are the `-vmarc` section of `ld370/tests/cms/run.sh`.
+The reader and the model writer are `ld370/tests/cms/vmarc.py`; the tests are the `-vmarc` and `--pack` sections of `ld370/tests/cms/run.sh`.
 
 ## 11. Open
 
 - **LZW and S2** are not written, and not read (section 5). A reader for them would need the compression's definition, which is not measured.
-- **Several members from `ld370`** and **F files** (`--pack` with `FN.FT=FILE`) are not done; the next change is the packing of arbitrary files (the format above holds for them, the record boundaries of a file being its lines).
+- **Other file types** for `--pack` (EXEC, DATA, text files with records of their own length) are refused; the format holds for them, but how a host file maps to records (lines, trailing blanks, empty lines, which the guest cannot pack) has to be decided first.
+- **TEXT members of other record lengths** than 80 are not written: a TEXT deck is F 80.

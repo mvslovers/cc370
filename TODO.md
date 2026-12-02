@@ -145,8 +145,9 @@ and model writer `ld370/tests/cms/vmarc.py`, tests in `ld370/tests/cms/run.sh`).
 to the guest's `VMARC PACK` for `rc12`, `admain`, `big`, `huge`; the four ran through UNPACK on
 the guest. Open:
 
-- **`--pack` with `FN.FT=FILE`** (second change of #969): arbitrary host files into a VMARC
-  archive, several members.
+- **`--pack` with `FN.FT=FILE`** is done for `MODULE` and `TEXT` (F 80) members. Open: other file
+  types (EXEC, DATA, text with records of their own length): how a host file maps to records
+  (lines, empty lines the guest cannot pack) is not decided.
 - **File names**: `#` and `@` are refused although UNPACK takes them (the console cannot type
   them); reversible if a use turns up.
 - **LZW and S2** members: not written, not read (the guest's own archives are fixtures for the refusal).

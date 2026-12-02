@@ -101,6 +101,26 @@ Send DECK to the reader (first card `USERID  MAINTC`), then on the guest:
     LISTFILE FN MODULE A (LABEL
     FN                                 (the program runs: Ready(rrrrr);)
 
+`ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE...` packs existing files (`MODULE`: a
+`--cms-module` output; `TEXT`: an F 80 file such as an as370 deck) into `OUT.vmarc` without a
+link. To compare it with the guest, put the same files on the guest and pack them there:
+
+1. the TEXT: send the cards of the deck behind a `USERID  MAINTC` card, `READCARD fn TEXT A`;
+   the MODULE: `diskdump.py encode --bin OUT --fileid FN MODULE A1 -o DECK`, send it the same
+   way, `DISK LOAD`.
+2. `VMARC PACK fn TEXT A pk VMARC A (STORE`, then `VMARC PACK fn MODULE A pk VMARC A (STORE APPEND`
+   (the first pack of an archive has no `APPEND`: it would add to an archive that is not there).
+3. `DISK DUMP pk VMARC A` into the punch (step 3 above, `CP SPOOL PUN CLASS A` after `START D CLASS A`),
+   `vmarc.py fromdump pk.dump -o pk.vmarc`.
+4. `env $(vmarc.py ldenv pk.vmarc) ld370 --cms-module --pack -vmarc -o pk FN.TEXT=... FN.MODULE=...`
+   and `cmp pk.vmarc` with the guest's. The guest stamps all members of one session with the
+   same minute and the seconds `00`; if a pack crosses a minute, repeat it.
+5. Round trip: `vmarc.py todeck pk.vmarc LDPACK -o DECK`, send it, `DISK LOAD`, `VMARC LIST LDPACK
+   VMARC A`, `VMARC UNPACK LDPACK VMARC A`, run the unpacked MODULE, `LOAD fn (CLEAR`, `GENMOD x`
+   and run the TEXT's module. `fixtures/vmarc/pack.log` and `roundtrip-pack.log` are the console
+   logs of the fixtures `pktext` and `pkmix`; the sends to the reader are Hercules console lines
+   and are not in them.
+
 To make a guest archive for a fixture (and to measure something): `diskdump.py encode RECS -o DECK`
 puts a file on the guest (an F or V file, whatever `.recs` says), `VMARC PACK fn ft A fn VMARC A (STORE`
 packs it (`(APPEND` adds a member; `(LZW` and `(S2` compress, for the refusal fixtures), and

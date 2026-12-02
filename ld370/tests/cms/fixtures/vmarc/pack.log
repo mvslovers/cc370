@@ -1,0 +1,47 @@
+>> readcard rc12 text a
+Ready; T=0.01/0.01 10:08:31
+>> listfile rc12 text a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+RC12     TEXT     A1  F    80      3      1  12/02/26   10:08  MNT191
+Ready; T=0.01/0.01 10:08:32
+>> disk load
+RDR FILE 1211 HAS BEEN READ
+RC12     MODULE   A1
+Ready; T=0.01/0.01 10:08:34
+>> listfile rc12 module a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+RC12     MODULE   A1  V    80      3      1  12/02/26   10:08  MNT191
+Ready; T=0.01/0.01 10:08:34
+>> vmarc pack rc12 text a pktext vmarc a (store
+RC12     TEXT     A1. Bytes in=     240, bytes out=     320 (   133%).
+Ready; T=0.01/0.01 10:08:35
+>> vmarc pack rc12 text a pkmix vmarc a (store
+RC12     TEXT     A1. Bytes in=     240, bytes out=     320 (   133%).
+Ready; T=0.01/0.01 10:08:36
+>> vmarc pack rc12 module a pkmix vmarc a (store append
+RC12     MODULE   A1. Bytes in=     148, bytes out=     240 (   162%).
+Ready; T=0.01/0.01 10:08:37
+>> vmarc list pktext vmarc a
+RC12     TEXT     A1. Bytes in=     320, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 10:08:38
+>> vmarc list pkmix vmarc a
+RC12     TEXT     A1. Bytes in=     320, bytes out=       0 (     0%).
+RC12     MODULE   A1. Bytes in=     240, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 10:08:39
+>> listfile pk* vmarc a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+PKTEXT   VMARC    A1  F    80      4      1  12/02/26   10:08  MNT191
+PKMIX    VMARC    A1  F    80      7      1  12/02/26   10:08  MNT191
+Ready; T=0.01/0.01 10:08:39
+>> cp spool pun class a
+Ready; T=0.01/0.01 10:08:41
+>> disk dump pktext vmarc a
+Ready; T=0.01/0.01 10:08:42
+>> cp close pun
+Ready; T=0.01/0.01 10:08:42
+>> cp spool pun class a
+Ready; T=0.01/0.01 10:08:47
+>> disk dump pkmix vmarc a
+Ready; T=0.01/0.01 10:08:47
+>> cp close pun
+Ready; T=0.01/0.01 10:08:48

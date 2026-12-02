@@ -441,6 +441,11 @@ LDDATE=99365 LDTIME=235959 "$LD" --cms-module -vmarc -o "$TMP/dt.bin" "$R" || fa
 $VM list "$TMP/dt.bin.vmarc" | grep -q '^DT       MODULE   A1  V    80 .*99/12/31 23:59:59$' \
     && echo "ok   the member is DT MODULE A1, stamped LDDATE=99365 LDTIME=235959" \
     || { echo "FAIL member name or date: $($VM list "$TMP/dt.bin.vmarc")"; fails=$((fails + 1)); }
+# day 366 of a common year is accepted and written as 12/31 (the clamp in ddd_to_md, as for -xmit)
+LDDATE=26366 LDTIME=120000 "$LD" --cms-module -vmarc -o "$TMP/d366" "$R" || fails=$((fails + 1))
+$VM list "$TMP/d366.vmarc" | grep -q ' 26/12/31 12:00:00$' \
+    && echo "ok   LDDATE=26366 (day 366, common year) is written as 26/12/31" \
+    || { echo "FAIL LDDATE=26366: $($VM list "$TMP/d366.vmarc")"; fails=$((fails + 1)); }
 # a member date with non-zero seconds (the guest's own archives all carry 00): the archive the
 # guest unpacked without complaint (fixtures/vmarc/roundtrip-seconds.log) is what ld370 writes
 LDDATE=26336 LDTIME=090523 "$LD" --cms-module -vmarc -o "$TMP/ldsec.lm" "$R" || fails=$((fails + 1))
@@ -482,10 +487,132 @@ expect "empty file name from -o .hidden"             2 "$LD" --cms-module -vmarc
 for nm in 1ABC A-B A+B A:B A_B 'A$B' ABCDEFGH; do
     expect "valid CMS file name '$nm'"               0 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/vx" "$R"
 done
+# an invalid LDDATE/LDTIME is found before any output file is opened: rc 2 and nothing written
+for bad in "LDDATE=abc" "LDDATE=26000" "LDTIME=2500" "LDTIME=126099"; do
+    rm -f "$TMP/baddt" "$TMP/baddt.vmarc"
+    expect "$bad with -vmarc is refused"             2 env "$bad" "$LD" --cms-module -vmarc -o "$TMP/baddt" "$R"
+    if [ ! -e "$TMP/baddt" ] && [ ! -e "$TMP/baddt.vmarc" ]; then echo "ok   ... and neither the MODULE nor the archive is left behind"
+    else echo "FAIL $bad: files left behind: $(ls "$TMP"/baddt* | tr '\n' ' ')"; fails=$((fails + 1)); fi
+done
 mkdir -p "$TMP/isdir.vmarc"
 expect "an unwritable archive path fails"            1 "$LD" --cms-module -vmarc -o "$TMP/isdir" "$R"
 [ ! -e "$TMP/isdir" ] && echo "ok   ... and the MODULE is not written either" \
     || { echo "FAIL the MODULE was written although the archive could not be"; fails=$((fails + 1)); }
+
+# ---- --cms-module --pack -vmarc: FN.FT=FILE members, against the guest's VMARC PACK ----
+# A TEXT member is F 80 (the file is the cards); a MODULE member is the record stream
+# --cms-module writes. fixtures/vmarc/pktext, pkmix: the guest packed RC12 TEXT (and then
+# RC12 MODULE with APPEND); see pack.log. roundtrip-pack.log: the guest unpacked ld370's pack.
+pack_case() {   # pack_case NAME GUESTARCHIVE FN.FT=FILE...
+    local n="$1" ref="$2"; shift 2
+    # shellcheck disable=SC2046
+    env $($VM ldenv "$ref") "$LD" --cms-module --pack -vmarc -o "$TMP/$n" "$@" \
+        || { echo "FAIL ld370 --pack failed: $n"; fails=$((fails + 1)); return; }
+    if cmp -s "$TMP/$n.vmarc" "$ref"; then echo "ok   ld370 --pack = the guest's VMARC PACK: $n ($(wc -c < "$ref") bytes)"
+    else echo "FAIL ld370 --pack differs from the guest archive: $n"; cmp "$TMP/$n.vmarc" "$ref" | head -3; fails=$((fails + 1)); fi
+    [ ! -e "$TMP/$n" ] && echo "ok   ... only OUT.vmarc is written, no MODULE: $n" \
+        || { echo "FAIL --pack wrote $TMP/$n"; fails=$((fails + 1)); }
+    vm_ok "reader on the writer's output: $n" $VM check "$TMP/$n.vmarc"
+}
+RT="$FIX/rc12/rc12.text"
+"$LD" --cms-module -o "$TMP/rc12.pk.module" "$RT" || fails=$((fails + 1))
+pack_case pktext "$VA/pktext.vmarc" RC12.TEXT="$RT"
+pack_case pkmix  "$VA/pkmix.vmarc"  RC12.TEXT="$RT" RC12.MODULE="$TMP/rc12.pk.module"
+pack_case pkrc12 "$VA/rc12.vmarc"   rc12.module="$TMP/rc12.pk.module"
+pack_case pkadm  "$VA/admain.vmarc" ADMAIN.MODULE="$TMP/admain.plain"
+pack_case pkbig  "$VA/big.vmarc"    BIG.MODULE="$TMP/big.plain"
+pack_case pkhuge "$VA/huge.vmarc"   HUGE.MODULE="$TMP/huge.plain"
+
+# the guest's archives through the reader; the writer's pkmix through the reader again
+vm_ok "reader: guest pktext"  $VM check "$VA/pktext.vmarc"
+vm_ok "reader: guest pkmix"   $VM check "$VA/pkmix.vmarc"
+vm_ok "model writer = guest: pktext (RC12 TEXT, F 80)" $VM model "$VA/pktext.vmarc" "$VA/pktext.recs"
+$VM list "$VA/pkmix.vmarc" > "$TMP/pkmix.list"
+$VM list "$TMP/pkmix.vmarc" | cmp -s - "$TMP/pkmix.list" \
+    && echo "ok   reader: the writer's pkmix lists as the guest's" \
+    || { echo "FAIL reader: pkmix lists differently"; fails=$((fails + 1)); }
+grep -q '^RC12     TEXT     A1  F    80  3 records  240 bytes ' "$TMP/pkmix.list" \
+    && grep -q '^RC12     MODULE   A1  V    80  3 records  148 bytes ' "$TMP/pkmix.list" \
+    && echo "ok   pkmix: RC12 TEXT (F 80, 3 records) then RC12 MODULE (V, 3 records)" \
+    || { echo "FAIL pkmix members: $(cat "$TMP/pkmix.list")"; fails=$((fails + 1)); }
+$VM recs "$TMP/pkmix.vmarc" | grep -v '^#' > "$TMP/pkmix.arcrecs"
+$VM recs "$VA/pkmix.vmarc" | grep -v '^#' | cmp -s - "$TMP/pkmix.arcrecs" \
+    && echo "ok   reader: the records of the writer's pkmix are the guest's" \
+    || { echo "FAIL records of pkmix differ"; fails=$((fails + 1)); }
+for n in pktext pkmix; do
+    $VM fromdump "$VA/$n.dump" -o "$TMP/$n.fromdump" && cmp -s "$TMP/$n.fromdump" "$VA/$n.vmarc" \
+        && echo "ok   punch capture -> archive: $n" \
+        || { echo "FAIL punch capture -> archive: $n"; fails=$((fails + 1)); }
+done
+# the archive the guest unpacked (roundtrip-pack.log) is the one ld370 writes
+cmp -s "$TMP/pkmix.vmarc" "$VA/pkmix.vmarc" && grep -q '^Ready(00012);' "$VA/roundtrip-pack.log" \
+    && grep -q '^RC12     TEXT     A1. Bytes in=     320, bytes out=     240' "$VA/roundtrip-pack.log" \
+    && echo "ok   round trip log: the guest unpacked this archive, the MODULE and the TEXT ran (RC 12)" \
+    || { echo "FAIL round trip log"; fails=$((fails + 1)); }
+
+# two MODULEs from ld370 against the model writer (no guest archive of this pair)
+LDDATE=26336 LDTIME=100800 "$LD" --cms-module --pack -vmarc -o "$TMP/pk2m" RC12.MODULE="$TMP/rc12.pk.module" ADMAIN.MODULE="$TMP/admain.plain" \
+    || fails=$((fails + 1))
+vm_ok "model writer = ld370 --pack: two MODULEs" $VM model "$TMP/pk2m.vmarc" "$FIX/rc12/oracle/rc12.module.recs" "$FIX/adcon/oracle/admain.module.recs"
+
+# a MODULE of two records (header and image, no loader table: --genmod nomap) is packed, record by record
+python3 -c "import sys; sys.stdout.buffer.write((b'\\0\\x50' + b'A' * 80) * 2)" > "$TMP/pk.two.module"
+LDDATE=26336 LDTIME=100800 "$LD" --cms-module --pack -vmarc -o "$TMP/pk2r" X.MODULE="$TMP/pk.two.module" || fails=$((fails + 1))
+$VM list "$TMP/pk2r.vmarc" | grep -q '^X        MODULE   A1  V    80  2 records  160 bytes ' && $VM check "$TMP/pk2r.vmarc" >/dev/null \
+    && echo "ok   a MODULE of two records (header and image) is packed" \
+    || { echo "FAIL two-record MODULE: $($VM list "$TMP/pk2r.vmarc")"; fails=$((fails + 1)); }
+
+# a MODULE member whose name is not the one of its file, a lower-case id, the order of the operands
+LDDATE=26336 LDTIME=100800 "$LD" --cms-module --pack -vmarc -o "$TMP/pkord" rc12.Module="$TMP/rc12.pk.module" rc12.text="$RT" || fails=$((fails + 1))
+$VM list "$TMP/pkord.vmarc" | sed -n '1p' | grep -q '^RC12     MODULE' && $VM list "$TMP/pkord.vmarc" | sed -n '2p' | grep -q '^RC12     TEXT' \
+    && echo "ok   operands are kept in order; id folded to upper case" \
+    || { echo "FAIL operand order: $($VM list "$TMP/pkord.vmarc")"; fails=$((fails + 1)); }
+
+# without -vmarc nothing about --cms-module changes: --pack is still refused (existing test above)
+# refusals: rc 2 (rc 1 for a file that cannot be read or written), and no archive is left behind
+packfail() {   # packfail "what" RC cmd... ; OUT must not exist afterwards
+    local what="$1" want="$2"; shift 2
+    rm -f "$TMP/pkf.vmarc" "$TMP/pkf"
+    expect "$what" "$want" "$@"
+    [ ! -e "$TMP/pkf.vmarc" ] && [ ! -e "$TMP/pkf" ] || { echo "FAIL $what: left a file behind"; fails=$((fails + 1)); }
+}
+PK="$LD --cms-module --pack -vmarc -o $TMP/pkf"
+head -c 100 "$RT" > "$TMP/pk.short.text"
+: > "$TMP/pk.empty"
+head -c 100 "$TMP/rc12.pk.module" > "$TMP/pk.cut.module"
+printf '\000\000\000\000' > "$TMP/pk.emptyrec.module"
+python3 -c "import sys; sys.stdout.buffer.write(b'\\0\\x50' + b'A' * 80)" > "$TMP/pk.one.module"
+python3 -c "import sys; sys.stdout.buffer.write((b'\\0\\x28' + b'A' * 40) * 3)" > "$TMP/pk.first40.module"
+packfail "--pack without members"                 2 $PK
+packfail "a MODULE of one record"                 2 $PK RC12.MODULE="$TMP/pk.one.module"
+packfail "a MODULE whose first record is not 80 bytes" 2 $PK RC12.MODULE="$TMP/pk.first40.module"
+packfail "member without ="                       2 $PK RC12.TEXT
+packfail "member with an empty file name"         2 $PK RC12.TEXT=
+packfail "member without a file type"             2 $PK RC12="$RT"
+packfail "file type EXEC"                         2 $PK RC12.EXEC="$RT"
+packfail "file name of 9 characters"              2 $PK ABCDEFGHI.TEXT="$RT"
+packfail "file name with #"                       2 $PK 'A#B.TEXT'="$RT"
+packfail "FN.FT named twice"                      2 $PK RC12.TEXT="$RT" rc12.Text="$RT"
+packfail "TEXT of 100 bytes"                      2 $PK RC12.TEXT="$TMP/pk.short.text"
+packfail "empty TEXT"                             2 $PK RC12.TEXT="$TMP/pk.empty"
+packfail "a TEXT deck given as MODULE"            2 $PK RC12.MODULE="$RT"
+packfail "a MODULE cut short"                     2 $PK RC12.MODULE="$TMP/pk.cut.module"
+packfail "a MODULE with an empty record"          2 $PK RC12.MODULE="$TMP/pk.emptyrec.module"
+packfail "a bad second member leaves no archive"  2 $PK RC12.TEXT="$RT" X.TEXT="$TMP/pk.short.text"
+packfail "a missing file"                         1 $PK RC12.TEXT="$RT" X.TEXT="$TMP/pk.nosuchfile"
+packfail "an invalid LDDATE"                      2 env LDDATE=26000 $PK RC12.TEXT="$RT"
+packfail "an invalid LDTIME"                      2 env LDTIME=250000 $PK RC12.TEXT="$RT"
+packfail "--name does not apply to --pack"        2 $PK --name FOO RC12.TEXT="$RT"
+packfail "--entry does not apply to --pack"       2 $PK --entry FOO RC12.TEXT="$RT"
+packfail "--load-address does not apply to --pack" 2 $PK --load-address 30000 RC12.TEXT="$RT"
+packfail "--allow-unresolved does not apply to --pack" 2 $PK --allow-unresolved RC12.TEXT="$RT"
+packfail "--genmod does not apply to --pack"      2 $PK --genmod nomap RC12.TEXT="$RT"
+packfail "--cms-load does not apply to --pack"    2 $PK --cms-load noauto RC12.TEXT="$RT"
+packfail "--pack under --cms-module needs -vmarc" 2 "$LD" --cms-module --pack -o "$TMP/pkf" RC12.TEXT="$RT"
+packfail "--pack -vmarc needs --cms-module"       2 "$LD" --pack -vmarc -o "$TMP/pkf" RC12.TEXT="$RT"
+expect "an unwritable archive path fails (pack)"  1 "$LD" --cms-module --pack -vmarc -o "$TMP/nodir/x" RC12.TEXT="$RT"
+mkdir -p "$TMP/pkdir.vmarc"
+expect "an archive path that is a directory fails (pack)" 1 "$LD" --cms-module --pack -vmarc -o "$TMP/pkdir" RC12.TEXT="$RT"
 
 # the reader refuses what it cannot read, naming the member and the byte; the guest's own
 # LZW and S2 archives (byte 9 = X'00') are the fixtures
