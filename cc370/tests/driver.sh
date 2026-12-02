@@ -226,5 +226,10 @@ else bad "cms-flo-link: rc $rc: $(head -1 "$WORK/d")"; fi
 "$CC" -mcms -flinker-output=xmit -c "$WORK/a.c" -o "$WORK/cx.o" >"$WORK/d" 2>&1; rc=$?
 if [ $rc -eq 0 ] && [ -s "$WORK/cx.o" ]; then ok "cms-flo-c: -c writes no module, so nothing to refuse"
 else bad "cms-flo-c: rc $rc: $(head -1 "$WORK/d")"; fi
+for m in -M -MM; do
+    "$CC" -mcms -flinker-output=xmit $m "$WORK/a.c" >"$WORK/d" 2>&1; rc=$?
+    if [ $rc -eq 0 ] && ! grep -q 'does not support' "$WORK/d"; then ok "cms-flo$m: $m does not link, so nothing to refuse"
+    else bad "cms-flo$m: rc $rc: $(head -1 "$WORK/d")"; fi
+done
 
 exit $fail

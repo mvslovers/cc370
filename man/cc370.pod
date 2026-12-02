@@ -138,7 +138,7 @@ for you: name GCCLIB's F<GCCLIB.txtlib> on the command line, after your objects.
 B<-flinker-output=xmit> and B<-flinker-output=iebcopy> are refused under
 B<-mcms> when the command links: the driver prints a message naming both
 options, runs no tool and ends with return code 1. Use B<-Wl,-vmarc>
-(B<ld370(1)>) for the transport file. B<-c>, B<-S> and B<-E> do not refuse.
+(B<ld370(1)>) for the transport file. B<-c>, B<-S>, B<-E>, B<-M> and B<-MM> do not refuse.
 B<-print-libgcc-file-name> names the CMS runtime library under B<-mcms>, but
 B<-print-file-name=libcc370rt.a> still names the MVS one.
 

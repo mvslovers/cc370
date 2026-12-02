@@ -74,7 +74,7 @@ Boston, MA 02111-1307, USA.  */
    so the refusal sits in the first spec of each kind of input: CC1_SPEC (a C
    source or .S, ahead of cc1/cpp), ASM_SPEC (a .s, ahead of as370) and
    LINK_SPEC (objects only, ahead of ld370).  */
-#define CMS_NO_TRANSPORT_SPEC "%{!c:%{!S:%{!E:%{flinker-output=xmit|flinker-output=iebcopy:%e-mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc to write a VMARC transport file\n}}}}"
+#define CMS_NO_TRANSPORT_SPEC "%{!c:%{!S:%{!E:%{!M:%{!MM:%{flinker-output=xmit|flinker-output=iebcopy:%e-mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc to write a VMARC transport file\n}}}}}}"
 /* -flinker-output=TYPE picks the MVS transport wrapper ld370 ALSO emits beside the
    load-module member: xmit (TSO TRANSMIT/NETDATA) -> OUT.xmit, iebcopy (unloaded
    PDS) -> OUT.iebcopy.  Default (no flag) = just the member. */

@@ -757,7 +757,7 @@ with return code 1 and writes no file:
 cc370: -mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc to write a VMARC transport file
 ```
 
-#cmd("-c"), #cmd("-S") and #cmd("-E") write no module, so they do not refuse.
+#cmd("-c"), #cmd("-S"), #cmd("-E"), #cmd("-M") and #cmd("-MM") write no module, so they do not refuse.
 #cmd("-print-libgcc-file-name") names #cmd("cms/lib/libcc370rt.a") under
 #cmd("-mcms"), but #cmd("-print-file-name=libcc370rt.a") still names the
 library for MVS.
