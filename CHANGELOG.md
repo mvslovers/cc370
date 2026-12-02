@@ -34,6 +34,18 @@ neither number is mistaken for the other.
   `$ + - : _`; `#` and `@` are refused although UNPACK takes them, because
   the console cannot type them. Format, measurements and the fixtures:
   `internals/vmarc-format.md`, `ld370/tests/cms/fixtures/vmarc/`.
+- **`ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE...`: pack files into a
+  VMARC archive** (#969). No link: each operand becomes one member `FN FT A1`
+  of `OUT.vmarc` (method STORE). `FT` is `MODULE` (a `--cms-module` output,
+  copied record by record) or `TEXT` (an F 80 file, its size a multiple of
+  80); any other type is refused, as is a file that is not what its type says.
+  All files are checked before the archive is opened, so a refused operand
+  leaves no archive. The archives are byte-identical to the guest's
+  `VMARC PACK ... (STORE` / `(APPEND` for a TEXT member, a TEXT and a MODULE
+  member, and the four MODULEs of `-vmarc` (VM/370 Community Edition V1
+  R1.2); the guest unpacked the archive and the TEXT and the MODULE ran. The
+  MVS side is unchanged: without `-vmarc`, `--pack` is still refused under
+  `--cms-module`.
 - **`ld370 --cms-module`: write a VM/370 CMS MODULE** (#957). The object decks
   that `ld370` links for MVS can now be linked into a CMS MODULE file instead,
   the file that `LOAD` and `GENMOD` write on VM/370, so a CMS program can be
@@ -98,6 +110,11 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
+- **`ld370 --cms-module -vmarc` with an invalid `LDDATE` or `LDTIME`** (#969)
+  returned RC 2 but left an empty `OUT` and `OUT.vmarc` behind. The date is
+  now resolved before any output file is opened, so nothing is written.
+  `LDDATE=26366` (day 366 of a common year) is accepted and written as
+  `26/12/31`, the clamp `-xmit` applies too; this is documented now.
 - **`cc370`: a `short` result is compared as a `short`** (#960). The code
   generator keeps a `short` in a 32-bit register sign-extended and compares
   the whole register, but an addition, subtraction, negation, absolute value or

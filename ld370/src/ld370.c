@@ -2300,17 +2300,16 @@ static int cms_valid_name(const char *name)
     return 1;
 }
 
-/* the member head; recfm is 'F' or 'V', lrecl the longest record */
+/* the member head; recfm is 'F' or 'V', lrecl the longest record, c the date of the
+ * member (resolved by the caller before any file is opened) */
 static int vmarc_begin(struct vmarc *v, const char *fn, const char *ft, const char *fm,
-                       long lrecl, int recfm)
+                       long lrecl, int recfm, const struct ldclock *c)
 {
     unsigned char h[38];
-    struct ldclock c;
     const char *fld[3]; int wid[3] = { 8, 8, 2 }, off[3] = { 10, 18, 26 }, k;
     size_t i;
 
     fld[0] = fn; fld[1] = ft; fld[2] = fm;
-    ld_clock(&c, "the VMARC member date");
     memset(h, 0x40, sizeof h);
     memcpy(h, "\x7A\xC3\xC6\xC6", 4);                       /* ":CFF" */
     h[8] = 0x01; h[9] = 0x01;                                 /* observed constants; 01 = STORE */
@@ -2321,8 +2320,8 @@ static int vmarc_begin(struct vmarc *v, const char *fn, const char *ft, const ch
         }
     mvs_put16(h + 28, (int)lrecl);
 #define BCD(x) ((unsigned char)((((x) / 10) << 4) | ((x) % 10)))
-    h[30] = BCD(c.yy % 100); h[31] = BCD(c.mo); h[32] = BCD(c.dd);
-    h[33] = BCD(c.hh); h[34] = BCD(c.mi); h[35] = BCD(c.ss);
+    h[30] = BCD(c->yy % 100); h[31] = BCD(c->mo); h[32] = BCD(c->dd);
+    h[33] = BCD(c->hh); h[34] = BCD(c->mi); h[35] = BCD(c->ss);
 #undef BCD
     h[36] = mvs_a2e(recfm);
     h[37] = 0x60;                                             /* observed constant for STORE */
@@ -2392,7 +2391,7 @@ static int cms_entry_addr(const char *entryname, long entry_rel, long *addr, int
 }
 
 static int write_cms_module(const char *path, const char *entryname, long entry_rel, long modlen,
-                            const char *vmarc_path, const char *vmarc_fn)
+                            const char *vmarc_path, const char *vmarc_fn, const struct ldclock *vclock)
 {
     unsigned char hdr[80], *tab = NULL;
     struct tent { unsigned char name[8]; int pcg; } *nm = NULL;   /* pcg: gsym of a PC item, else -1 */
@@ -2498,7 +2497,7 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
         sk.va = &va;
         lrecl = tablen > 80 ? tablen : 80;                      /* the records: header, image chunks, table */
         if (lrecl < (modlen > 65535 ? 65535 : modlen)) lrecl = modlen > 65535 ? 65535 : modlen;
-        if (vmarc_begin(&va, vmarc_fn, "MODULE", "A1", lrecl, 'V')) goto vwerr;
+        if (vmarc_begin(&va, vmarc_fn, "MODULE", "A1", lrecl, 'V', vclock)) goto vwerr;
     }
     if ((r = cms_put_rec(&sk, hdr, sizeof hdr))) goto recerr;
     for (p = 0; p < modlen; p += 65535)
@@ -2528,6 +2527,205 @@ done:
     return rc;
 }
 
+/* ---- --cms-module --pack -vmarc: host files into one VMARC archive.  Each operand is
+ * FN.FT=FILE.  FT MODULE: FILE is a MODULE as --cms-module writes it (2-byte length +
+ * record), copied record by record, RECFM V.  FT TEXT: FILE is an object deck, a whole
+ * number of 80-byte cards, RECFM F.  Every input is read through once to check it and to
+ * find its longest record (the LRECL in the member head) before anything is written; the
+ * second pass copies it.  A failure after the archive is opened removes the archive. ---- */
+
+struct vpmem {
+    char fn[9], ft[9];
+    const char *file;
+    int text;                   /* FT TEXT (F 80), else MODULE (V) */
+    long lrecl;                 /* the longest record */
+};
+
+static void vp_upper(char *d, const char *s, size_t n)
+{
+    size_t i;
+    for (i = 0; i < n; i++) d[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 'a' + 'A') : s[i];
+    d[n] = '\0';
+}
+
+/* FN.FT=FILE; 0, or 2 with the message printed */
+static int vp_parse(struct vpmem *m, const char *spec)
+{
+    const char *eq = strchr(spec, '='), *dot;
+    char id[64];
+    size_t idn;
+
+    if (!eq || eq == spec || !eq[1]) {
+        fprintf(stderr, "ld370: --pack -vmarc: '%s' is not FN.FT=FILE\n", spec);
+        return 2;
+    }
+    idn = (size_t)(eq - spec);
+    dot = idn < sizeof id ? memchr(spec, '.', idn) : NULL;
+    if (!dot) {
+        fprintf(stderr, "ld370: --pack -vmarc: '%s' is not FN.FT=FILE (the file id is a name, a period, a type)\n", spec);
+        return 2;
+    }
+    memcpy(id, spec, idn); id[idn] = '\0';
+    id[dot - spec] = '\0';
+    if (!cms_valid_name(id)) {
+        fprintf(stderr, "ld370: --pack -vmarc: '%s' is not a CMS file name (1-8 characters: letters, digits, "
+                        "$ + - : _)\n", id);
+        return 2;
+    }
+    vp_upper(m->fn, id, strlen(id));
+    if (strlen(id + (dot - spec) + 1) > 8) m->ft[0] = '\0';          /* too long to be a type below */
+    else vp_upper(m->ft, id + (dot - spec) + 1, strlen(id + (dot - spec) + 1));
+    if (!strcmp(m->ft, "TEXT")) m->text = 1;
+    else if (!strcmp(m->ft, "MODULE")) m->text = 0;
+    else {
+        fprintf(stderr, "ld370: --pack -vmarc: the file type of '%.*s' is not supported (MODULE or TEXT)\n",
+                (int)idn, spec);
+        return 2;
+    }
+    m->file = eq + 1;
+    m->lrecl = 0;
+    return 0;
+}
+
+/* 1 after a read error, with the message printed */
+static int vp_rderr(const char *file)
+{
+    fprintf(stderr, "ld370: cannot read %s: %s\n", file, strerror(errno));
+    return 1;
+}
+
+static int vp_changed(const char *file)
+{
+    fprintf(stderr, "ld370: %s changed while it was read\n", file);
+    return 1;
+}
+
+/* read one input through: sets m->lrecl.  0, 1 (cannot read) or 2 (refused, message printed). */
+static int vp_check(struct vpmem *m, unsigned char *buf)
+{
+    FILE *f = fopen(m->file, "rb");
+    long nrec = 0, first = 0, n = 0;
+    int rc = 0;
+    size_t k;
+
+    if (!f) { fprintf(stderr, "ld370: cannot open %s: %s\n", m->file, strerror(errno)); return 1; }
+    if (m->text) {
+        while ((k = fread(buf, 1, 4096, f)) > 0) n += (long)k;
+        if (ferror(f)) rc = vp_rderr(m->file);
+        else if (n == 0 || n % 80) {
+            fprintf(stderr, "ld370: --pack -vmarc: %s is %ld bytes, not a whole number of 80-byte cards "
+                            "(%s.%s is an F 80 file)\n", m->file, n, m->fn, m->ft);
+            rc = 2;
+        }
+        m->lrecl = 80;
+    } else {
+        for (;;) {
+            unsigned char l[2];
+            k = fread(l, 1, 2, f);
+            if (k == 0 && !ferror(f)) break;
+            if (ferror(f)) { rc = vp_rderr(m->file); break; }
+            if (k != 2) {
+                fprintf(stderr, "ld370: --pack -vmarc: %s ends inside the length of record %ld; it is not a "
+                                "MODULE (--cms-module output)\n", m->file, nrec + 1);
+                rc = 2; break;
+            }
+            n = (l[0] << 8) | l[1];
+            if (n == 0) {
+                fprintf(stderr, "ld370: --pack -vmarc: %s has an empty record (record %ld); VMARC cannot hold one\n",
+                        m->file, nrec + 1);
+                rc = 2; break;
+            }
+            k = fread(buf, 1, (size_t)n, f);
+            if (ferror(f)) { rc = vp_rderr(m->file); break; }
+            if (k != (size_t)n) {
+                fprintf(stderr, "ld370: --pack -vmarc: %s ends inside record %ld; it is not a MODULE "
+                                "(--cms-module output)\n", m->file, nrec + 1);
+                rc = 2; break;
+            }
+            if (++nrec == 1) first = n;
+            if (n > m->lrecl) m->lrecl = n;
+        }
+        if (!rc && (nrec < 3 || first != 80)) {
+            fprintf(stderr, "ld370: --pack -vmarc: %s is not a MODULE (--cms-module output): it holds the "
+                            "80-byte header record, the image and the loader table\n", m->file);
+            rc = 2;
+        }
+    }
+    fclose(f);
+    return rc;
+}
+
+/* the records of one checked input into the archive; 0, 1 (input) or 3 (archive write) */
+static int vp_copy(struct vmarc *v, const struct vpmem *m, unsigned char *buf)
+{
+    FILE *f = fopen(m->file, "rb");
+    int rc = 0;
+
+    if (!f) { fprintf(stderr, "ld370: cannot open %s: %s\n", m->file, strerror(errno)); return 1; }
+    for (;;) {
+        unsigned char l[2];
+        long n;
+        if (m->text) {
+            size_t k = fread(buf, 1, 80, f);
+            if (k == 0 && !ferror(f)) break;
+            if (k != 80) { rc = ferror(f) ? vp_rderr(m->file) : vp_changed(m->file); break; }
+            n = 80;
+        } else {
+            size_t k = fread(l, 1, 2, f);
+            if (k == 0 && !ferror(f)) break;
+            n = k == 2 ? (l[0] << 8) | l[1] : 0;
+            if (n == 0 || fread(buf, 1, (size_t)n, f) != (size_t)n) {
+                rc = ferror(f) ? vp_rderr(m->file) : vp_changed(m->file);
+                break;
+            }
+        }
+        mvs_put16(l, (int)n);
+        if (vmarc_bytes(v, l, 2) || vmarc_bytes(v, buf, n)) { rc = 3; break; }
+    }
+    fclose(f);
+    return rc;
+}
+
+/* spec: n operands FN.FT=FILE.  0, 1 (I/O) or 2 (refused: usage or input), messages printed */
+static int write_vmarc_pack(const char *path, char **spec, int n, const struct ldclock *clk)
+{
+    struct vpmem *m = calloc((size_t)n, sizeof *m);
+    unsigned char *buf = malloc(65535);
+    struct vmarc v;
+    int i, j, rc = 0, opened = 0;
+
+    v.f = NULL; v.fill = 0;
+    if (!m || !buf) { fprintf(stderr, "ld370: out of memory\n"); rc = 1; goto done; }
+    for (i = 0; i < n; i++) if ((rc = vp_parse(&m[i], spec[i]))) goto done;
+    for (i = 0; i < n; i++)
+        for (j = 0; j < i; j++)
+            if (!strcmp(m[i].fn, m[j].fn) && !strcmp(m[i].ft, m[j].ft)) {
+                fprintf(stderr, "ld370: --pack -vmarc: the file %s %s A1 is named twice\n", m[i].fn, m[i].ft);
+                rc = 2; goto done;
+            }
+    for (i = 0; i < n; i++) if ((rc = vp_check(&m[i], buf))) goto done;
+
+    v.f = fopen(path, "wb");
+    if (!v.f) { fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno)); rc = 1; goto done; }
+    opened = 1;
+    for (i = 0; i < n; i++) {
+        int r = vmarc_begin(&v, m[i].fn, m[i].ft, "A1", m[i].lrecl, m[i].text ? 'F' : 'V', clk) ? 3 : 0;
+        if (!r) r = vp_copy(&v, &m[i], buf);
+        if (!r && vmarc_end(&v)) r = 3;
+        if (r) {
+            if (r == 3) fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno));
+            rc = 1; goto done;
+        }
+    }
+    if (fclose(v.f)) { v.f = NULL; fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno)); rc = 1; goto done; }
+    v.f = NULL;
+done:
+    if (v.f) fclose(v.f);
+    if (rc && opened) remove(path);          /* no half archive stays behind */
+    free(m); free(buf);
+    return rc;
+}
+
 static void usage(FILE *f)
 {
     fprintf(f,
@@ -2544,6 +2742,10 @@ static void usage(FILE *f)
                 "         for the load address, default 20000.  Refuses what it cannot write.\n"
                 "         -vmarc also writes OUT.vmarc, the MODULE as the VMARC archive (method\n"
                 "         STORE) of the file FN MODULE A1; FN is --name, default the -o name.\n"
+                "       ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE [FN.FT=FILE ...]\n"
+                "         no link: packs the files into OUT.vmarc, a VMARC archive (STORE), one\n"
+                "         member FN FT A1 each.  FT is MODULE (a --cms-module output, copied\n"
+                "         record by record) or TEXT (an F 80 file: its size is a multiple of 80).\n"
                 "       ld370 --version | -V\n"
                 "         print the toolchain version and the commit it was built from.\n"
                 "       ld370 --help | -h\n"
@@ -2656,6 +2858,7 @@ int main(int argc, char **argv)
     char xmitbuf[2048], unlbuf[2048];            /* derived <out>.xmit / <out>.iebcopy names */
     char vmarcbuf[2048];                         /* derived <out>.vmarc name */
     const char *vmarc_fn = NULL;                 /* the file name in the archive */
+    struct ldclock vclock;                       /* the member date, resolved before any output is opened */
     const char *link_input = NULL;               /* first object/archive/-l/-L: refused with --pack (#894) */
     FILE *f;
 
@@ -2758,7 +2961,7 @@ int main(int argc, char **argv)
     if (cms_module) {
         const struct { const char *name; int set; } not_for_cms[] = {
             { "--map", mapfile != NULL }, { "--dsn", dsn != NULL }, { "--name", mname != NULL && !want_vmarc },
-            { "--pack", pack_mode != 0 }, { "-xmit", want_xmit != 0 }, { "-iebcopy", want_unload != 0 },
+            { "--pack", pack_mode != 0 && !want_vmarc }, { "-xmit", want_xmit != 0 }, { "-iebcopy", want_unload != 0 },
             { "--alias", naliasv != 0 }, { "--xref", want_xref != 0 }, { "--sparse-text", sparse_text != 0 },
             { "--ac", ac_given != 0 }, { "--rent", set_rent != 0 }, { "--norent", no_rent != 0 },
             { "--reus", set_reus != 0 }, { "--noreus", no_reus != 0 }, { "--refr", set_refr != 0 },
@@ -2773,6 +2976,20 @@ int main(int argc, char **argv)
             return 2;
         }
         if (!outfile) { fprintf(stderr, "ld370: --cms-module needs -o OUT\n"); return 2; }
+        if (pack_mode) {
+            const struct { const char *name; int set; } not_for_pack[] = {
+                { "--name", mname != NULL }, { "--entry", entryname != NULL }, { "--include", ninc != 0 },
+                { "--load-address", cms_load_given != 0 }, { "--allow-unresolved", allow_unresolved != 0 },
+            };
+            size_t nb;
+            for (nb = 0; nb < sizeof not_for_pack / sizeof *not_for_pack; nb++)
+                if (not_for_pack[nb].set) {
+                    fprintf(stderr, "ld370: %s is a link option and does not apply to --pack\n", not_for_pack[nb].name);
+                    return 2;
+                }
+            ld_clock(&vclock, "the VMARC member date");
+            return write_vmarc_pack(with_suffix(vmarcbuf, sizeof vmarcbuf, outfile, ".vmarc"), packspec, npack, &vclock);
+        }
         if (want_vmarc) {
             vmarc_fn = mname ? mname : member_from_out(outfile);
             if (!cms_valid_name(vmarc_fn)) {
@@ -2780,6 +2997,7 @@ int main(int argc, char **argv)
                                 "$ + - : _)\n", vmarc_fn);
                 return 2;
             }
+            ld_clock(&vclock, "the VMARC member date");   /* a bad LDDATE/LDTIME ends here, before a file is opened */
         }
     }
     if (!dsn) dsn = "IBMUSER.HOST.LOAD";       /* INM_DSNAM default; RECEIVE DA(...) overrides */
@@ -3369,7 +3587,7 @@ int main(int argc, char **argv)
         long entry_rel = entryname ? entry_addr : 0;
         return write_cms_module(outfile, entryname, entry_rel, modlen,
                                 want_vmarc ? with_suffix(vmarcbuf, sizeof vmarcbuf, outfile, ".vmarc") : NULL,
-                                vmarc_fn);
+                                vmarc_fn, &vclock);
     }
 
     /* --- emit: CESD (composite ESD), <= 15 entries (240 bytes) per record like

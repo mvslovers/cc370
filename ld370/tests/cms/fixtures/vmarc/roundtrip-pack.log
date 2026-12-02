@@ -1,0 +1,35 @@
+>> erase rc12 * a
+Ready; T=0.01/0.01 10:09:06
+>> disk load
+RDR FILE 1214 HAS BEEN READ
+LDPACK   VMARC    A1
+Ready; T=0.01/0.01 10:09:09
+>> vmarc list ldpack vmarc a
+RC12     TEXT     A1. Bytes in=     320, bytes out=       0 (     0%).
+RC12     MODULE   A1. Bytes in=     240, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 10:09:10
+>> vmarc unpack ldpack vmarc a
+RC12     TEXT     A1. Bytes in=     320, bytes out=     240 (    75%).
+RC12     MODULE   A1. Bytes in=     240, bytes out=     148 (    61%).
+Ready; T=0.01/0.01 10:09:11
+>> listfile rc12 * a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+RC12     TEXT     A1  F    80      3      1  12/02/26   10:08  MNT191
+RC12     MODULE   A1  V    80      3      1  12/02/26   10:08  MNT191
+Ready; T=0.01/0.01 10:09:12
+>> rc12
+Ready(00012); T=0.01/0.01 10:09:12
+>> erase rc12 module a
+Ready; T=0.01/0.01 10:12:16
+>> load rc12 (clear
+Ready; T=0.01/0.01 10:12:31
+>> genmod rc12x
+Ready; T=0.01/0.01 10:12:32
+>> rc12x
+Ready(00012); T=0.01/0.01 10:12:33
+>> cp spool pun class a
+Ready; T=0.01/0.01 10:12:34
+>> disk dump rc12 text a
+Ready; T=0.01/0.01 10:12:35
+>> cp close pun
+Ready; T=0.01/0.01 10:12:36
