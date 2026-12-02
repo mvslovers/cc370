@@ -1,0 +1,166 @@
+/* txtlib.c -- reader for a CMS TXTLIB.  See txtlib.h. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mvs370.h"
+#include "txtlib.h"
+
+#define REC 80
+#define PER_REC 6                           /* 12-byte directory entries in a record */
+
+static const unsigned char DMSLIB[6] = { 0xC4, 0xD4, 0xE2, 0xD3, 0xC9, 0xC2 };
+
+int txtlib_is(const unsigned char *d, long n)
+{
+    return n >= 6 && !memcmp(d, DMSLIB, 6);
+}
+
+static int fail(char *err, size_t errsz, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(err, errsz, fmt, ap);
+    va_end(ap);
+    return -1;
+}
+
+static void *grow(void *p, int *cap, int need, size_t size)
+{
+    int nc;
+    void *q;
+    if (need <= *cap) return p;
+    nc = *cap ? *cap * 2 : 64;
+    while (nc < need) nc *= 2;
+    q = realloc(p, (size_t)nc * size);
+    if (!q) { fprintf(stderr, "txtlib: out of memory\n"); exit(1); }
+    *cap = nc;
+    return q;
+}
+
+static int is_card(const unsigned char *r, unsigned c1, unsigned c2, unsigned c3)
+{
+    return r[0] == 0x02 && r[1] == c1 && r[2] == c2 && r[3] == c3;
+}
+
+void txtlib_close(struct txtlib *t)
+{
+    free(t->mem);
+    free(t->ent);
+    memset(t, 0, sizeof *t);
+}
+
+const unsigned char *txtlib_cards(const struct txtlib *t, int m, long *len)
+{
+    *len = (t->mem[m].last - t->mem[m].first + 1) * REC;
+    return t->rec + t->mem[m].first * REC;
+}
+
+/* the directory: entries, grouped into members by the record each names */
+static int read_directory(struct txtlib *t, long dir0, char *err, size_t errsz,
+                          int *memcap, int *entcap)
+{
+    long prev = 0, cur = 0, r;
+    int k;
+    for (r = dir0; r < t->nrec; r++) {
+        for (k = 0; k < PER_REC; k++) {
+            const unsigned char *e = t->rec + r * REC + k * 12;
+            long idx;
+            struct txtlib_entry *en;
+            if (!memcmp(e, "\0\0\0\0\0\0\0\0\0\0\0", 11) && !e[11]) break;      /* unused */
+            if (e[10] != 0x00 || e[11] != 0x80)
+                return fail(err, errsz, "directory entry '%s' (record %ld) has flag X'%02X%02X', not X'0080'",
+                            mvs_nm(e), r + 1, e[10], e[11]);
+            idx = mvs_be16(e + 8);
+            if (idx < 2 || idx > dir0)
+                return fail(err, errsz, "directory entry '%s' (record %ld) names record %ld, outside the members 2..%ld",
+                            mvs_nm(e), r + 1, idx, dir0);
+            if (idx != cur) {
+                struct txtlib_member *m;
+                if (idx < prev)
+                    return fail(err, errsz, "directory entry '%s' (record %ld) names record %ld, before the member at %ld: "
+                                "the directory is not in member order", mvs_nm(e), r + 1, idx, prev);
+                t->mem = grow(t->mem, memcap, t->nmem + 1, sizeof *t->mem);
+                m = &t->mem[t->nmem++];
+                strcpy(m->name, mvs_nm(e));
+                m->first = idx - 1;
+                m->last = -1;
+                prev = cur = idx;
+            }
+            t->ent = grow(t->ent, entcap, t->nent + 1, sizeof *t->ent);
+            en = &t->ent[t->nent++];
+            strcpy(en->name, mvs_nm(e));
+            en->member = t->nmem - 1;
+        }
+    }
+    return 0;
+}
+
+/* each member: cards up to END, then an LDT card and a record X'61FFFF61',
+ * and the next member (or the directory) at once */
+static int check_members(struct txtlib *t, long dir0, char *err, size_t errsz)
+{
+    int i;
+    if (!t->nmem) return fail(err, errsz, "the directory names no member");
+    if (t->mem[0].first != 1)
+        return fail(err, errsz, "record 2 is not the first member: the directory's first member is at record %ld",
+                    t->mem[0].first + 1);
+    for (i = 0; i < t->nmem; i++) {
+        struct txtlib_member *m = &t->mem[i];
+        long r = m->first, next = i + 1 < t->nmem ? t->mem[i + 1].first : dir0;
+        while (r < dir0 && !is_card(t->rec + r * REC, 0xC5, 0xD5, 0xC4)) {     /* END */
+            if (t->rec[r * REC] != 0x02)
+                return fail(err, errsz, "member %s: record %ld is not a card", m->name, r + 1);
+            r++;
+        }
+        if (r >= dir0) return fail(err, errsz, "member %s: no END card before the directory", m->name);
+        m->last = r;
+        if (r + 2 >= t->nrec || !is_card(t->rec + (r + 1) * REC, 0xD3, 0xC4, 0xE3)        /* LDT */
+            || memcmp(t->rec + (r + 2) * REC, "\x61\xff\xff\x61", 4))
+            return fail(err, errsz, "member %s: the END card (record %ld) is not followed by an LDT card "
+                        "and a record X'61FFFF61'", m->name, r + 1);
+        if (r + 3 != next)
+            return fail(err, errsz, "member %s: %s at record %ld, not at the record after its trailer (%ld)",
+                        m->name, i + 1 < t->nmem ? "the next member starts" : "the directory starts",
+                        next + 1, r + 4);
+    }
+    return 0;
+}
+
+int txtlib_open(struct txtlib *t, const unsigned char *d, long n, char *err, size_t errsz)
+{
+    long first, dirrecs, dir0;
+    unsigned long hdr_bytes, hdr_recs;
+    int memcap = 0, entcap = 0;
+
+    memset(t, 0, sizeof *t);
+    if (!txtlib_is(d, n)) return fail(err, errsz, "no DMSLIB header record");
+    if (n % REC || n < 2 * REC)
+        return fail(err, errsz, "%ld bytes is not a whole number of 80-byte records", n);
+    t->rec = d;
+    t->nrec = n / REC;
+
+    first = mvs_be16(d + 6);
+    if (first < 2 || first > t->nrec)
+        return fail(err, errsz, "the header puts the directory at record %ld, outside 2..%ld", first, t->nrec);
+    dir0 = first - 1;
+    dirrecs = t->nrec - dir0;
+    hdr_bytes = mvs_be32(d + 8);
+    hdr_recs = mvs_be32(d + 12);
+    if (hdr_recs != (unsigned long)dirrecs)
+        return fail(err, errsz, "the header counts %lu directory records, the file has %ld from record %ld (truncated?)",
+                    hdr_recs, dirrecs, first);
+
+    if (read_directory(t, dir0, err, errsz, &memcap, &entcap) || check_members(t, dir0, err, errsz)) {
+        txtlib_close(t);
+        return -1;
+    }
+    if (hdr_bytes != 12UL * (unsigned long)t->nent) {
+        fail(err, errsz, "the header counts %lu directory bytes, the directory holds %d entries (%lu bytes)",
+             hdr_bytes, t->nent, 12UL * (unsigned long)t->nent);
+        txtlib_close(t);
+        return -1;
+    }
+    return 0;
+}

@@ -65,6 +65,8 @@ TOOLS   := as370/as370 ld370/ld370 ar370/ar370 file370/file370 xmit370/xmit370 c
 # shared format primitives (CP037 tables, CKD count field, NETDATA records)
 COMMON  := common/src/mvs370.c common/src/obj370.c
 COMMONH := common/include/mvs370.h common/include/obj370.h
+# the CMS TXTLIB reader: only ar370 and ld370 take a TXTLIB
+TXTLIB  := common/src/txtlib.c common/include/txtlib.h
 # version + commit, regenerated on every make but REWRITTEN only when either
 # changes, so a commit rebuilds what prints it and nothing else (mbt#59)
 VERHDR  := common/include/cc370-version.h
@@ -106,10 +108,10 @@ FORCE:
 tools: $(TOOLS)
 as370/as370: as370/src/as370.c as370/include/opc_table.h $(COMMON) $(COMMONH) $(VERHDR)
 	$(HOSTCC) $(CFLAGS) -Ias370/include -Icommon/include -o $@ as370/src/as370.c $(COMMON) $(HOST_LDFLAGS)
-ld370/ld370: ld370/src/ld370.c $(COMMON) $(COMMONH) $(VERHDR)
-	$(HOSTCC) $(CFLAGS) -Icommon/include -o $@ ld370/src/ld370.c $(COMMON) $(HOST_LDFLAGS)
-ar370/ar370: ar370/src/ar370.c $(COMMON) $(COMMONH) $(VERHDR)
-	$(HOSTCC) $(CFLAGS) -Icommon/include -o $@ ar370/src/ar370.c $(COMMON) $(HOST_LDFLAGS)
+ld370/ld370: ld370/src/ld370.c $(COMMON) $(COMMONH) $(TXTLIB) $(VERHDR)
+	$(HOSTCC) $(CFLAGS) -Icommon/include -o $@ ld370/src/ld370.c $(COMMON) common/src/txtlib.c $(HOST_LDFLAGS)
+ar370/ar370: ar370/src/ar370.c $(COMMON) $(COMMONH) $(TXTLIB) $(VERHDR)
+	$(HOSTCC) $(CFLAGS) -Icommon/include -o $@ ar370/src/ar370.c $(COMMON) common/src/txtlib.c $(HOST_LDFLAGS)
 file370/file370: file370/src/file370.c $(COMMON) $(COMMONH) $(VERHDR)
 	$(HOSTCC) $(CFLAGS) -Icommon/include -o $@ file370/src/file370.c $(COMMON) $(HOST_LDFLAGS)
 idrdump370/idrdump370: idrdump370/src/idrdump370.c $(COMMON) $(COMMONH) $(VERHDR)

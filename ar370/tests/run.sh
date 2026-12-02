@@ -86,5 +86,74 @@ grep -qx 'a - sym9.o' "$W/v.out" && [ ! -s "$W/nv.out" ] && cmp -s "$W/v.a" "$W/
     && ok "rcv names each member; the archive is unchanged" || bad "rcv: $(cat "$W/v.out")"
 "$AR" rcx "$W/x.a" "$W/sym9.o" 2>/dev/null; [ $? = 2 ] && ok "rcx is still an unknown operation" || bad "rcx accepted"
 
+# 9. a CMS TXTLIB (the GCCLIB TXTLIB of the VM/370 CE image, 251 directory entries in 26 members):
+#    t lists the entries, x writes each member as the TEXT deck txtlib.py split takes from it
+if command -v python3 >/dev/null 2>&1; then
+FIXD=ld370/tests/cms
+python3 $FIXD/diskdump.py raw $FIXD/fixtures/hello/oracle/gcclib.txtlib.dump -o "$W/GCCLIB.txtlib" \
+    && python3 $FIXD/txtlib.py split $FIXD/fixtures/hello/oracle/gcclib.txtlib.dump -o "$W/split" \
+    || { echo "cannot prepare the TXTLIB fixture"; exit 2; }
+"$AR" t "$W/GCCLIB.txtlib" > "$W/tl.t" 2>"$W/err"; r=$?
+nm=$(awk '/^members:/{f=1;next} /^directory:/{f=0} f' "$W/tl.t" | wc -l | tr -d ' ')
+ne=$(awk '/^directory:/{f=1;next} f' "$W/tl.t" | wc -l | tr -d ' ')
+[ $r = 0 ] && [ "$nm" = 26 ] && [ "$ne" = 251 ] && grep -qx 'directory: 251 entry(ies)' "$W/tl.t" \
+    && ok "t lists the TXTLIB: 26 members, 251 directory entries" || bad "TXTLIB t: rc $r, $nm members, $ne entries, $(cat "$W/err")"
+grep -qE '^  @@CSTART +CMSRUNT@$' "$W/tl.t" && grep -qE '^  CMSRUNT@ +4960 bytes$' "$W/tl.t" \
+    && ok "t pairs an entry with its member and gives the member's size" || bad "TXTLIB t: no @@CSTART line"
+mkdir "$W/xo"
+"$AR" x "$W/GCCLIB.txtlib" -o "$W/xo" 2>"$W/err"; r=$?
+[ $r = 0 ] && [ "$(ls "$W/xo" | wc -l | tr -d ' ')" = 26 ] && diff -r "$W/xo" "$W/split" >/dev/null \
+    && ok "x writes the 26 members, byte for byte as txtlib.py split does" || bad "TXTLIB x: rc $r, $(cat "$W/err")"
+mkdir "$W/xs"
+"$AR" xv "$W/GCCLIB.txtlib" -o "$W/xs" CMSRUNT@ STRING@@ > "$W/xv.out" 2>"$W/err"; r=$?
+[ $r = 0 ] && [ "$(ls "$W/xs")" = "CMSRUNT@.text
+STRING@@.text" ] && cmp -s "$W/xs/STRING@@.text" "$W/split/STRING@@.text" \
+    && grep -qx 'x - CMSRUNT@' "$W/xv.out" && grep -qx 'x - STRING@@' "$W/xv.out" \
+    && ok "x with member names writes only those; xv names each" || bad "TXTLIB x MEMBER: rc $r, $(cat "$W/err")"
+"$AR" x "$W/GCCLIB.txtlib" -o "$W/xo" NOSUCH 2>"$W/err"; r=$?
+[ $r = 1 ] && grep -q "no member NOSUCH" "$W/err" && ok "x of an unknown member is rc 1" || bad "x NOSUCH: rc $r, $(cat "$W/err")"
+"$AR" x "$W/liblong.a" -o "$W/xo" 2>"$W/err"; r=$?
+[ $r = 1 ] && grep -q "no DMSLIB header" "$W/err" && ok "x of an ar archive is refused, rc 1" || bad "x of an archive: rc $r, $(cat "$W/err")"
+
+# what does not fit the layout is refused with a reason, never read in part.  mut NAME PY-STATEMENTS
+# edits the records (d = bytearray of the file) and says how ar370 t and x must answer.
+mut() {   # mut NAME WANT-TEXT PY
+    python3 - "$W/GCCLIB.txtlib" "$W/mut.txtlib" "$3" <<'PY' || { bad "$1: cannot mutate"; return; }
+import sys
+d = bytearray(open(sys.argv[1], 'rb').read())
+first = int.from_bytes(d[6:8], 'big')          # first directory record, 1-based
+dirat = (first - 1) * 80                       # its offset
+exec(sys.argv[3])
+open(sys.argv[2], 'wb').write(d)
+PY
+    mkdir -p "$W/mx"; rm -f "$W/mx"/*
+    "$AR" t "$W/mut.txtlib" >"$W/mt.out" 2>"$W/mt.err"; rt=$?
+    "$AR" x "$W/mut.txtlib" -o "$W/mx" >/dev/null 2>"$W/mx.err"; rx=$?
+    if [ $rt = 1 ] && [ $rx = 1 ] && grep -q "$2" "$W/mt.err" && [ ! -s "$W/mt.out" ] && [ -z "$(ls "$W/mx")" ]; then
+        ok "$1: refused, rc 1 (t and x), nothing listed or written"
+    else bad "$1: t rc $rt, x rc $rx, $(cat "$W/mt.err")"; fi
+}
+mut "a truncated TXTLIB" "truncated" 'del d[-80:]'
+mut "a directory entry with flag X'0000'" "flag X'0000'" 'd[dirat + 10:dirat + 12] = b"\0\0"'
+mut "a member whose trailer record is wrong" "X'61FFFF61'" 'i = d.find(b"\x61\xff\xff\x61"); d[i + 1] = 0'
+mut "a member's END card replaced" "no END card\|not a card" 'i = d.find(b"\x02\xc5\xd5\xc4"); d[i] = 0'
+mut "a directory entry past the members" "outside the members" 'd[dirat + 8:dirat + 10] = (first + 5).to_bytes(2, "big")'
+mut "a header with the wrong directory count" "directory records" 'd[12:16] = (5).to_bytes(4, "big")'
+mut "a header with the wrong byte count" "directory bytes" 'd[8:12] = (12 * 250).to_bytes(4, "big")'
+python3 - "$W/GCCLIB.txtlib" "$W/path.txtlib" <<'PY'
+import sys
+d = bytearray(open(sys.argv[1], 'rb').read())
+d[(int.from_bytes(d[6:8], 'big') - 1) * 80] = 0x61            # first member's name starts with '/'
+open(sys.argv[2], 'wb').write(d)
+PY
+mkdir -p "$W/px"
+"$AR" x "$W/path.txtlib" -o "$W/px" 2>"$W/err"; r=$?
+[ $r = 1 ] && grep -q "not usable as a file name" "$W/err" && [ -z "$(ls "$W/px")" ] \
+    && ok "a member name that is a path is refused by x, nothing written" || bad "path name: rc $r, $(cat "$W/err")"
+head -c 79 "$W/GCCLIB.txtlib" > "$W/short.txtlib"
+"$AR" t "$W/short.txtlib" 2>"$W/err"; r=$?
+[ $r = 1 ] && grep -q "whole number of 80-byte records" "$W/err" && ok "a file that is not whole records is refused" || bad "79 bytes: rc $r, $(cat "$W/err")"
+else echo "skip: no python3 (TXTLIB cases)"; fi
+
 echo "ar370: $pass passed, $fail failed"
 [ $fail = 0 ]
