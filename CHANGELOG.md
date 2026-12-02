@@ -28,7 +28,8 @@ neither number is mistaken for the other.
   linked for (default `X'20000'`), `--entry` the entry point (otherwise the
   first END address, then the first TXT address); libraries are searched in
   the order of the CMS loader. Constructs the CMS loader does not take (common
-  areas, weak externals, subtracted address constants) are refused, never
+  areas, pseudo registers, weak externals, subtracted address constants) are
+  refused, never
   dropped. The result is identical, record for record, to the module the guest
   writes for the same decks (VM/370 Community Edition V1 R1.2: `rc12`,
   `adcon`, entry-point cases, large images and a C `hello` with the GCCLIB
