@@ -21,6 +21,20 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Added
+- **`ld370 --cms-module`: write a VM/370 CMS MODULE** (#957). The object decks
+  that `ld370` links for MVS can now be linked into a CMS MODULE file instead,
+  the file that `LOAD` and `GENMOD` write on VM/370, so a CMS program can be
+  cross-built on the host. `--load-address` sets the address the module is
+  linked for (default `X'20000'`), `--entry` the entry point (otherwise the
+  first END address, then the first TXT address); libraries are searched in
+  the order of the CMS loader. Constructs the CMS loader does not take (common
+  areas, weak externals, subtracted address constants) are refused, never
+  dropped. The result is identical, record for record, to the module the guest
+  writes for the same decks (VM/370 Community Edition V1 R1.2: `rc12`,
+  `adcon`, entry-point cases, large images and a C `hello` with the GCCLIB
+  runtime), and the modules ran on the guest. Not covered: TXTLIB input,
+  `MAP`/`ALL`, overlays. Format and measurements:
+  `internals/cms-module-format.md`.
 - **`xmit370`: object libraries and aliases** (#954). `xmit370 create
   --binary` takes every file as raw fixed-length records, without translation
   — the shape of a library of object decks for the linkage editor's `SYSLIB`;
