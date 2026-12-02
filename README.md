@@ -127,6 +127,7 @@ tests the compiler's version with the predefined `__CC370__`
 <prefix>/libexec/cc370/1.0.0/{as,ld,ar}     symlinks beside cc1; the driver's tooldir
 <prefix>/cc370/bin/{as370,ld370,ar370}      the real tool binaries
 <prefix>/cc370/{include,lib,macros}         the LIBC/370 sysroot (headers, libc.a, crtm.o, macros)
+<prefix>/cc370/macros/{mvs,cms}             CC/370's own prologue macros, one directory per target
 <prefix>/cc370/libc370/{include,lib,macros} optional: a LIBC/370 kept in its own tree and
                                             linked in here (Homebrew), searched after the above
 <prefix>/lib/cc370/1.0.0/                    empty: GCC's libsubdir, but required (see below)
@@ -147,7 +148,8 @@ the target name, from `-dumpmachine`).
 carries the C startup `@@CRT0` since 2.3.0), the nested startup `crtm.o` and the
 assembler macros all under `<prefix>/cc370/` (`include`, `lib`, `macros`); as370,
 whose real binary lives in `<prefix>/cc370/bin`, finds the macros via its
-`<exedir>/../macros` default. After that the toolchain is self-contained:
+`<exedir>/../macros` default (and the prologue macros of CC/370 itself in
+`<exedir>/../macros/mvs`). After that the toolchain is self-contained:
 
 ```sh
 make -C ../libc370 install                   # populate the sysroot once

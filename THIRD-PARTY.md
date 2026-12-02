@@ -39,7 +39,7 @@ Two details a reader should know:
 | What | the three assembler members every `.s` of cc370 starts with and calls |
 | Origin | libc370's `maclib/`. `PDPTOP` was written by Paul Edwards; `PDPPRLG` and `PDPEPIL` by Chris Langford and Dave Jones, August 2006. `PDPTOP` is unchanged. `PDPPRLG` and `PDPEPIL` were changed here: they write out the instructions of IBM's `SAVE` and `RETURN` instead of calling them |
 | Licence | public domain, as the header of each member states |
-| Path | `macros/pdptop.copy`, `macros/pdpprlg.macro`, `macros/pdpepil.macro`; shipped by `make install` |
+| Path | `macros/mvs/pdptop.copy`, `macros/mvs/pdpprlg.macro`, `macros/mvs/pdpepil.macro`; shipped by `make install` |
 | Details | [`macros/README.md`](macros/README.md) |
 
 ## The CMS target (arrives with the CMS target, stage 1)

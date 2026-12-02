@@ -117,12 +117,14 @@ directories, highest priority first:
 + the directories named by #cmd("-I"), in the order given;
 + the directories named by the environment variable #cmd("AS370_MACLIB"),
   separated by colons;#idx("AS370_MACLIB")
-+ #cmd("../macros") relative to the directory that holds the as370 program;
++ #cmd("../macros/mvs") relative to the directory that holds the as370
+  program: the prologue macros of CC/370 for MVS;
++ #cmd("../macros") relative to the same directory;
 + #cmd("../libc370/macros") relative to the same directory;
 + #cmd("../maclib370/macros") relative to the same directory: SYS1.MACLIB
   and SYS1.AMODGEN of MVS 3.8j, installed as a package of their own.
 
-The last three are the macro libraries of the installed toolchain, so an
+The last four are the macro libraries of the installed toolchain, so an
 installed as370 assembles a program that uses the LIBC/370 and system macros
 with no #cmd("-I") and no environment variable. They are searched in this
 order, so a LIBC/370 macro and the CC/370 prologue macros win over an IBM

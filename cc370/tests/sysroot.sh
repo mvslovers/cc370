@@ -12,6 +12,8 @@
 #   @@CRT0   autocall takes it from libc370/lib/libc.a (no startfile since #159)
 #   -lc      the link resolves FAKEFN from libc370/lib/libc.a
 #   macro    as370, run by the driver, expands FAKEMAC from libc370/macros
+#   prologue install put cc370's own macros in macros/mvs and macros/cms (#970),
+#            and as370 finds the MVS ones by default (-v names macros/mvs)
 #
 # The stand-in is removed again afterwards; PREFIX is otherwise untouched.
 set -u
@@ -57,5 +59,21 @@ if "$CC" -c "$WORK/m.s" -o "$WORK/m.o" >"$WORK/a" 2>&1 && [ -s "$WORK/m.o" ]; th
     ok "macro from cc370/libc370/macros (as370 run by the driver)"
 else
     bad "macro: $(head -2 "$WORK/a")"
+fi
+
+M="$P/cc370/macros"
+for t in mvs cms; do
+    if [ -s "$M/$t/pdptop.copy" ] && [ -s "$M/$t/pdpprlg.macro" ] && [ -s "$M/$t/pdpepil.macro" ]; then
+        ok "cc370/macros/$t installed"
+    else
+        bad "cc370/macros/$t is missing or incomplete"
+    fi
+done
+printf 'T        CSECT\n         PDPPRLG CINDEX=0,FRAME=88,BASER=12,ENTRY=YES\n         PDPEPIL\n         END\n' > "$WORK/p.s"
+if "$AS" -v -o "$WORK/p.o" "$WORK/p.s" 2>"$WORK/p.err" && [ -s "$WORK/p.o" ] \
+   && grep -q "macro PDPPRLG from .*/cc370/bin/\.\./macros/mvs/pdpprlg.macro" "$WORK/p.err"; then
+    ok "PDPPRLG from cc370/macros/mvs with no -I"
+else
+    bad "PDPPRLG not found in macros/mvs: $(grep 'PDPPRLG' "$WORK/p.err" | head -1)"
 fi
 exit $fail

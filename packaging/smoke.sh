@@ -32,6 +32,12 @@ else
     bad "cc370 -c t.c"
 fi
 
+for t in mvs cms; do
+    [ -s "$root/cc370/macros/$t/pdpprlg.macro" ] && [ -s "$root/cc370/macros/$t/pdpepil.macro" ] \
+        && [ -s "$root/cc370/macros/$t/pdptop.copy" ] && ok "cc370/macros/$t present" \
+        || bad "cc370/macros/$t incomplete"
+done
+
 [ -s "$root/cc370/lib/libcc370rt.a" ] && ok "cc370/lib/libcc370rt.a present" \
     || bad "cc370/lib/libcc370rt.a missing"
 

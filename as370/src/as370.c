@@ -3613,7 +3613,7 @@ static void aif_split(const char *opnd, char *cond, int condsz, char *seq, int s
  * drop: it used to vanish, and the first sign was an undefined macro, or a
  * member resolved from the wrong library at rc 0 (#918). */
 #define MAXUSERLIB 16
-#define NDEFLIB    3          /* <exedir>/../macros, ../libc370/macros, ../maclib370/macros */
+#define NDEFLIB    4          /* <exedir>/../macros/mvs, ../macros, ../libc370/macros, ../maclib370/macros */
 #define MAXMACLIB  (MAXUSERLIB + NDEFLIB)
 static char *maclib_dirs[MAXMACLIB]; static int nmaclib;
 static int add_user_maclib(char *dir, const char *from) {
@@ -9897,10 +9897,11 @@ static void usage(FILE *o) {
 "  -v                 verbose: the macro search path, each macro and where it came\n"
 "                     from, and the summary line even when nothing was flagged\n"
 "\n"
-"macro search order (highest first):  -I dirs ; $AS370_MACLIB ; <exedir>/../macros ;\n"
+"macro search order (highest first):  -I dirs ; $AS370_MACLIB ;\n"
+"  <exedir>/../macros/mvs (the compiler's own macros for MVS) ; <exedir>/../macros ;\n"
 "  <exedir>/../libc370/macros (a libc370 linked in as <sysroot>/libc370, #726) ;\n"
 "  <exedir>/../maclib370/macros (SYS1.MACLIB and SYS1.AMODGEN of MVS 3.8j)\n"
-"  the last three are built-in relocatable defaults -- the installed macro\n"
+"  the last four are built-in relocatable defaults -- the installed macro\n"
 "  libraries found from this executable's own path, so an installed as370\n"
 "  (<prefix>/<triple>/bin/as370) assembles with no -I and no environment.\n"
 "  AS370_MACLIB is a colon-separated override (the assembler C_INCLUDE_PATH).\n"
@@ -10020,10 +10021,13 @@ int main(int argc, char **argv) {
     /* Macro search path, highest priority first:
      *   1. -I dirs            (added above during option parsing)
      *   2. AS370_MACLIB       (colon-separated override, like C_INCLUDE_PATH)
-     *   3. <exedir>/../macros (built-in relocatable default = the sysroot macro
-     *                          library; works for plain `as370 foo.asm` with no
-     *                          env and no -I, the way a real toolchain assembler
-     *                          finds its system macros).
+     *   3. <exedir>/../macros/mvs, then <exedir>/../macros (built-in relocatable
+     *                          defaults = the sysroot macro library; works for
+     *                          plain `as370 foo.asm` with no env and no -I, the
+     *                          way a real toolchain assembler finds its system
+     *                          macros).  macros/mvs holds cc370's own prologue
+     *                          macros for MVS (#970); macros/ is where libc370
+     *                          installs its own.
      * Non-existent dirs are harmless -- lib_path() just fails the fopen and
      * moves on -- so running from the build tree (where ../macros is absent)
      * simply falls back to -I. */
@@ -10042,6 +10046,8 @@ int main(int argc, char **argv) {
     {   /* the reserved NDEFLIB slots: always room, whatever -I and the env took */
         char exedir[PATH_MAX]; char macdir[PATH_MAX + 32];
         self_exe_dir(argv[0], exedir, sizeof exedir);
+        snprintf(macdir, sizeof macdir, "%s/../macros/mvs", exedir);
+        maclib_dirs[nmaclib++] = strdup(macdir);
         snprintf(macdir, sizeof macdir, "%s/../macros", exedir);
         maclib_dirs[nmaclib++] = strdup(macdir);
         /* 4. <exedir>/../libc370/macros: a libc370 installed in its own tree

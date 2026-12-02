@@ -159,6 +159,8 @@ directory, #cmd("cc370").
     include/                the headers of LIBC/370
     lib/                    libc.a, libcc370rt.a, crtm.o
     macros/                 the assembler macros
+      mvs/                  the prologue macros of CC/370 for MVS
+      cms/                  the same, for a CMS guest
     maclib370/macros/       SYS1.MACLIB and SYS1.AMODGEN
   libexec/cc370/version/
     cc1                     the compiler proper
@@ -179,16 +181,18 @@ directory, #cmd("cc370").
     LIBC/370 also installs the start-up object #cmd("crtm.o"), for a C module
     that a running C program calls\; a link uses it only when you name it. Every
     link searches this directory without #cmd("-L").],
-  [#cmd("cc370/macros")], [the assembler macros: #cmd("PDPTOP"),
-    #cmd("PDPPRLG") and #cmd("PDPEPIL"), which every module compiled by
-    cc370 uses and which come with CC/370, and the macros of LIBC/370 and the
-    system macros it needs. as370 searches this directory without
-    #cmd("-I").],
+  [#cmd("cc370/macros")], [the assembler macros. The subdirectory
+    #cmd("mvs") holds #cmd("PDPTOP"), #cmd("PDPPRLG") and #cmd("PDPEPIL"),
+    which every module compiled by cc370 uses and which come with CC/370\;
+    the subdirectory #cmd("cms") holds the same three for a CMS guest. The
+    directory itself holds the macros of LIBC/370 and the system macros it
+    needs. as370 searches #cmd("macros/mvs") and then #cmd("macros") without
+    #cmd("-I")\; #cmd("macros/cms") is for #cmd("-I").],
   [#cmd("cc370/maclib370")], [maclib370: the members of #cmd("SYS1.MACLIB")
     and #cmd("SYS1.AMODGEN") of MVS 3.8j in #cmd("macros"), one file per
     member. as370 searches #cmd("macros") without #cmd("-I"), after
-    #cmd("cc370/macros"), so a macro of LIBC/370 or of CC/370 wins over the
-    IBM original of the same name.],
+    #cmd("cc370/macros/mvs") and #cmd("cc370/macros"), so a macro of LIBC/370 or
+    of CC/370 wins over the IBM original of the same name.],
   [#cmd("libexec/cc370")], [the compiler proper, #cmd("cc1"), which only the
     driver runs, and the links #cmd("as"), #cmd("ld") and #cmd("ar") by
     which the driver finds as370, ld370 and ar370. The directory is named

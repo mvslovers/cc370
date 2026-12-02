@@ -153,7 +153,7 @@ grep -q 'weak definition of .defd. is an ordinary definition' "$WORK/wk.err" \
     && echo "weak-def: OK (warned, ordinary definition)" || { echo "weak-def: FAIL ($(head -2 "$WORK/wk.err"))"; fail=1; }
 $CC1 -quiet -O1 -Wno-weak-definition "$WORK/wk.c" -o "$WORK/wk2.s" 2>"$WORK/wk2.err"
 [ ! -s "$WORK/wk2.err" ] && echo "weak-def-off: OK (-Wno-weak-definition silences it)" || { echo "weak-def-off: FAIL ($(head -1 "$WORK/wk2.err"))"; fail=1; }
-if $ROOT/as370/as370 -I $ROOT/macros -o "$WORK/wk.o" "$WORK/wk.s" >/dev/null 2>&1 \
+if $ROOT/as370/as370 -I $ROOT/macros/mvs -o "$WORK/wk.o" "$WORK/wk.s" >/dev/null 2>&1 \
    && $ROOT/file370/file370 --csects "$WORK/wk.o" | grep -q '@@PREMAI  WX' \
    && ! $ROOT/file370/file370 --csects "$WORK/wk.o" | grep -q 'UNUSED'; then
     echo "weak-esd: OK (@@PREMAI is WX; the unreferenced one is absent)"
@@ -169,7 +169,7 @@ int late(void) { return 7; }
 int weak_var __attribute__((weak)) = 5;
 EOF
 $CC1 -quiet -O1 -Wno-weak-definition "$WORK/wl.c" -o "$WORK/wl.s" 2>/dev/null
-if $ROOT/as370/as370 -I $ROOT/macros -o "$WORK/wl.o" "$WORK/wl.s" >/dev/null 2>&1 \
+if $ROOT/as370/as370 -I $ROOT/macros/mvs -o "$WORK/wl.o" "$WORK/wl.s" >/dev/null 2>&1 \
    && ! grep -q 'WXTRN' "$WORK/wl.s" \
    && $ROOT/file370/file370 --csects "$WORK/wl.o" | grep -q 'LATE      LD' \
    && $ROOT/file370/file370 --csects "$WORK/wl.o" | grep -q 'WEAK@VAR  LD'; then
@@ -906,7 +906,7 @@ for o in -O0 -O1; do
     for v in $(sed -n 's/.*DC    A(\(@V[0-9]*\)).*/\1/p' "$WORK/cl$o.s"); do
         grep -q "^$v  *EQU" "$WORK/cl$o.s" || { echo "compound-literal: FAIL ($o: $v referenced, never defined)"; clfail=1; }
     done
-    $ROOT/as370/as370 -I $ROOT/macros -o "$WORK/cl.o" "$WORK/cl$o.s" >/dev/null 2>&1 \
+    $ROOT/as370/as370 -I $ROOT/macros/mvs -o "$WORK/cl.o" "$WORK/cl$o.s" >/dev/null 2>&1 \
         || { echo "compound-literal: FAIL ($o: as370 rc $?)"; clfail=1; }
 done
 [ $clfail = 0 ] && echo "compound-literal: OK (every DC A(@Vn) defined, assembles at -O0 and -O1)" || fail=1
