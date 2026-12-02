@@ -1,0 +1,33 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:02:07
+
+>> erase E2 text a
+Ready; T=0.01/0.01 14:02:10
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:02:12
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:02:18
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 14:02:24
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:02:30
+
+>> load e1 e2 e3 (clear map reset e3
+Ready; T=0.01/0.03 14:02:33
+
+>> start
+Execution begins...
+Ready(00003); T=0.01/0.01 14:02:36
+
+>> load e1 e2 e3 (clear map reset e9
+THE FOLLOWING NAMES ARE UNDEFINED:
+ E9
+Ready(00004); T=0.01/0.02 14:02:38
+
+>> start
+NO ENTRY POINT DEFINED.
+Ready(00040); T=0.01/0.01 14:02:41

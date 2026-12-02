@@ -121,6 +121,25 @@ front of you, the second is nineteen-twentieths unattributable.
 
 ---
 
+## CMS MODULE output (spike, mvslovers/cc370#957, 2026-12-01)
+
+`ld370 --cms-module` writes a VM/370 R6 CMS MODULE (rules: `internals/cms-module-format.md`
+§15; oracle fixtures and `ld370/tests/cms/run.sh`). `rc12`, `adcon`, two entry cases,
+`big`/`huge` and `hello` (with the GCCLIB runtime through `-l` and an `ar370` archive) are
+record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`, `adcon` and
+`hello` ran on the guest. Open:
+
+- **MAP / ALL / SYSTEM / NOMAP** variants of the header and table (`MODFLGS`, `FLAG1 X'01'`,
+  no table record).
+- **Transient / `SYSTEM` F form** (§12).
+- **TXTLIB in `ar370`**: layout measured (§18), `ld370/tests/cms/txtlib.py` reads it for
+  fixture extraction; a reader and writer in `ar370` are not done.
+- **Library-phase order** beyond `hello` (restart at the first unresolved name is measured on
+  one link only), `REFLBT` on explicitly named members, CSECTs not assembled at origin 0.
+- Duplicate definitions, CM/PR/WX and Q/CXD constants: refused, not measured.
+
+---
+
 ## cc370 1.6.3 released; 1.6.4-dev on main (2026-10-14)
 
 - **1.6.3** (tag on `802dde1`, PR #949; Mike's go): as370/dasm370 #947

@@ -1,0 +1,32 @@
+                                               EXTERNAL SYMBOL DICTIONARY                                      PAGE    1
+SYMBOL   TYPE  ID   ADDR  LENGTH LDID                                                         ASM370 0100 13.49 12/01/26
+ADMAIN    SD  0001 000000 000024
+ADDAT     ER  0002
+ADSUB     ER  0003
+                                                                                                               PAGE    2
+  LOC  OBJECT CODE    ADDR1 ADDR2  STMT   SOURCE STATEMENT                                    ASM370 0100 13.49 12/01/26
+000000                                1 ADMAIN   CSECT
+000000 90EC D00C      0000C           2          STM   14,12,12(13)
+000004 18CF                           3          LR    12,15
+                            00000     4          USING ADMAIN,12
+000006 5810 C01C      0001C           5          L     1,ACON
+00000A 58F0 C020      00020           6          L     15,VCON
+00000E 05EF                           7          BALR  14,15
+000010 58E0 D00C      0000C           8          L     14,12(,13)
+000014 980C D014      00014           9          LM    0,12,20(13)
+000018 07FE                          10          BR    14
+                                     11          EXTRN ADDAT
+00001A 0000
+00001C 00000000                      12 ACON     DC    A(ADDAT)
+000020 00000000                      13 VCON     DC    V(ADSUB)
+                                     14          END
+                                                  RELOCATION DICTIONARY                                        PAGE    3
+POS.ID   REL.ID   FLAGS   ADDRESS                                                             ASM370 0100 13.49 12/01/26
+ 0001     0002      0C     00001C
+ 0001     0003      1C     000020
+                                                  CROSS-REFERENCE                                              PAGE    4
+SYMBOL    LEN   VALUE   DEFN    REFERENCES                                                    ASM370 0100 13.49 12/01/26
+ACON     00004 0000001C 00012  00005
+ADDAT    00001 00000000 00011  00012
+ADMAIN   00001 00000000 00001  00004
+VCON     00004 00000020 00013  00006

@@ -1,0 +1,86 @@
+# CMS MODULE oracle fixtures
+
+Measurements of the CMS loader and `GENMOD` on VM/370 R6 Community Edition V1 R1.2
+(image `rosspatterson/vm370:1.6.12`, Hercules 3.13+H0782). The format is described in
+`internals/cms-module-format.md`; its section "CMS terms for MVS readers" explains the CMS
+terms used here (minidisk, `fn ft fm`, `READCARD`, `GENMOD`, `DISK DUMP`, ...).
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `diskdump.py` | decode a DISK DUMP deck into records, encode records into a deck `DISK LOAD` accepts |
+| `run.sh` | `ld370 --cms-module` regression: links the fixtures and compares the MODULE record by record with the guest's (`sh ld370/tests/cms/run.sh`; also run by CI) |
+| `txtlib.py` | take member TEXT decks out of the DISK DUMP of a CMS TXTLIB (`list`, `split`, `check`); fixture tooling, not an `ar370` reader |
+| `mkprobes.py` | builds the control-card probe decks in `fixtures/probes/` |
+| `fixtures/rc12/` | `LA 15,12` / `BR 14`; console `Ready(00012);` |
+| `fixtures/adcon/` | two decks with an A-constant and a V-constant across the boundary; console `Ready(00007);` |
+| `fixtures/hello/` | `hello.c` with 21 GCCLIB members: oracle MODULE, LOAD MAP, console log, and the `ld370` run (see its README) |
+| `fixtures/entry/`, `gap/`, `big/` | decks for the entry-point, gap and large-image probes |
+| `fixtures/probes/pc/` | CSECTs with unnamed PCs and the two MODULEs (PC table entries, symbol counter) |
+| `fixtures/probes/` | guest logs and DISK DUMP decks of the individual probes |
+
+Each fixture directory has the assembler source (`.s`), the as370 TEXT deck (`.text`), the
+listing (`.lst`) and `oracle/`: `*.module.dump` (DISK DUMP of the MODULE), `*.module.recs`
+(decoded records), `*.text.dump`, `load.map` and `console.log`.
+
+## Procedure on the guest
+
+The container, the card reader (device 00C, `devinit` and the port) and the punch (device
+00D) are set up as `internals/vm-cms.md` describes ("Spool, reader, punch, printer, console"
+and "Build and test from the host"). The steps that belong to these fixtures:
+
+1. Send `ID MAINT`, then the 80-byte EBCDIC cards of the deck, to the reader; on the guest
+   `READCARD fn TEXT A`.
+2. `LOAD fn ... (CLEAR MAP`, `GENMOD name`, run `name`, `MODMAP name`.
+3. Punch: `devinit 00d io/<tag>.ebc ebcdic` (fresh file per capture), `CP SPOOL PUN CLASS x`,
+   `DISK DUMP fn MODULE A`, `CP CLOSE PUN`, then `devinit 00d io/null.ebc ebcdic` to flush.
+   The spool adds banner cards before and a blank card after the deck; `diskdump.py` keeps
+   them apart from the format.
+
+   The punch device writes only the files of the class the operator started it for, so `x`
+   must be that class. A file in another class stays in the punch queue after `CP CLOSE PUN`
+   and no card file is written (`fixtures/adcon/oracle/admain-unres.console.log`: the class P
+   file `MAINTC 1213 P PUN` stays, and the dump is repeated with `cp spool pun class a`).
+   Two operator starts were used:
+
+   | Operator (logged on as `OPERATOR`) | `CP SPOOL PUN` | Captures |
+   |---|---|---|
+   | `START D` (no class; a fresh instance shows `PUN 00D DRAINED SYSTEM CLASS = P`) | `CLASS P` | `rc12`, `adcon` (`oracle/console.log`, the `admain` dumps), `probes/genmod-*` |
+   | `START D CLASS A` | `CLASS A` | `hello`, `probes/pc`, `adcon/oracle/admain-unres.*` |
+
+   The operator console of the class P runs was not logged. The banner of every dump
+   (`USERID ... CLASS P NAME ...`) names the class of the punched file, and a file is
+   punched only in the class the device was started for, so each dump shows which row of
+   the table produced it.
+
+## diskdump.py
+
+    diskdump.py decode DECK [-o RECS]    summary and records
+    diskdump.py encode RECS -o DECK      records to a DISK LOAD deck
+    diskdump.py encode --bin OUT [--fileid FN FT FM] -o DECK
+                                         ld370 --cms-module output (2-byte length + record,
+                                         nothing else) to a DISK LOAD deck
+    diskdump.py recs --bin OUT [--fileid FN FT FM]
+                                         the same stream as .recs text
+    diskdump.py roundtrip DECK...        decode and encode, must be byte-identical
+    diskdump.py selftest                 every *.dump under fixtures/ plus synthetic cases
+
+## Running an ld370 module on the guest
+
+    ld370 --cms-module -o OUT OBJ...
+    diskdump.py encode --bin OUT --fileid FN MODULE A1 -o DECK
+
+Send DECK to the guest reader like a TEXT deck (first card `USERID  MAINTC`), then on the
+guest `DISK LOAD`, `MODMAP fn`, and run `fn`. The logs of the two runs are
+`fixtures/rc12/ld370/console.log` (`Ready(00012);`) and `fixtures/adcon/ld370/console.log`
+(`Ready(00007);`); `fixtures/hello/ld370/console.log` is the `hello` run (`Hello, world`).
+
+## hello
+
+    txtlib.py split gcclib.txtlib.dump -o members MEMBER...   members named in oracle/load.map
+    ar370 rc libgcclib.a members/*.text                       archive in the guest's pull order
+    ld370 --cms-module -o hello.bin hello.text -L DIR -l gcclib
+
+`run.sh` does the last two steps from the checked-in members and compares the result with
+`fixtures/hello/oracle/hello.module.recs`.

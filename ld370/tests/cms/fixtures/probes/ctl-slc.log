@@ -1,0 +1,25 @@
+>> erase CSLC text a
+File 'CSLC TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:04:24
+
+>> erase E2 text a
+Ready; T=0.01/0.01 14:04:27
+
+>> readcard CSLC text a
+Ready; T=0.01/0.01 14:04:33
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 14:04:39
+
+>> load cslc e2 (clear map
+Ready; T=0.01/0.03 14:04:42
+
+>> type load map a
+
+ E2       SD 030000
+
+Ready; T=0.01/0.01 14:04:45
+
+>> start
+Execution begins...
+Ready(00002); T=0.01/0.01 14:04:47

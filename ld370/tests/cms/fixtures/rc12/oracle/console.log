@@ -1,0 +1,77 @@
+>> cp spool pun class p
+cp spool pun class p
+Ready; T=0.01/0.01 13:56:04
+
+>> erase RC12 text a
+erase RC12 text a
+Ready; T=0.01/0.01 13:56:07
+
+>> erase RC12 module a
+erase RC12 module a
+Ready; T=0.01/0.01 13:56:10
+
+>> readcard RC12 text a
+readcard RC12 text a
+Ready; T=0.01/0.01 13:56:15
+
+>> listfile * text a (fo
+listfile * text a (fo
+Filename Filetype Fm  Format
+RC12     TEXT     A1  F    80
+Ready; T=0.01/0.01 13:56:18
+
+>> load RC12 (clear map
+load RC12 (clear map
+Ready; T=0.01/0.03 13:56:21
+
+>> type load map a
+type load map a
+
+ RC12     SD 020000
+
+Ready; T=0.01/0.01 13:56:23
+
+>> genmod RC12
+genmod RC12
+Ready; T=0.01/0.01 13:56:26
+
+>> listfile RC12 module a (fo
+listfile RC12 module a (fo
+Filename Filetype Fm  Format
+RC12     MODULE   A1  V    80
+Ready; T=0.01/0.01 13:56:29
+
+>> RC12
+RC12
+Ready(00012); T=0.01/0.01 13:56:31
+
+>> modmap RC12
+modmap RC12
+RC12     020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 13:56:34
+
+>> cp spool pun class p
+cp spool pun class p
+Ready; T=0.01/0.01 13:56:38
+
+>> disk dump RC12 module a
+disk dump RC12 module a
+Ready; T=0.01/0.01 13:56:40
+
+>> cp close pun
+cp close pun
+Ready; T=0.01/0.01 13:56:43
+
+>> cp spool pun class p
+cp spool pun class p
+Ready; T=0.01/0.01 13:56:50
+
+>> disk dump RC12 text a
+disk dump RC12 text a
+Ready; T=0.01/0.01 13:56:52
+
+>> cp close pun
+cp close pun
+Ready; T=0.01/0.01 13:56:55

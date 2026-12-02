@@ -1,0 +1,32 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:03:50
+
+>> erase CSPB text a
+File 'CSPB TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:03:53
+
+>> erase E2 text a
+Ready; T=0.01/0.01 14:03:55
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:04:02
+
+>> readcard CSPB text a
+Ready; T=0.01/0.01 14:04:08
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 14:04:14
+
+>> load e1 cspb e2 (clear map
+Ready; T=0.01/0.02 14:04:16
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 021000
+
+Ready; T=0.01/0.01 14:04:19
+
+>> start e2
+Execution begins...
+Ready(00002); T=0.01/0.01 14:04:22

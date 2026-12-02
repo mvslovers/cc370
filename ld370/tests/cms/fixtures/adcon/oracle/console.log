@@ -1,0 +1,84 @@
+>> cp spool pun class p
+Ready; T=0.01/0.01 13:57:04
+
+>> erase ADMAIN text a
+File 'ADMAIN TEXT A' not found.
+Ready(00028); T=0.01/0.01 13:57:07
+
+>> erase ADSUB text a
+File 'ADSUB TEXT A' not found.
+Ready(00028); T=0.01/0.01 13:57:10
+
+>> erase ADMAIN module a
+File 'ADMAIN MODULE A' not found.
+Ready(00028); T=0.01/0.01 13:57:12
+
+>> readcard ADMAIN text a
+Ready; T=0.01/0.01 13:57:18
+
+>> readcard ADSUB text a
+Ready; T=0.01/0.01 13:57:24
+
+>> listfile * text a (fo
+Filename Filetype Fm  Format
+RC12     TEXT     A1  F    80
+ADMAIN   TEXT     A1  F    80
+ADSUB    TEXT     A1  F    80
+Ready; T=0.01/0.01 13:57:27
+
+>> load ADMAIN ADSUB (clear map
+Ready; T=0.01/0.02 13:57:30
+
+>> type load map a
+
+ ADMAIN   SD 020000
+ ADSUB    SD 020028
+ ADDAT       020030
+
+Ready; T=0.01/0.01 13:57:32
+
+>> genmod ADMAIN
+Ready; T=0.01/0.01 13:57:35
+
+>> listfile ADMAIN module a (fo
+Filename Filetype Fm  Format
+ADMAIN   MODULE   A1  V   100
+Ready; T=0.01/0.01 13:57:37
+
+>> ADMAIN
+Ready(00007); T=0.01/0.01 13:57:40
+
+>> modmap ADMAIN
+ADSUB    020028
+ADDAT    020030
+ADMAIN   020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 13:57:43
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 13:57:46
+
+>> disk dump ADMAIN module a
+Ready; T=0.01/0.01 13:57:49
+
+>> cp close pun
+Ready; T=0.01/0.01 13:57:52
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 13:57:58
+
+>> disk dump ADMAIN text a
+Ready; T=0.01/0.01 13:58:01
+
+>> cp close pun
+Ready; T=0.01/0.01 13:58:04
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 13:58:10
+
+>> disk dump ADSUB text a
+Ready; T=0.01/0.01 13:58:13
+
+>> cp close pun
+Ready; T=0.01/0.01 13:58:16

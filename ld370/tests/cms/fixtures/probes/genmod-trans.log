@@ -1,0 +1,101 @@
+>> erase RC12 text a
+Ready; T=0.01/0.01 14:35:11
+
+>> readcard RC12 text a
+Ready; T=0.01/0.01 14:35:17
+
+>> erase T1 module a
+Ready; T=0.01/0.01 14:35:20
+
+>> load rc12 (clear map origin trans
+Ready; T=0.01/0.01 14:35:23
+
+>> genmod T1 (system
+Ready; T=0.01/0.01 14:35:26
+
+>> type load map a
+
+ RC12     SD 00E000
+
+Ready; T=0.01/0.01 14:35:28
+
+>> listfile T1 module a (fo
+Filename Filetype Fm  Format
+T1       MODULE   A1  F     8
+Ready; T=0.01/0.01 14:35:31
+
+>> T1
+Ready(00012); T=0.01/0.01 14:35:34
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:35:37
+
+>> disk dump T1 module a
+Ready; T=0.01/0.01 14:35:40
+
+>> cp close pun
+Ready; T=0.01/0.01 14:35:43
+
+>> erase T2 module a
+Ready; T=0.01/0.01 14:35:49
+
+>> load rc12 (clear map origin trans
+Ready; T=0.01/0.01 14:35:52
+
+>> genmod T2
+Ready; T=0.01/0.01 14:35:54
+
+>> type load map a
+
+ RC12     SD 00E000
+
+Ready; T=0.01/0.01 14:35:57
+
+>> listfile T2 module a (fo
+Filename Filetype Fm  Format
+T2       MODULE   A1  V    80
+Ready; T=0.01/0.01 14:36:00
+
+>> T2
+Ready(00012); T=0.01/0.01 14:36:02
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:36:06
+
+>> disk dump T2 module a
+Ready; T=0.01/0.01 14:36:09
+
+>> cp close pun
+Ready; T=0.01/0.01 14:36:12
+
+>> erase T3 module a
+Ready; T=0.01/0.01 14:36:17
+
+>> load rc12 (clear map origin trans
+Ready; T=0.01/0.01 14:36:20
+
+>> genmod T3 (system str
+Ready; T=0.01/0.01 14:36:23
+
+>> type load map a
+
+ RC12     SD 00E000
+
+Ready; T=0.01/0.01 14:36:25
+
+>> listfile T3 module a (fo
+Filename Filetype Fm  Format
+T3       MODULE   A1  V    80
+Ready; T=0.01/0.01 14:36:28
+
+>> T3
+Ready(00012); T=0.01/0.01 14:36:31
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:36:35
+
+>> disk dump T3 module a
+Ready; T=0.01/0.01 14:36:37
+
+>> cp close pun
+Ready; T=0.01/0.01 14:36:40

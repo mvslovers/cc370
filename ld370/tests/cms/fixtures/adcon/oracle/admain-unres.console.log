@@ -1,0 +1,61 @@
+### /erase ADMU text a   (wait: Ready)
+/(0009) erase ADMU text a
+RDR FILE 1212 HAS BEEN READ
+File 'ADMU TEXT A' not found.
+Ready(00028); T=0.01/0.01 16:20:13
+### /erase ADMU module a   (wait: Ready)
+/(0009) erase ADMU module a
+File 'ADMU MODULE A' not found.
+Ready(00028); T=0.01/0.01 16:20:14
+### /readcard ADMU text a   (wait: Ready)
+/(0009) readcard ADMU text a
+Ready; T=0.01/0.01 16:20:14
+### /load ADMU (clear map   (wait: Ready)
+/(0009) load ADMU (clear map
+THE FOLLOWING NAMES ARE UNDEFINED:
+ADDAT    ADSUB
+Ready(00004); T=0.01/0.02 16:20:15
+### /type load map a   (wait: Ready)
+/(0009) type load map a
+ADMAIN   SD 020000
+THE FOLLOWING NAMES ARE UNDEFINED:
+ADDAT    ADSUB
+Ready; T=0.01/0.01 16:20:16
+### /genmod ADMU   (wait: Ready)
+/(0009) genmod ADMU
+Ready; T=0.01/0.01 16:20:17
+### /modmap ADMU   (wait: Ready)
+/(0009) modmap ADMU
+01F488
+01F490
+ADMAIN   020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 16:20:17
+### /cp spool pun class p   (wait: Ready)
+/(0009) cp spool pun class p
+Ready; T=0.01/0.01 16:20:26
+### /disk dump ADMU module a   (wait: Ready)
+/(0009) disk dump ADMU module a
+Ready; T=0.01/0.01 16:20:26
+### /cp close pun   (wait: Ready|CLOSED)
+/(0009) cp close pun
+Ready; T=0.01/0.01 16:20:27
+### /cp q pun all   (wait: Ready)
+/(0009) cp q pun all
+ORIGINID FILE CLASS RECDS  CPY HOLD DATE  TIME     NAME        TYPE     DIST
+MAINTC   1213 P PUN 000017  01 NONE 12/01 16:20:26 ADMU        MODULE   MAINTC
+Ready; T=0.01/0.01 16:20:35
+### /cp spool pun class a   (wait: Ready)
+/(0009) cp spool pun class a
+Ready; T=0.01/0.01 16:20:36
+### /cp q rdr all   (wait: Ready)
+/(0009) cp q rdr all
+NO RDR FILES
+Ready; T=0.01/0.01 16:20:37
+### /disk dump ADMU module a   (wait: Ready)
+/(0009) disk dump ADMU module a
+Ready; T=0.01/0.01 16:20:37
+### /cp close pun   (wait: Ready|CLOSED)
+/(0009) cp close pun
+Ready; T=0.01/0.01 16:20:38

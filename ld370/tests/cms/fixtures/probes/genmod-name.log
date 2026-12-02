@@ -1,0 +1,99 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:41:05
+
+>> erase E2 text a
+Ready; T=0.01/0.01 14:41:08
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:41:11
+
+>> erase E4 text a
+Ready; T=0.01/0.01 14:41:13
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:41:19
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 14:41:25
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:41:32
+
+>> readcard E4 text a
+Ready; T=0.01/0.01 14:41:37
+
+>> erase E2 module a
+File 'E2 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:41:40
+
+>> load e1 e2 e3 (clear map
+Ready; T=0.01/0.02 14:41:43
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:41:45
+
+>> genmod E2
+Ready; T=0.01/0.01 14:41:48
+
+>> E2
+Ready(00001); T=0.01/0.01 14:41:51
+
+>> modmap E2
+E3       020010
+E2       020008
+E1       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 14:41:53
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:41:57
+
+>> disk dump E2 module a
+Ready; T=0.01/0.01 14:42:00
+
+>> cp close pun
+Ready; T=0.01/0.01 14:42:02
+
+>> erase ZZ module a
+File 'ZZ MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:42:08
+
+>> load e1 e2 e3 (clear map
+Ready; T=0.01/0.05 14:42:11
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:42:13
+
+>> genmod ZZ
+Ready; T=0.01/0.01 14:42:16
+
+>> ZZ
+Ready(00001); T=0.01/0.01 14:42:19
+
+>> modmap ZZ
+E3       020010
+E2       020008
+E1       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 14:42:21
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:42:25
+
+>> disk dump ZZ module a
+Ready; T=0.01/0.01 14:42:28
+
+>> cp close pun
+Ready; T=0.01/0.01 14:42:30

@@ -1,0 +1,25 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:01:36
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:01:38
+
+>> erase CLDT text a
+File 'CLDT TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:01:41
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:01:47
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:01:53
+
+>> readcard CLDT text a
+Ready; T=0.01/0.01 14:01:59
+
+>> load e1 e3 cldt (clear map
+Ready; T=0.01/0.02 14:02:02
+
+>> start
+Execution begins...
+Ready(00003); T=0.01/0.01 14:02:04
