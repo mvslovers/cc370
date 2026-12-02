@@ -7,7 +7,7 @@ ld370 - host-native MVS linker (IEWL replacement) + host-to-MVS transport
 B<ld370> [B<-v>] B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>]
 [B<--entry> I<name>] [B<--alias> I<name>]... [B<-xmit>] [B<-iebcopy>] [B<--dsn> I<ds>] [B<--name> I<n>] [B<--blocksize> I<n>]
 [B<--ac> I<n>] [B<--rent>|B<--norent>] [B<--reus>|B<--noreus>] [B<--refr>]
-[B<--sparse-text>] [B<--map> I<file> [B<--xref>]] I<obj>...
+[B<--sparse-text>] [B<--warn-shadow>] [B<--map> I<file> [B<--xref>]] I<obj>...
 
 B<ld370> B<--cms-module> [B<--load-address> I<hex>|B<trans>] [B<--entry> I<name>] [B<--allow-unresolved>]
 [B<--genmod> I<list>] [B<--cms-load> I<list>] [B<-vmarc> [B<--name> I<fn>]]
@@ -65,6 +65,17 @@ strong external references fail the link unless B<--allow-unresolved> is given.
 =item B<--include> I<name>
 
 Force-include an archive member even if nothing references it.
+
+=item B<--warn-shadow>
+
+Also report a symbol that a later archive defines again. Automatic library call
+always warns when a member it passes over is in the same archive as the member it
+takes, because then the order of the members decides, which is seldom intended.
+A definition in another archive, earlier or later, is reported only with this
+option: a later archive usually provides fallbacks, and IEWL is silent in that
+case too. Every such message names the member taken and the members passed over,
+and the link ends with the same return code as without the option. Ignored by
+B<--pack>, with a warning.
 
 =item B<--map> I<file>
 
@@ -242,7 +253,7 @@ file's basename with the extension stripped and uppercased. Override either with
 I<NAME>=I<FILE>; a bare member whose basename is not a valid MVS member name
 B<must> be named this way, and B<--name> is refused with B<--pack> for that
 reason. An XMIT, an archive or an object deck given as a member is refused, naming
-what it is. B<--sparse-text> and B<--allow-unresolved> shape a link and are
+what it is. B<--sparse-text>, B<--allow-unresolved> and B<--warn-shadow> shape a link and are
 ignored by a pack, with a warning; B<--map> and B<--alias> are refused.
 
 Every operand after B<--pack> is a member to pack, and a pack links nothing. An
@@ -269,9 +280,8 @@ C<X'20000'> (or B<--load-address>); the common areas follow the sections, and
 pseudo-registers get their table entries and the running length in the header,
 as the CMS loader does. The entry point is, in order: B<--entry>; the
 address of the first C<END> card that carries one; the first text card of the
-load. To get the module onto a CMS disk, wrap it with
-F<ld370/tests/cms/diskdump.py>: it makes a card deck that the CMS command
-C<DISK LOAD> reads from the virtual card reader.
+load. To get the module onto a CMS disk, write it with B<-vmarc> (below) and send
+the archive to the guest; a card deck is one way.
 
 References left unresolved are an error (RC=1), where CMS would load the module
 and report RC 4; with B<--allow-unresolved> the constant stays zero, as CMS
@@ -298,8 +308,8 @@ With B<--cms-module>: the options of the CMS commands that make the module,
 as a comma-separated list, recorded the way the commands record them.
 B<--genmod> takes C<map nomap str nostr system os dos all> (C<system> without
 C<str> gives the headerless F form for the transient area: one record whose
-length is that of the image; the container is the same, the C<RECFM F> is
-given outside, to F<diskdump.py --recfm F>). With C<nomap> there is no table
+length is that of the image; the container is the same, and the C<RECFM F> is not
+in the stream). With C<nomap> there is no table
 record. B<--cms-load> takes C<nomap noauto nolibe type norep noinv nodup> and
 their C<no> opposites; C<clear> and C<noclear> are accepted and ignored (the
 gaps are zero). The library rule with several B<-l> follows the C<GLOBAL
