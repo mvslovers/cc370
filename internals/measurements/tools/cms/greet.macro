@@ -1,0 +1,4 @@
+         MACRO
+&NAME    GREET &MSG,&LEN
+&NAME    WRTERM &MSG,&LEN
+         MEND

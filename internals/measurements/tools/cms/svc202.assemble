@@ -1,0 +1,55 @@
+SVC202   TITLE 'CALL CMS COMMANDS THROUGH SVC 202'
+SVC202   CSECT
+         USING SVC202,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+*
+*  1. PLSHOW with a tokenized PLIST in R1 and an EPLIST in R0
+         LA    0,EPL
+         LA    1,PLIST1
+         SVC   202
+         DC    AL4(*+4)
+*
+*  2. ERASE of a file that exists: normal return, R15 = 0
+         SR    0,0
+         LA    1,PLIST2
+         SVC   202
+         DC    AL4(ERR2)
+         WRTERM OKMSG,OKMSGL
+         B     CALL3
+ERR2     WRTERM ERMSG,ERMSGL
+*
+*  3. the same ERASE again: the file is gone, R15 = 28, and control
+*     goes to the address that follows the SVC
+CALL3    SR    0,0
+         LA    1,PLIST2
+         SVC   202
+         DC    AL4(ERR3)
+         WRTERM OKMSG,OKMSGL
+         B     EXIT
+ERR3     LR    2,15                 KEEP THE RETURN CODE
+         WRTERM ERMSG,ERMSGL
+         LR    15,2
+         B     EXIT2
+EXIT     SR    15,15
+EXIT2    L     13,4(,13)
+         RETURN (14,12),RC=(15)
+*
+SAVEA    DC    18F'0'
+PLIST1   DC    CL8'PLSHOW',CL8'HELLO',CL8'FROM',CL8'SVC202'
+         DC    8X'FF'
+PLIST2   DC    CL8'ERASE',CL8'FDEMO',CL8'COPY',CL8'A'
+         DC    8X'FF'
+EPL      DC    A(CMDNAME),A(ARGBEG),A(ARGEND),A(0)
+CMDNAME  DC    C'PLSHOW '
+ARGBEG   DC    C'HELLO FROM SVC202'
+ARGEND   EQU   *
+OKMSG    DC    C'ERASE RETURNED NORMALLY'
+OKMSGL   EQU   *-OKMSG
+ERMSG    DC    C'ERASE TOOK THE ERROR RETURN'
+ERMSGL   EQU   *-ERMSG
+         END

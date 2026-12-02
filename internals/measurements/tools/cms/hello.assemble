@@ -1,0 +1,17 @@
+HELLO    TITLE 'HELLO WORLD ON CMS'
+HELLO    CSECT
+         USING HELLO,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+         WRTERM MSG,MSGLEN
+         SR    15,15
+         L     13,4(,13)
+         RETURN (14,12),RC=(15)
+SAVEA    DC    18F'0'
+MSG      DC    C'HELLO, WORLD FROM CMS'
+MSGLEN   EQU   *-MSG
+         END

@@ -1,0 +1,17 @@
+HELLORC  TITLE 'RETURN CODE 12 TO CMS'
+HELLORC  CSECT
+         USING HELLORC,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+         WRTERM MSG,MSGLEN
+         LA    15,12
+         L     13,4(,13)
+         RETURN (14,12),RC=(15)
+SAVEA    DC    18F'0'
+MSG      DC    C'ABOUT TO RETURN RC=12'
+MSGLEN   EQU   *-MSG
+         END
