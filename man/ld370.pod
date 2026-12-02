@@ -34,7 +34,8 @@ It is invoked automatically by L<cc370(1)> for the link/transport stages.
 
 =item B<-o> I<out>
 
-The load-module member to write (defaults to F<a.out>). This member is always
+The load-module member to write (defaults to F<a.out>; B<--cms-module> needs it
+and fails with RC=2 without). This member is always
 written; the transport wrappers below are B<additive> and never replace it.
 
 =item B<-e>, B<--entry> I<name>
@@ -314,8 +315,8 @@ is (method C<STORE>, no compression), and is a plain byte stream of 80-byte
 records. Send it to the guest as the file C<FN VMARC>, and C<VMARC UNPACK FN
 VMARC A> makes the MODULE there. I<out> is written as without B<-vmarc>. The
 member is stamped with the time of the link (see B<LDDATE> and B<LDTIME>
-below). The file name I<FN> is the part of I<out> before the first period, in
-upper case, or the B<--name> given; it is 1 to 8 characters of letters, digits
+below). The file name I<FN> is the part of the file name of I<out> (without its
+directory) before the first period, in upper case, or the B<--name> given; it is 1 to 8 characters of letters, digits
 and C<$ + - : _>, else RC=2. B<-vmarc> without B<--cms-module> is refused (RC=2), and so is B<-vmarc> with the
 headerless F form of B<--genmod system> (add B<--genmod str>).
 The archive is byte-identical to what the guest's C<VMARC PACK> writes for the
@@ -345,7 +346,8 @@ C<VMARC PACK> (C<STORE>, then C<APPEND> for each further member) writes.
 
 With B<--cms-module>: the address the module is linked for, in hexadecimal, a
 multiple of 8, from C<20000> (the start of the area where CMS loads user
-programs) to C<FFFFFF>. Default C<20000>. C<trans> is C<X'E000'>, the
+programs) to C<FFFFF8>, the highest multiple of 8 below 16 MB; the image must
+also end below 16 MB (RC=1 otherwise). Default C<20000>. C<trans> is C<X'E000'>, the
 transient area (C<ORIGIN TRANS>); an image of more than C<X'2000'> bytes does
 not fit there and is refused. A MODULE is not relocatable: it runs
 only at the address it was linked for, so a module that CMS loads elsewhere is
@@ -372,7 +374,8 @@ taken as an input file), as is an option given last without its value.
 
 A file named F<*.txtlib> (any case) is a CMS TXTLIB, read as a library for
 B<--cms-module> without unpacking it: the names of its directory are the symbols
-it resolves, a member is named by its SD name (for B<--include>), and the order
+it resolves, a member is named by its SD name (B<--include> also takes an LD name or a
+directory name), and the order
 of the library phase is the same as for an archive. A TXTLIB that does not have
 the measured layout is refused with the reason (RC=1; see L<ar370(1)>); one
 given without B<--cms-module> is refused (RC=2); one given under another name

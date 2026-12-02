@@ -114,28 +114,40 @@ Compile for CMS (VM/370) instead of MVS. The code generation is the same; what
 changes is the environment around it. C<__CMS__> replaces C<__MVS__>, and
 C<#system(cms)> replaces C<#system(mvs)>.
 
-B<Headers.> The system headers come from F<I<sysroot>/cms/include> (first
-milestone: CMS-370-GCCLIB's headers); F<libc370/include> is not searched.
+B<Headers.> The system headers come from F<I<sysroot>/cms/include>, which is to hold
+the headers of CMS-370-GCCLIB; F<libc370/include> is not searched. Nothing in
+the toolchain installs that directory: you copy GCCLIB's headers into it. If it
+is missing, the preprocessor, not the driver, reports "no include path in which
+to search for stdio.h".
 
 B<Macros.> L<as370(1)> is run with B<-mcms>: it reads the compiler macros in
 F<I<sysroot>/macros/cms> and the CMS system macros in
-F<I<sysroot>/maclib370/cms/macros>. If one of those directories or the CMS
-runtime library is missing, B<cc370> says so before any tool runs and fails.
+F<I<sysroot>/maclib370/cms/macros>. If one of those directories is missing,
+B<cc370> says so before any tool runs and fails with return code 1. The same
+holds for F<I<sysroot>/cms/lib/libcc370rt.a>, but only when a link is
+requested: B<-c> and B<-S> need no runtime library.
 
 B<Linking.> No load module is linked. With a link requested the driver runs
-L<ld370(1)> with B<--cms-module> and writes a CMS MODULE. There is no C<--entry>
-(the entry is the first END card address, else the first TXT card), no
+L<ld370(1)> with B<--cms-module> and writes a CMS MODULE. Without B<--entry>
+(which the driver passes on to L<ld370(1)>) the entry is the first END card
+address, else the first TXT card. There is no
 F<libc.a> and no C startup. The companion library comes from
 F<I<sysroot>/cms/lib/libcc370rt.a>, by path. The C library is not linked
 for you: name GCCLIB's F<GCCLIB.txtlib> on the command line, after your objects.
 
+B<-flinker-output=xmit> and B<-flinker-output=iebcopy> have no effect under
+B<-mcms>: no transport file is written and no message says so. Use
+B<-Wl,-vmarc> (B<ld370(1)>). B<-print-libgcc-file-name> names the CMS runtime library under B<-mcms>, but
+B<-print-file-name=libcc370rt.a> still names the MVS one.
+
 B<Return codes.> L<as370(1)> return code 8 is an error under B<-mcms> (as it
-is on MVS); the name-collision warning says "CMS name" instead of "MVS name".
+is on MVS), and B<cc370> then ends with return code 1; the name-collision warning says "CMS name" instead of "MVS name".
 
 B<Wide characters.> Wide literals and C<wchar_t> have the compiler's type,
 C<int>, under B<-mcms> as well: there is no per-target override. A program that
-includes GCCLIB's F<stddef.h> and uses C<L"..."> therefore gets a type conflict,
-until stage 3.
+includes GCCLIB's F<stddef.h>, which declares C<wchar_t> as C<char>, and uses
+C<L"..."> therefore gets the warning "initialization from incompatible pointer
+type" (C<const wchar_t *s = L"ab";>), until stage 3.
 
 =item B<-I> I<dir>, B<-L> I<dir>, B<-l> I<name>
 
@@ -220,11 +232,12 @@ The compiler proper (driver-private).
 
 =item F<I<prefix>/cc370/{include,lib}>
 
-The libc370 sysroot (headers, F<libc.a> with the C startup, F<crtm.o>).
+The libc370 sysroot (headers, F<libc.a> with the C startup).
 
 =item F<I<prefix>/cc370/cms/{include,lib}>
 
-Under B<-mcms>: the CMS runtime headers and F<lib/libcc370rt.a>.
+Under B<-mcms>: the headers of GCCLIB, which you provide, and the run-time
+support library F<lib/libcc370rt.a>, which cc370 installs.
 
 =item F<I<prefix>/cc370/macros/cms>, F<I<prefix>/cc370/maclib370/cms/macros>
 

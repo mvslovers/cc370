@@ -1,0 +1,13 @@
+readcard HELLO VMARC A
+RDR FILE 1209 HAS BEEN READ
+Ready; T=0.03/0.11 19:47:46
+vmarc unpack hello vmarc a
+HELLO    MODULE   A1. Bytes in=  112800, bytes out=  112724 (    99%).
+Ready; T=0.03/0.05 19:47:47
+listfile hello * a
+HELLO    VMARC    A1
+HELLO    MODULE   A1
+Ready; T=0.01/0.01 19:47:47
+hello
+Hello, world
+Ready; T=0.01/0.01 19:47:48

@@ -1,0 +1,19 @@
+$ cc370 -mcms -O1 -c twice.c main.c
+$ ar370 rcv mylib.txtlib twice.o main.o
+a - twice.o
+a - main.o
+$ ar370 t mylib.txtlib
+members:
+  TWICE            560 bytes
+  @@MAIN           720 bytes
+directory: 3 entry(ies)
+  TWICE     TWICE
+  @@MAIN    @@MAIN
+  MAIN      @@MAIN
+$ mkdir out
+$ ar370 xv mylib.txtlib -o out
+x - TWICE
+x - @@MAIN
+$ ls out
+@@MAIN.text
+TWICE.text

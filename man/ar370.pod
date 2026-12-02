@@ -10,6 +10,8 @@ B<ar370> [B<->]B<rc>[B<v>] I<lib.txtlib> I<deck>...
 
 B<ar370> [B<->]B<t> I<archive.a>
 
+B<ar370> B<x>[B<v>] I<lib.txtlib> [B<-o> I<dir>] [I<member>...]
+
 B<ar370> B<--version> | B<-V>
 
 B<ar370> B<--help> | B<-h>
@@ -58,7 +60,7 @@ deduplicated or replaced: two decks of one name are two members. An existing fil
 The directory holds the SD and LD names of each deck, in ESD order. With a trailing B<v>
 each deck is named on standard output as it is added, C<a - >I<file>.
 
-A deck must be one object deck with ESD, TXT and RLD cards and one END card, last,
+A deck must be one object deck of ESD, TXT and RLD cards only, with one END card, last,
 with at least one SD or LD name (C<TXTLIB GEN> refuses a deck without; the other
 card types, a control card among them, were not measured) and at most 255 names;
 at most 1000 decks go into a library (the limits C<HELP TXTLIB> gives), and the
@@ -90,7 +92,8 @@ GCCLIB TXTLIB of the VM/370 Community Edition image (F<internals/cms-module-form
 "TXTLIB layout"). Any other -- a directory entry with another flag, a member that
 is not a run of cards, a truncated file, header counts that do not match, a file
 without the header -- is refused with the reason and RC=1, and nothing is listed
-or written. So is a member named like a path, or two members of one name.
+or written. For B<x>, so is a member named like a path (C<../>), or two members
+of one name, since they would be written to one file; B<t> lists them.
 
 =back
 
@@ -120,7 +123,8 @@ Success.
 =item B<1>
 
 A file could not be read or written, an input is not an object deck, a member
-name is longer than 63 characters, or the file given to B<t> is not an archive.
+name is longer than 63 characters, the file given to B<t> is not an archive, or a
+TXTLIB or a deck for one is refused (see B<rc> I<lib.txtlib> and B<x>).
 
 =item B<2>
 

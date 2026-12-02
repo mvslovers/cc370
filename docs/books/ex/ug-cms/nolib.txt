@@ -1,0 +1,4 @@
+$ cc370 -mcms -o hello hello.c GCCLIB.txtlib
+cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none
+$ echo $?
+1

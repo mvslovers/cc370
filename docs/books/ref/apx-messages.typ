@@ -96,16 +96,23 @@ each command describes them in full.
     [ld370], [0], [The module or transport file was written. Warnings also end
       with 0.],
     [], [1], [A file or the link failed: an input that cannot be read or is
-      not an object module, a library or member not found, an unresolved
-      reference, an output that cannot be written.],
+      not an object module, a library (or CMS TXTLIB) that is not one or
+      cannot be used, a library or member not found, an unresolved
+      reference, a CMS module that cannot be built, an output that cannot be
+      written.],
     [], [2], [The command line is wrong, whatever the files hold: an
-      unknown option, options that do not go together, a name used twice in
-      a library, a #mc("--pack") input that is not a load module. Nothing
-      was written.],
+      unknown option, options that do not go together (among them the
+      options of a CMS module with those of an MVS load module), a bad
+      value of #mc("--load-address"), #mc("--genmod") or #mc("--cms-load"), a
+      name used twice in a library, a #mc("--pack") input that is not a load
+      module or, with #mc("-vmarc"), is not a file that can be packed.
+      Nothing was written.],
     [ar370], [0], [The library was written or listed.],
     [], [1], [A file could not be read or written, or is of the wrong
-      kind.],
-    [], [2], [Too few operands, or an unknown operation.],
+      kind: not an object deck, not a library, a CMS TXTLIB that is not
+      taken, a member that is not in it.],
+    [], [2], [Too few operands, an unknown operation, or no TEXT deck for a
+      CMS TXTLIB.],
     [file370], [0], [Every file was recognized or was empty.],
     [], [1], [A file could not be read.],
     [], [2], [A file was not recognized, an option was unknown, or no file
@@ -184,15 +191,42 @@ MVS, and those of the driver itself.
   would not link. Return code 1.
 ][Write #mc("-flinker-output=xmit") or #mc("-flinker-output=iebcopy").]
 
+#msg[#mc("cc370: -mcms needs macros/cms, and the sysroot has none") \
+#mc("cc370: -mcms needs maclib370/cms/macros, and the sysroot has none") \
+#mc("cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none")][
+  #mc("-mcms") builds for CMS, the single-user operating system of VM/370,
+  instead of MVS. It needs parts of the installation that belong to CMS,
+  found beneath the directory of cc370 (the sysroot): the assembler macro
+  directory #mc("macros/cms") or #mc("maclib370/cms/macros") (first and
+  second forms), and, when the command links, the runtime library
+  #mc("cms/lib/libcc370rt.a") (third form). as370 has no fallback to the MVS
+  macros under #mc("-mcms"), so the missing part is reported here, before any
+  phase runs. The first part found missing is named. Return code 1; nothing is
+  written.
+][Install the CMS part of the toolchain, or compile for MVS by leaving out
+  #mc("-mcms").]
+
+#msg[#mv("file")#mc(":")#mv("line")#mc(":")#mv("col")#mc(": no include path in which to search for ")#mv("header")][
+  A message of the GNU preprocessor. Under #mc("-mcms") the system headers
+  are read from #mc("cms/include") beneath the directory of cc370, and no
+  header of the MVS C library is used. When that directory is absent and no
+  #mc("-I") option was given, there is no directory in which to search for
+  the header\; with an #mc("-I") option, the message is the usual
+  #mv("header")#mc(": No such file or directory"). Return code 1.
+][Install the CMS part of the toolchain, or name the directory of the
+  headers with #mc("-I").]
+
 #msg[#mc("cc1: error: unrecognized command line option \"")#mv("option")#mc("\"")][
   cc1 does not know the option. An option written #mc("--")#mv("name") is
   shown as #mc("-f")#mv("name"). Return code 1.
 ][Correct the option. Options for as370 and ld370 are passed with
   #mc("-Wa,") and #mc("-Wl,"); see @cc370-passthru.]
 
-#msg[#mv("file")#mc(":")#mv("line")#mc(": warning: external symbol `")#mv("name1")#mc("' collides with `")#mv("name2")#mc("': both map to the MVS name `")#mv("mvsname")#mc("'")][
+#msg[#mv("file")#mc(":")#mv("line")#mc(": warning: external symbol `")#mv("name1")#mc("' collides with `")#mv("name2")#mc("': both map to the ")#mv("system")#mc(" name `")#mv("mvsname")#mc("'")][
   Two external names of one source file become the same name of at most
-  eight characters on MVS (see @cc370-names). The names may be defined or
+  eight characters on MVS (see @cc370-names). #mv("system") is #mc("MVS"),
+  or #mc("CMS") when the source is compiled with #mc("-mcms"), as the
+  names are then the names of the CMS target. The names may be defined or
   only referenced. The compilation continues. When both are defined, as370
   then rejects the second definition with IFO196, and the build fails\;
   otherwise the build completes, and the references reach whatever has that
@@ -593,22 +627,50 @@ warning or note does not change the return code (see @ld370-rc).
   not be written (third form). The load map and the transport files
   (#mv("out")#mc(".xmit"), #mv("out")#mc(".iebcopy")) are checked before
   the member is written, so when one of them cannot be written, no member
-  file is left behind. Return code 1.
+  file is left behind. For a CMS target (see the entries at the end of this
+  section) the first form also covers a file named in #mv("FN.FT")#mc("=")#mv("file") of
+  #mc("--pack -vmarc"), and the third form the #mv("out")#mc(".vmarc") file.
+  Return code 1.
 ][Correct the file name or the directory.]
 
 #msg[#mc("ld370: ")#mv("file")#mc(" is not an object deck (")#mv("reason")#mc(")") \
 #mc("ld370: ")#mv("file")#mc(" is an archive; name it with .a, or link it with -l") \
-#mc("ld370: ")#mv("file")#mc(" is a TSO transmission (XMIT), not an object deck")][
+#mc("ld370: ")#mv("file")#mc(" is a TSO transmission (XMIT), not an object deck") \
+#mc("ld370: ")#mv("file")#mc(" is a CMS TXTLIB, not an object deck; name it with .txtlib to use it as a library")][
   A file named as an object module is not one. #mv("reason") is
   #mc("not a multiple of 80-byte cards"),
   #mc("a card does not begin X'02'") or #mc("no END card"). A library is
-  recognized as one only by a name ending in #mc(".a"). Return code 1.
-][Name object modules, and libraries with #mc(".a") or #mc("-l").]
+  recognized as one only by a name ending in #mc(".a") or, for a CMS target,
+  #mc(".txtlib") (in any case). The fourth form is given for a file that
+  holds a CMS TXTLIB: the library file of CMS, a file of 80-byte records
+  whose members are object decks (TEXT files), followed by a directory of
+  their names, the counterpart of an MVS partitioned data set of object
+  modules. It was named like an object module, and ld370 does not look into
+  it. Return code 1.
+][Name object modules, and libraries with #mc(".a") or #mc("-l"); name a
+  CMS TXTLIB with #mc(".txtlib") and link with #mc("--cms-module").]
 
-#msg[#mc("ld370: ")#mv("file")#mc(": not an archive")][
-  A file whose name ends in #mc(".a") is not a library written by ar370.
-  Return code 1.
-][Rebuild the library with ar370.]
+#msg[#mc("ld370: ")#mv("file")#mc(": not an archive or a CMS TXTLIB")][
+  A file whose name ends in #mc(".a") or #mc(".txtlib") is neither a library
+  written by ar370 nor a CMS TXTLIB (it has no DMSLIB header record, the
+  first record of a TXTLIB). Return code 1.
+][Rebuild the library with ar370, or write the TXTLIB with ar370 or with the
+  TXTLIB command of CMS.]
+
+#msg[#mc("ld370: ")#mv("file")#mc(" is a CMS TXTLIB; it is a library for --cms-module")][
+  A file named #mc(".txtlib") is a valid CMS TXTLIB, but the link is not for
+  CMS: it was not asked for with #mc("--cms-module"), which makes ld370 write
+  a CMS MODULE (the file that CMS runs by its name, the counterpart of an MVS
+  load module) instead of a load module. A TXTLIB can only be searched for
+  such a module. Return code 2; nothing is written.
+][Add #mc("--cms-module"), or give an archive written by ar370.]
+
+#msg[#mc("ld370: ")#mv("file")#mc(": a CMS TXTLIB this linker does not take: ")#mv("reason")][
+  The file has a DMSLIB header record, but ld370 cannot read it as a TXTLIB:
+  it is truncated, damaged, or not laid out as TXTLIB GEN writes it.
+  #mv("reason") is one of the texts of @apx-messages-txtlib-tab. Return code
+  1.
+][Write the library again with ar370 or with the TXTLIB command of CMS.]
 
 #msg[#mc("ld370: more than 32 archives")][
   More than 32 libraries were given. Return code 2; nothing is written.
@@ -754,7 +816,9 @@ file.]
 #msg[#mc("ld370: LDDATE must be YYDDD (e.g. 26223)") \
 #mc("ld370: LDTIME must be HHMMSS (e.g. 220517)")][
   The environment variable that sets the date or time of the identification
-  record has a wrong form (see @ld370-idr). Return code 2.
+  record has a wrong form (see @ld370-idr). With #mc("-vmarc") the variable
+  also sets the date of the file in the VMARC archive, and is checked
+  too. Return code 2.
 ][Correct or unset the variable.]
 
 The following are warnings and notes. The module is written and the return
@@ -810,12 +874,244 @@ code is 0.
 ][If the entry point is wrong, give #mc("--entry")\; better, link the member
 with #mc("-iebcopy") and pack the #mc(".iebcopy") file.]
 
+=== Messages of the CMS Module Link <apx-messages-ld370-cms>
+
+#idx("ld370", "CMS messages")
+These messages belong to the link for CMS, asked for with #mc("--cms-module"),
+and to the packing of files into a VMARC archive with
+#mc("--cms-module --pack -vmarc"). The messages above about unresolved
+references, #mc("--entry"), #mc("--include") and libraries hold for the
+link for CMS too. A command line in error ends with return code 2 and
+writes nothing; a link that fails ends with 1.
+
+#msg[#mc("ld370: --genmod: not an option of GENMOD (map, nomap, str, nostr, system, os, dos, all)") \
+#mc("ld370: --cms-load: not an option of LOAD (nomap, noauto, nolibe, type, norep, noinv, nodup, and their opposites)")][
+  The value of #mc("--genmod") or #mc("--cms-load") is a list of words
+  separated by commas, in upper or lower case, and one of them is not in the
+  list shown. #mc("--genmod") takes the options of GENMOD, the CMS command
+  that writes a MODULE from what has been loaded into storage\;
+  #mc("--cms-load") those of LOAD, the CMS command that loads object decks
+  into storage. ld370 records the choice in the MODULE as the commands
+  would. The opposites of the #mc("--cms-load") words are #mc("map"),
+  #mc("auto"), #mc("libe"), #mc("notype"), #mc("rep"), #mc("inv") and
+  #mc("dup"); #mc("clear") and #mc("noclear") are also accepted and have no
+  effect, as the image is always cleared. Return code 2.
+][Correct the word.]
+
+#msg[#mc("ld370: --genmod and --cms-load needs --cms-module") \
+#mc("ld370: --load-address needs --cms-module") \
+#mc("ld370: -vmarc belongs to --cms-module")][
+  An option of the CMS module was given without #mc("--cms-module"). The
+  second form is given when #mc("--load-address") is present (also when
+  #mc("--genmod") or #mc("--cms-load") is), the first for #mc("--genmod") or
+  #mc("--cms-load") alone, and the third for #mc("-vmarc"). #mc("-vmarc")
+  makes ld370 write the MODULE also as a VMARC archive,
+  #mv("out")#mc(".vmarc"), the form in which CMS files are sent from one
+  system to another. Return code 2; nothing is written.
+][Add #mc("--cms-module"), or leave the option out.]
+
+#msg[#mc("ld370: --load-address takes a hexadecimal address, a multiple of 8, from 20000 to FFFFFF, or trans, not '")#mv("value")#mc("'")][
+  The address at which the MODULE is to be loaded is written with
+  hexadecimal digits only (no #mc("0x"), no sign), is a multiple of 8, and
+  lies from X'20000', where the user area of CMS begins, to X'FFFFFF'. The
+  word #mc("trans") asks for the transient area, X'E000', which holds a
+  MODULE of at most 8192 bytes. Return code 2.
+][Give a valid address, or leave the option out to load at X'20000'.]
+
+#msg[#mc("ld370: ")#mv("option")#mc(" is a load-module option and does not apply to --cms-module")][
+  An option that shapes an MVS load module was given together with
+  #mc("--cms-module"). #mv("option") is the first one found of
+  #mc("--map"), #mc("--dsn"), #mc("--name") (allowed with #mc("-vmarc"),
+  where it names the CMS file), #mc("--pack") (allowed with #mc("-vmarc")),
+  #mc("-xmit"), #mc("-iebcopy"), #mc("--alias"), #mc("--xref"),
+  #mc("--sparse-text"), #mc("--ac"), #mc("--rent"), #mc("--norent"),
+  #mc("--reus"), #mc("--noreus"), #mc("--refr") and #mc("--blocksize").
+  Return code 2; nothing is written.
+][Leave the option out, or link for MVS.]
+
+#msg[#mc("ld370: --cms-module needs -o OUT")][
+  The name of the output file has no default. Return code 2.
+][Give #mc("-o") with the name of the file.]
+
+#msg[#mc("ld370: '")#mv("name")#mc("' is not a CMS file name (1-8 characters: letters, digits, $ + - : _)")][
+  With #mc("-vmarc"), the MODULE is stored in the archive as the CMS file
+  #mv("name")#mc(" MODULE A1"). The name comes from #mc("--name"), or else
+  from the base name of the #mc("-o") file, and is not one that CMS accepts.
+  Return code 2.
+][Give a valid name with #mc("--name").]
+
+#msg[#mc("ld370: -vmarc does not apply to the headerless SYSTEM module form (add --genmod STR)")][
+  A MODULE for the transient area (#mc("--load-address trans")) written with
+  #mc("--genmod system") and without #mc("str") is one record, with no
+  header. It cannot be stored as a file in a VMARC archive. Return code 2.
+][Add #mc("str") to #mc("--genmod"), or leave out #mc("-vmarc").]
+
+#msg[#mc("ld370: ")#mv("option")#mc(" is a link option and does not apply to --pack")][
+  #mc("--cms-module --pack -vmarc") packs finished files and links nothing.
+  #mv("option") is the first one found of #mc("--name"), #mc("--entry"),
+  #mc("--include"), #mc("--load-address"), #mc("--allow-unresolved") and
+  #mc("--genmod and --cms-load") (the text then reads
+  #mc("ld370: --genmod and --cms-load is a link option ...")). Return code
+  2; nothing is written.
+][Leave the option out, or link first and pack the result.]
+
+#msg[#mc("ld370: --pack -vmarc: '")#mv("operand")#mc("' is not FN.FT=FILE") \
+#mc("ld370: --pack -vmarc: '")#mv("operand")#mc("' is not FN.FT=FILE (the file id is a name, a period, a type)") \
+#mc("ld370: --pack -vmarc: '")#mv("name")#mc("' is not a CMS file name (1-8 characters: letters, digits, $ + - : _)") \
+#mc("ld370: --pack -vmarc: the file type of '")#mv("FN.FT")#mc("' is not supported (MODULE or TEXT)") \
+#mc("ld370: --pack -vmarc: the file ")#mv("FN")#mc(" ")#mv("FT")#mc(" A1 is named twice")][
+  Each operand of #mc("--cms-module --pack -vmarc") names a CMS file to put
+  into the archive and the file of the host that holds it, as
+  #mv("FN")#mc(".")#mv("FT")#mc("=")#mv("file"). The first form is given
+  when the equals sign, or what stands before or after it, is missing\; the
+  second when there is no period in the part before the equals sign\; the
+  third when the file name #mv("FN") is not 1 to 8 letters, digits or the
+  characters #mc("$ + - : _")\; the fourth when the file type is neither #mc("MODULE")
+  (a file written by #mc("--cms-module")) nor #mc("TEXT") (an object deck)\;
+  the fifth when two operands give the same name and type, in upper or lower
+  case. Return code 2; nothing is written.
+][Write each operand as #mv("FN")#mc(".")#mv("FT")#mc("=")#mv("file"), with
+  a name and type of its own.]
+
+#msg[#mc("ld370: --pack -vmarc: ")#mv("file")#mc(" is ")#mv("n")#mc(" bytes, not a whole number of 80-byte cards (")#mv("FN.FT")#mc(" is an F 80 file)") \
+#mc("ld370: --pack -vmarc: ")#mv("file")#mc(" ends inside the length of record ")#mv("n")#mc("; it is not a MODULE (--cms-module output)") \
+#mc("ld370: --pack -vmarc: ")#mv("file")#mc(" ends inside record ")#mv("n")#mc("; it is not a MODULE (--cms-module output)") \
+#mc("ld370: --pack -vmarc: ")#mv("file")#mc(" has an empty record (record ")#mv("n")#mc("); VMARC cannot hold one") \
+#mc("ld370: --pack -vmarc: ")#mv("file")#mc(" is not a MODULE (--cms-module output): it holds the 80-byte header record and the image (and, as a rule, the loader table)")][
+  The file of the host does not have the form of its type. A TEXT file is
+  a file of fixed 80-byte records, so its size is a multiple of 80 and not
+  zero (first form). A MODULE file as #mc("--cms-module") writes it is a
+  stream of records, each with a length of two bytes in front: the file ends
+  in the middle of a length (second form) or of a record (third form), has a
+  record of length zero (fourth form), or has fewer than two records or a
+  first record that is not the 80-byte header (fifth form). Return code 2;
+  nothing is written, and an archive begun is removed.
+][Name the file written by #mc("--cms-module") for a MODULE, and an object
+  deck, as the assembler writes it, for a TEXT file.]
+
+#msg[#mc("ld370: ")#mv("file")#mc(" changed while it was read")][
+  The size of a file of #mc("--pack -vmarc") was not the one found when it
+  was first read, because another program changed it. Return code 1; the
+  archive is removed.
+][Run the command again when the files are at rest.]
+
+#msg[#mc("ld370: --cms-module: no entry point: no --entry, no END card with an address, no text") \
+#mc("ld370: --cms-module: the END card of ")#mv("file")#mc(" names an unknown section") \
+#mc("ld370: --cms-module: a TXT card of ")#mv("file")#mc(" names an unknown section")][
+  The address where the MODULE starts to run is taken from #mc("--entry"),
+  or else from the first object deck with an address on its END card, or else
+  from the start of the first text. The first form is given when there is
+  none of these. The second and third forms are given when the END card or a
+  text card of an object deck refers to a control section that the deck does
+  not define (#mv("file") is #mc("an archive member") for a member of a
+  library); the deck is damaged. Return code 1; nothing is written.
+][Name the entry point with #mc("--entry"), or give the program a start with
+  #mc("END")#mv(" name")\; replace a damaged object deck.]
+
+#msg[#mc("ld370: --cms-module: the link has no text") \
+#mc("ld370: --cms-module: ")#mv("n")#mc(" bytes at ")#mv("addr")#mc(" exceed 24-bit addressing") \
+#mc("ld370: --cms-module: ")#mv("n")#mc(" bytes do not fit the transient area (X'E000' to X'FFFF', ")#mv("m")#mc(" bytes); the CMS loader stops with DMSLIO109S") \
+#mc("ld370: --cms-module: ")#mv("n")#mc(" loader table entries do not fit one record")][
+  The MODULE cannot be written. The first form is given when the object decks
+  hold no text. The second when the module, loaded at #mv("addr") in
+  hexadecimal, would end beyond X'FFFFFF'. The third when #mc("--load-address trans")
+  was given and the module is longer than the transient area, X'E000' to
+  X'FFFF', #mv("m") bytes\; CMS would stop loading it with message
+  DMSLIO109S. The fourth when the names of the sections and entries, with
+  two more, need more than the 3276 entries that one record of the loader
+  table holds. Return code 1; nothing is written.
+][Divide the program, load it at a lower address, or leave out
+  #mc("trans"); for the fourth form, link fewer or larger sections.]
+
+#msg[#mc("ld370: --cms-module: ")#mv("where")#mc(": '")#mv("name")#mc("' is an ESD item of type ")#mv("n")#mc(", which the CMS loader table has no entry for") \
+#mc("ld370: --cms-module: ")#mv("where")#mc(": the Q-type constant at ")#mv("addr")#mc(" names no pseudo-register") \
+#mc("ld370: --cms-module: the pseudo-registers take ")#mv("n")#mc(" bytes; the header holds 65535") \
+#mc("ld370: --cms-module: no module written")][
+  ld370 found what it cannot put into a MODULE, and names all of it before
+  it stops. #mv("where") is the object deck, or #mc("an archive member").
+  The first form is given for an item of the external symbol dictionary
+  that is not a section, entry, external reference, private code, common
+  area, weak reference or pseudo-register\; the second for a Q-type address
+  constant (the offset of a pseudo-register) whose symbol is not a
+  pseudo-register (DXD or CXD)\; the third
+  when all the pseudo-registers together are larger than the 65535 bytes that
+  the header of the MODULE can hold. The last line follows each of them.
+  Return code 1; nothing is written.
+][Correct the object deck, or make the pseudo-registers smaller.]
+
+#msg[#mc("ld370: -vmarc cannot hold a record of ")#mv("n")#mc(" bytes (1 to 65535)")][
+  A record of the MODULE has a length that a VMARC archive cannot hold.
+  Records of the MODULE are cut at 65535 bytes, so the message is not
+  expected. Return code 2.
+][Report the problem.]
+
+The following is a warning. The module is written and the return code is 0.
+
+#msg[#mc("ld370: warning: duplicate identifier '")#mv("name")#mc("' in ")#mv("file")#mc("; the first definition is kept and this one dropped, as the CMS loader does") \
+#mc("ld370: warning: duplicate identifier '")#mv("name")#mc("' in ")#mv("file")#mc("; the first definition is kept, as the CMS loader does")][
+  A control section (first form) or an entry (second form) of the name
+  #mv("name") is defined by more than one object deck. The CMS loader keeps
+  the first definition and skips the later ones, with its own warning
+  (DMSLDR 202W), and ld370 does the same. #mv("file") is the deck of the
+  later definition, or #mc("an archive member") or #mc("an object"). For
+  a link for MVS the message of the first form is the note on a CSECT
+  defined again, above, and the second form is the warning about an entry
+  defined twice.
+][If the first definition is not the one wanted, change the order of the
+  decks. #mc("--cms-load nodup") turns the warning off.]
+
+
+@apx-messages-txtlib-tab lists the texts that #mv("reason") takes in the
+messages #mc(": a CMS TXTLIB this linker does not take: ") of ld370 and
+#mc(": a CMS TXTLIB this reader does not take: ") of ar370. A TXTLIB that
+TXTLIB GEN of CMS wrote, or that ar370 wrote, passes all of these checks.
+
+#tab(caption: [Reasons for which a CMS TXTLIB is not taken])[
+  #set par(justify: false)
+  #table(columns: (1fr, 1.7in),
+    [Text], [Meaning],
+    [#mv("n")#mc(" bytes is not a whole number of 80-byte records")], [The file
+      is not a file of 80-byte records.],
+    [#mc("the header puts the directory at record ")#mv("n")#mc(", outside 2..")#mv("m")], [The
+      header record, the first, points outside the file: the file is cut
+      short or is not a TXTLIB.],
+    [#mc("the header counts ")#mv("n")#mc(" directory records, the file has ")#mv("m")#mc(" from record ")#mv("k")#mc(" (truncated?)") \
+     #mc("the header counts ")#mv("n")#mc(" directory bytes, the directory holds ")#mv("e")#mc(" entries (")#mv("b")#mc(" bytes)")], [The counts
+      of the header do not agree with the directory that follows the
+      members.],
+    [#mc("directory entry '")#mv("name")#mc("' (record ")#mv("n")#mc(") has flag X'")#mv("hhhh")#mc("', not X'0080'")], [An entry
+      of the directory is not of the kind that TXTLIB GEN writes.],
+    [#mc("directory entry '")#mv("name")#mc("' (record ")#mv("n")#mc(") names record ")#mv("m")#mc(", outside the members 2..")#mv("k") \
+     #mc("directory entry '")#mv("name")#mc("' (record ")#mv("n")#mc(") names record ")#mv("m")#mc(", before the member at ")#mv("p")#mc(": the directory is not in member order")], [An
+      entry points to a record that holds no member, or to one before the
+      member of the entry above it.],
+    [#mc("the directory names no member") \
+     #mc("record 2 is not the first member: the directory's first member is at record ")#mv("n")], [The
+      directory does not lead to the members that the file holds.],
+    [#mc("member ")#mv("name")#mc(": record ")#mv("n")#mc(" is not a card") \
+     #mc("member ")#mv("name")#mc(": no END card before the directory")], [The
+      records of a member are not the cards of an object deck, up to its END
+      card.],
+    [#mc("member ")#mv("name")#mc(": the END card (record ")#mv("n")#mc(") is not followed by an LDT card and a record X'61FFFF61'") \
+     #mc("member ")#mv("name")#mc(": ")#mv("what")#mc(" at record ")#mv("n")#mc(", not at the record after its trailer (")#mv("m")#mc(")")], [A member
+      does not end with the two records that TXTLIB GEN writes, or the next
+      member (#mv("what") is #mc("the next member starts")) or the directory
+      (#mc("the directory starts")) does not follow at once.],
+  )
+] <apx-messages-txtlib-tab>
+
 == ar370 Messages <apx-messages-ar370>
 
 #idx("ar370", "messages")
 #msg[#mv("file")#mc(": ")#mv("reason")][
   An object module or the library to be listed could not be read, or the
-  library could not be written. Return code 1; no library is written.
+  library could not be written. For a CMS TXTLIB (the library file of CMS: a
+  file of 80-byte records that holds object decks as its members, with a
+  directory of their names), a TEXT deck (an object deck, as CMS calls the
+  file) or the TXTLIB to be extracted could not be read, the TXTLIB could
+  not be written, or a file that #mc("x") writes for a member, named
+  #mv("dir")#mc("/")#mv("member")#mc(".text"), could not be opened or written.
+  Return code 1; no library is written.
 ][Correct the file name or the directory.]
 
 #msg[#mc("ar370: ")#mv("file")#mc(" is not an object deck (")#mv("reason")#mc(")") \
@@ -830,17 +1126,107 @@ with #mc("-iebcopy") and pack the #mc(".iebcopy") file.]
   The base name of the file cannot be a member name. Return code 1.
 ][Rename the file.]
 
-#msg[#mc("ar370: ")#mv("file")#mc(": not an archive")][
-  The file given to #mc("t") is not a library. Return code 1.
-][Name a library written by ar370.]
+#msg[#mc("ar370: ")#mv("file")#mc(": not an archive, and no DMSLIB header record: not a CMS TXTLIB")][
+  The file given to #mc("t") is neither a library written by ar370 nor a CMS
+  TXTLIB: it begins with neither the archive signature nor the DMSLIB header
+  record that a TXTLIB has as its first record. Return code 1.
+][Name a library written by ar370, or a TXTLIB.]
 
-#msg[#mc("ar370: unknown operation '")#mv("op")#mc("' (r, c, rc, cr or t)")][
-  Return code 2.
+#msg[#mc("ar370: unknown operation '")#mv("op")#mc("' (r, c, rc, cr, t or x)")][
+  The first operand is not one of the operations #mc("r"), #mc("c"),
+  #mc("rc"), #mc("cr"), #mc("t") and #mc("x"), each with a #mc("-") in front
+  if wished and, for #mc("r"), #mc("c"), #mc("rc"), #mc("cr") and #mc("x"),
+  with a #mc("v") after it. Return code 2.
 ][Give one of the operations listed.]
 
 #msg[#mc("usage: ar370 rc ARCHIVE.a OBJ...  ...")][
-  Fewer than two operands were given. Return code 2.
+  Fewer than two operands were given. The usage text is written, with the
+  forms for a TXTLIB: #mc("rc LIB.txtlib DECK..."), #mc("t LIB.txtlib") and
+  #mc("x LIB.txtlib [-o DIR] [MEMBER...]"). Return code 2.
 ][Give the operation and the library.]
+
+=== Messages about a CMS TXTLIB <apx-messages-ar370-txtlib>
+
+#idx("ar370", "TXTLIB messages")
+A library whose name ends in #mc(".txtlib"), in any case, is written as a
+CMS TXTLIB by #mc("rc"): each operand is a TEXT deck, the object deck that
+the assembler writes, and becomes one member, in the order given, named by
+its first section or entry name. #mc("t") lists the members and the
+directory of a TXTLIB, and #mc("x") writes members as
+#mv("member")#mc(".text") files, into the current directory or
+#mc("-o") #mv("dir"). Nothing is written unless all the decks are accepted.
+
+#msg[#mc("ar370: ")#mv("lib")#mc(": no TEXT deck given")][
+  #mc("rc") was given a name ending in #mc(".txtlib") and no deck. Return
+  code 2.
+][Name the decks to store.]
+
+#msg[#mc("ar370: ")#mv("file")#mc(": ")#mv("reason") \
+#mc("ar370: ")#mv("lib")#mc(": ")#mv("reason")][
+  A deck given to #mc("rc") for a TXTLIB cannot be a member (first form, with
+  the name of the deck), or the decks together cannot be written as one
+  TXTLIB (second form, with the name of the library). #mv("reason") is one
+  of the texts of @apx-messages-txtlib-deck-tab. Return code 1; no
+  library is written.
+][Correct the deck as the text says.]
+
+#tab(caption: [Reasons for which a deck is not stored in a TXTLIB])[
+  #set par(justify: false)
+  #table(columns: (1fr, 1.7in),
+    [Text], [Meaning],
+    [#mv("n")#mc(" bytes is not a whole number of 80-byte cards") \
+     #mc("card ")#mv("n")#mc(" does not begin X'02'") \
+     #mc("no END card")], [The file is not an object deck.],
+    [#mc("card ")#mv("n")#mc(" is an END card, and cards follow it: a TEXT file of several decks is not one member")], [The file
+      holds more than one deck. Each deck is a member of its own.],
+    [#mc("card ")#mv("n")#mc(" is ")#mv("hhhhhhhh")#mc(", not an ESD, TXT, RLD or END card (other cards are not measured)")], [The deck holds a
+      card of another kind, an SYM or a control card for example. It is
+      not stored, as the size of a member could not be known.],
+    [#mc("an ESD card has a data length of ")#mv("n")#mc(", not 16, 32 or 48")], [An ESD card
+      of the deck is damaged.],
+    [#mc("an SD or LD item has a blank name")], [A section or entry of the
+      deck has no name, so it has no entry in the directory.],
+    [#mc("no SD or LD name: TXTLIB GEN refuses such a deck")], [The deck
+      defines no section and no entry, so it would have no name.],
+    [#mv("n")#mc(" SD and LD names; a TXTLIB member takes at most 255")], [One deck
+      defines more names than TXTLIB GEN accepts for a member.],
+    [#mv("n")#mc(" decks; a TXTLIB holds at most 1000 members")], [More than
+      1000 decks were given.],
+    [#mc("the members take ")#mv("n")#mc(" records, and the directory addresses records by a halfword (at most 65535)")], [The decks
+      together are too long for a TXTLIB.],
+  )
+] <apx-messages-txtlib-deck-tab>
+
+#msg[#mc("ar370: ")#mv("file")#mc(": a CMS TXTLIB this reader does not take: ")#mv("reason")][
+  #mc("t") or #mc("x") found the DMSLIB header record, but the file is
+  damaged, cut short, or not laid out as TXTLIB GEN writes it.
+  #mv("reason") is one of the texts of @apx-messages-txtlib-tab. Return
+  code 1.
+][Write the library again with TXTLIB GEN or #mc("ar370 rc"), or fetch the
+  file again as binary with 80-byte records.]
+
+#msg[#mc("ar370: ")#mv("file")#mc(": x takes a CMS TXTLIB, and this has no DMSLIB header record")][
+  The file given to #mc("x") is not a CMS TXTLIB, or not a whole one.
+  #mc("x") does not take an ar370 library. Return code 1.
+][Name a TXTLIB.]
+
+#msg[#mc("ar370: ")#mv("lib")#mc(": no member ")#mv("name")][
+  A member named to #mc("x") is not in the TXTLIB. Nothing is
+  extracted. Return code 1.
+][Correct the name, as #mc("ar370 t") shows it.]
+
+#msg[#mc("ar370: ")#mv("lib")#mc(": two members are named ")#mv("name")#mc(", and would be written to one file") \
+#mc("ar370: ")#mv("lib")#mc(": member name '")#mv("name")#mc("' is not usable as a file name") \
+#mc("ar370: output path for member ")#mv("name")#mc(" is too long")][
+  #mc("x") writes each member to the file #mv("name")#mc(".text"), and
+  checks all the member names before it writes any. The first form is given
+  for two members of one name (a TXTLIB may hold them), the second for a
+  name that is empty, begins with a period, or holds one of the characters
+  #mc("/"), #mc("\\") and #mc(":"), and the third when the directory and the name together are
+  longer than 1023 characters. Return code 1; in the first two forms no
+  file is written.
+][Extract the members one at a time, by their names, or fetch them with
+  another tool.]
 
 == file370 Messages <apx-messages-file370>
 

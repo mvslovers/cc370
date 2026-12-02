@@ -1,0 +1,9 @@
+readcard TWICE VMARC A
+RDR FILE 1210 HAS BEEN READ
+Ready; T=0.04/0.13 19:47:50
+vmarc unpack twice vmarc a
+TWICE    MODULE   A1. Bytes in=  112960, bytes out=  112868 (    99%).
+Ready; T=0.03/0.06 19:47:51
+twice
+twice(21) = 42
+Ready(00003); T=0.01/0.01 19:47:51

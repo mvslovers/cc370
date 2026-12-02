@@ -3,10 +3,11 @@ as370: assembling clock.asm
 as370: macro path 1: $PREFIX/cc370/bin/../macros/mvs
 as370: macro path 2: $PREFIX/cc370/bin/../macros
 as370: macro path 3: $PREFIX/cc370/bin/../libc370/macros (absent)
-as370: macro path 4: $PREFIX/cc370/bin/../maclib370/macros
-as370: macro SAVE from $PREFIX/cc370/bin/../macros/SAVE.macro
-as370: macro TIME from $PREFIX/cc370/bin/../maclib370/macros/TIME.macro
-as370: macro RETURN from $PREFIX/cc370/bin/../macros/RETURN.macro
+as370: macro path 4: $PREFIX/cc370/bin/../maclib370/mvs/macros
+as370: macro path 5: $PREFIX/cc370/bin/../maclib370/macros
+as370: macro SAVE from $PREFIX/cc370/bin/../maclib370/mvs/macros/SAVE.macro
+as370: macro TIME from $PREFIX/cc370/bin/../maclib370/mvs/macros/TIME.macro
+as370: macro RETURN from $PREFIX/cc370/bin/../maclib370/mvs/macros/RETURN.macro
  Assembler Done   0 Statements Flagged /   0 was Highest Severity
 $ echo $?
 0

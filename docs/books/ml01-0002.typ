@@ -31,7 +31,8 @@
 
 This book describes the commands of the CC/370 (cc370) cross-toolchain: the C
 compiler, the assembler, the linkage editor, the archiver and five utilities,
-all of which run on a workstation and produce programs for MVS 3.8j. For
+all of which run on a workstation and produce programs for MVS 3.8j and, with
+the option #cmd("-mcms"), for CMS of VM/370. For
 each command it gives the syntax, every option, the files it reads and
 writes, and its return codes.
 
@@ -43,7 +44,10 @@ MVS, is the subject of the companion volume, the _CC/370 User's Guide_.
 This book is for programmers who write C or assembler programs for MVS 3.8j
 on a macOS or Linux workstation. It assumes that you know the C language,
 System/370 assembler language and the basic concepts of MVS: data sets,
-partitioned data sets, load modules and job control language.
+partitioned data sets, load modules and job control language. The few places
+that concern CMS explain its terms in a word or two where they first matter; the
+chapter "Building Programs for CMS" of the _CC/370 User's Guide_ explains them
+together.
 
 == How This Book Is Organized
 

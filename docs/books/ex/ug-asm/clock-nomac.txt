@@ -1,6 +1,10 @@
 $ as370 -o clock.o clock.asm
+         SAVE  (14,12),,CLOCK
+ ERROR: Undefined operation code in line 2 - SAVE
          TIME  DEC                R0 = time, R1 = date
- ERROR: Undefined operation code in line 5 (statement 9) - TIME
- Assembler Done   1 Statement Flagged /   8 was Highest Severity
+ ERROR: Undefined operation code in line 5 - TIME
+         RETURN (14,12),RC=0
+ ERROR: Undefined operation code in line 7 - RETURN
+ Assembler Done   3 Statements Flagged /   8 was Highest Severity
 $ echo $?
 8
