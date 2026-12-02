@@ -52,12 +52,16 @@ LIBC370=${LIBC370:-../../libc370}
 # where an older checkout still has it), then maclib370's SYS1.MACLIB and
 # SYS1.AMODGEN. MACLIB370 is a sibling checkout like LIBC370.
 MACLIB370=${MACLIB370:-../../maclib370}
+# maclib370 2.x keeps a system's libraries under <system>/ (mvs/maclib,
+# mvs/amodgen); a 1.x checkout has them at the top.
+MACMVS=$MACLIB370
+[ -d "$MACLIB370/mvs/maclib" ] && MACMVS=$MACLIB370/mvs
 LIBCMAC="-I $LIBC370/maclib"
 for d in "$LIBC370/hasp" "$LIBC370/sysmac"; do
     [ -d "$d" ] && LIBCMAC="$LIBCMAC -I $d"
 done
 MACLIB=$LIBCMAC
-for d in "$MACLIB370/maclib" "$MACLIB370/amodgen"; do
+for d in "$MACMVS/maclib" "$MACMVS/amodgen"; do
     [ -d "$d" ] && MACLIB="$MACLIB -I $d"
 done
 # sample8 (tinitvl, WTO) and sample9 (irxtmpw, XCTL->IHBINNRB) are real rexx370
@@ -2542,7 +2546,7 @@ rm -f /tmp/_f53.obj
 # failing, so a plain checkout stays green and the gap stays visible.  The
 # guard accepts either case: a capital name is what maclib370 ships, and a
 # case-sensitive file system (Linux CI) finds nothing under the lowercase one.
-SYS1MAC=${SYS1MAC:-$MACLIB370/maclib}
+SYS1MAC=${SYS1MAC:-$MACMVS/maclib}
 have_sys1mac() {
     { [ -f "$SYS1MAC/SPIE.macro" ] || [ -f "$SYS1MAC/spie.macro" ]; } &&
     { [ -f "$SYS1MAC/TIME.macro" ] || [ -f "$SYS1MAC/time.macro" ]; }
@@ -5128,27 +5132,70 @@ AS370_MACLIB=$m918/x1:$m918/m ./as370 $m918/t.s $i15 -o $m918/c.obj >/dev/null 2
 fail=$((fail + f918))
 rm -rf $m918
 
-# --- maclib370: <exedir>/../maclib370/macros is searched (mvslovers/mbt#234) ---
+# --- maclib370: the MVS macros are found in the 2.x and the 1.x layout (cc370#974) ---
 # An installed as370 finds SYS1.MACLIB with no -I. A copy of the binary (the
-# path is resolved through symlinks, so a link would point back here) in a
-# tree with maclib370/macros beside bin/ assembles hello -- SPIE and TIME from
-# that slot only -- to IFOX00's deck. Skips like hello without maclib370.
+# path is resolved through symlinks, so a link would point back here) in a tree
+# with maclib370 beside bin/ assembles hello -- SPIE and TIME from that slot
+# only -- to IFOX00's deck: once with the 2.x directory maclib370/mvs/macros, once
+# with the 1.x directory maclib370/macros alone (the fallback, not an error).
+# Skips like hello without maclib370.
 if ! have_sys1mac; then
     echo "maclib370slot: SKIPPED (no maclib370; set MACLIB370=<checkout> or SYS1MAC=<dir>)"
 else
-    t370=/tmp/_m370$$; mkdir -p $t370/bin $t370/maclib370
-    cp ./as370 $t370/bin/as370
-    ln -s "$(cd "$SYS1MAC" && pwd)" $t370/maclib370/macros
-    # libc370's own directories only: SAVE, WTO, SPIE and TIME have to come
-    # from the slot, not from an -I naming maclib370.
-    $t370/bin/as370 -v tests/hello.s $LIBCMAC -o $t370/h.obj 2>$t370/err; r=$?
     hn=$(( ($(wc -c < tests/ref/hello.obj) / 80 - 1) * 80 ))
-    head -c "$hn" $t370/h.obj > $t370/a; head -c "$hn" tests/ref/hello.obj > $t370/b
-    if [ "$r" = 0 ] && cmp -s $t370/a $t370/b && grep -q "macro TIME from .*_m370$$/bin/../maclib370/macros/" $t370/err; then
-        echo "maclib370slot: OK (SPIE/TIME from <exedir>/../maclib370/macros, hello == IFOX00 with no SYS1.MACLIB -I)"
-    else echo "maclib370slot: FAIL (rc $r, deck or macro source)"; fail=1; fi
-    rm -rf $t370
+    for lay in mvs/macros macros; do
+        t370=/tmp/_m370$$; mkdir -p $t370/bin $t370/maclib370/$(dirname $lay)
+        cp ./as370 $t370/bin/as370
+        ln -s "$(cd "$SYS1MAC" && pwd)" $t370/maclib370/$lay
+        # libc370's own directories only: SAVE, WTO, SPIE and TIME have to come
+        # from the slot, not from an -I naming maclib370.
+        $t370/bin/as370 -v tests/hello.s $LIBCMAC -o $t370/h.obj 2>$t370/err; r=$?
+        head -c "$hn" $t370/h.obj > $t370/a; head -c "$hn" tests/ref/hello.obj > $t370/b
+        if [ "$r" = 0 ] && cmp -s $t370/a $t370/b && grep -q "macro TIME from .*_m370$$/bin/../maclib370/$lay/" $t370/err; then
+            echo "maclib370slot: OK (SPIE/TIME from <exedir>/../maclib370/$lay, hello == IFOX00 with no SYS1.MACLIB -I)"
+        else echo "maclib370slot: FAIL ($lay: rc $r, deck or macro source)"; fail=1; fi
+        rm -rf $t370
+    done
 fi
+
+# --- cc370#974: where the built-in macro path looks, and -mcms ---------------
+# Synthetic macros, so it runs from a plain checkout. MV2 sits in maclib370/mvs/macros,
+# MV1 in maclib370/macros (the 1.x layout, kept by 2.0.0 as a transition copy),
+# CM in maclib370/cms/macros, and SAME in both mvs/ and macros/ with a different
+# value in each: the 2.x directory has to win. -mcms takes the CMS directory
+# only: the MVS macros are undefined there (rc 12), never found by fallback, and
+# the path -v prints names no MVS directory. The pre-fix binary assembles MV2
+# not at all and reads -mcms as an unknown option.
+m974=/tmp/_974$$; mkdir -p $m974/bin $m974/maclib370/mvs/macros $m974/maclib370/macros $m974/maclib370/cms/macros
+cp ./as370 $m974/bin/as370
+mk974() { printf '         MACRO\n         %s\n         DC    F%s%s%s\n         MEND\n' "$2" "'" "$3" "'" > "$1/$2.macro"; }
+mk974 $m974/maclib370/mvs/macros MV2 2
+mk974 $m974/maclib370/macros MV1 1
+mk974 $m974/maclib370/cms/macros CM 3
+mk974 $m974/maclib370/mvs/macros SAME 20
+mk974 $m974/maclib370/macros SAME 10
+f974=0
+asm974() { k974=$1; shift; printf 'T        CSECT\n' > $m974/$k974.s; for m in "$@"; do printf '         %s\n' "$m" >> $m974/$k974.s; done; printf '         END\n' >> $m974/$k974.s; }
+asm974 mvs MV2 MV1 SAME
+AS370_MACLIB= $m974/bin/as370 -v $m974/mvs.s -o $m974/mvs.obj >/dev/null 2>$m974/err; r=$?
+[ $r = 0 ] && grep -q "macro MV2 from .*/maclib370/mvs/macros/" $m974/err \
+  && grep -q "macro MV1 from .*/maclib370/macros/" $m974/err \
+  && grep -q "macro SAME from .*/maclib370/mvs/macros/" $m974/err \
+  || { echo "maclib974: FAIL (MVS: rc $r, 2.x directory first, 1.x as the fallback)"; f974=1; }
+asm974 cms CM
+AS370_MACLIB= $m974/bin/as370 -mcms -v $m974/cms.s -o $m974/cms.obj >/dev/null 2>$m974/err; r=$?
+[ $r = 0 ] && grep -q "macro CM from .*/maclib370/cms/macros/" $m974/err \
+  && ! grep -q "macro path.*/maclib370/mvs/macros\|macro path.*/maclib370/macros\|macro path.*/libc370/macros\|macro path.*/macros/mvs" $m974/err \
+  && grep -q "macro path 1: .*/macros/cms" $m974/err \
+  || { echo "maclib974: FAIL (-mcms: rc $r, CMS directory only)"; f974=1; }
+asm974 cmsmvs MV2
+AS370_MACLIB= $m974/bin/as370 -mcms $m974/cmsmvs.s -o $m974/cmsmvs.obj >/dev/null 2>&1; r=$?
+[ $r != 0 ] || { echo "maclib974: FAIL (-mcms found an MVS macro)"; f974=1; }
+AS370_MACLIB= $m974/bin/as370 $m974/cms.s -o $m974/cms2.obj >/dev/null 2>&1; r=$?
+[ $r != 0 ] || { echo "maclib974: FAIL (MVS default found a CMS macro)"; f974=1; }
+[ $f974 = 0 ] && echo "maclib974: OK (MVS: mvs/macros then macros/; -mcms: cms directories only)"
+fail=$((fail + f974))
+rm -rf $m974
 
 # ------------------------------------------------------------------ dispr --
 # cc370#959: an absolute displacement outside 0..4095 was masked to twelve bits,

@@ -147,6 +147,12 @@ macro with the file it was read from, and the C<Assembler Done> summary line
 even when nothing was flagged. The object deck is the same as without it. In
 1.2.0 and earlier, B<-v> printed the version.
 
+=item B<-mcms>
+
+Assemble for VM/370 CMS: the built-in macro search path is the CMS one (see
+L</MACRO SEARCH ORDER>) instead of the MVS one. The B<cc370> driver passes it
+on for B<-mcms>.
+
 =item B<-V>, B<--version>
 
 Print the toolchain version and the commit the assembler was built from,
@@ -239,13 +245,31 @@ own and linked into the sysroot as F<libc370>.
 
 =item 6.
 
-F<< <exedir>/../maclib370/macros >> --- SYS1.MACLIB and SYS1.AMODGEN of MVS
-3.8j, installed as the B<maclib370> package. Last, so libc370's macros and
-the prologue macros win over an IBM original of the same name.
+F<< <exedir>/../maclib370/mvs/macros >> --- SYS1.MACLIB and SYS1.AMODGEN of
+MVS 3.8j, installed as the B<maclib370> package (2.x layout). Libc370's macros
+and the prologue macros come before it and win over an IBM original of the
+same name.
+
+=item 7.
+
+F<< <exedir>/../maclib370/macros >> --- the same set in the layout of
+B<maclib370> 1.x, which maclib370 2.0.0 also installs as a transition copy
+(removed in 3.0.0). It is a fallback: with maclib370 1.x installed there is no
+F<mvs/> directory, and as370 reads this one. The two sets are member for member
+identical, so either directory gives the same object deck, and there is no
+error and no message for the one that is absent (B<-v> marks it
+C<(absent)>).
 
 =back
 
 A directory that does not exist is skipped.
+
+With B<-mcms> the built-in defaults (items 3 to 7) are replaced by
+F<< <exedir>/../macros/cms >> and F<< <exedir>/../maclib370/cms/macros >>, in
+this order, and no MVS directory is searched: CMS ships its own versions of the
+OS macros, and one taken from the MVS set would give a wrong deck without a
+diagnostic. B<-I> and C<$AS370_MACLIB> still come first. The CMS macros are
+part of maclib370 2.x; a 1.x installation has none.
 
 B<-I> and C<$AS370_MACLIB> together name at most 16 directories. A
 directory beyond that ends the run with return code 16 and no object; the

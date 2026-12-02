@@ -8,7 +8,7 @@
 # and $PREFIX/lib.  The libc370 sysroot (headers, libc.a, crt*.o, macros) goes
 # into $PREFIX/cc370, where cc370 searches.  maclib370 (SYS1.MACLIB and
 # SYS1.AMODGEN of MVS 3.8j) goes into $PREFIX/cc370/maclib370, where as370
-# searches its macros/ after libc370's.
+# searches its mvs/macros/ after libc370's.
 #
 # Which libc370: the newest release whose libc370-<v>-metadata.json accepts
 # this cc370 (`requires.cc370', e.g. ">=1.1.0 <2"; libc370#326).  A libc370
@@ -136,7 +136,7 @@ else
     verify "$tmp/$mt" "$tmp/maclib370.sums"
     mkdir -p "$tmp/maclib370"
     tar -C "$tmp/maclib370" -xzf "$tmp/$mt"
-    [ -d "$tmp/maclib370/macros" ] || die "$mt has no macros/"
+    [ -d "$tmp/maclib370/mvs/macros" ] || die "$mt has no mvs/macros/ (cc370 needs maclib370 2.0.0 or later)"
     rm -rf "$PREFIX/cc370/maclib370"
     mkdir -p "$PREFIX/cc370/maclib370"
     cp -R "$tmp/maclib370/." "$PREFIX/cc370/maclib370/"

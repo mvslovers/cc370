@@ -16,8 +16,8 @@
 # beside it.
 #
 # maclib370 (SYS1.MACLIB and SYS1.AMODGEN of MVS 3.8j) installs into
-# /usr/lib/cc370/cc370/maclib370/macros, the directory as370 searches after
-# libc370's macros (mvslovers/mbt#234).  It depends on nothing, so there is
+# /usr/lib/cc370/cc370/maclib370/mvs/macros, the directory as370 searches after
+# libc370's macros (mvslovers/mbt#234, layout per system since maclib370 2.0.0).  It depends on nothing, so there is
 # no cycle.
 #
 # nfpm comes from https://github.com/goreleaser/nfpm; CI installs it.
@@ -26,7 +26,7 @@ tree=$1; arch=$2; out=$3
 here=$(cd "$(dirname "$0")" && pwd)
 ver=$(tr -d ' \t\r\n' < "$here/../VERSION")
 LIBC_MIN=2.3.0                      # @@CRT0 in libc.a, no startfile (libc370#159); was 2.1.0 (#523)
-MACLIB_MIN=1.0.0                    # the first release; as370 searches <sysroot>/maclib370/macros
+MACLIB_MIN=2.0.0                    # the layout per system (cc370#974); as370 still falls back to a 1.x tree
 case $arch in
     amd64) rpmarch=x86_64 ;;
     arm64) rpmarch=aarch64 ;;
