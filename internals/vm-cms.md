@@ -293,7 +293,7 @@ listing pages are stamped `ASM 0201`, and the `END` card of the deck carries
 
 The listing excerpt in the run below is the listing of our own test program,
 `hello.assemble`, and the lines of the `WRTERM` expansion in it come from the
-VM/370 macros, which are public domain.
+`CMSLIB` macro library of the VM/370 Community Edition image.
 
 *Run*
 
@@ -359,8 +359,8 @@ address constants are the two relocation entries in the listing (`08` at `2D`,
 **The TEXT file is an OS/360 object deck.** To check, the `TEXT` file was
 fetched to the host (section 8, `punch`, with the emulated punch set to write
 raw bytes, as the procedure there describes) and compared with the deck
-`as370` makes from the same program. `as370` has no CMS macro library, so the program was written out from the
-object code above:
+`as370` makes from the same program. `as370` has no CMS macro library, so the
+program was written out from the object code above:
 [`hellox.assemble`](measurements/tools/cms/hellox.assemble) has the same
 statements with the three macro calls replaced by the instructions the listing
 shows.
@@ -1848,7 +1848,9 @@ Observations from sections 1 to 8 only. No design decisions.
 7. Search order for a duplicate name across A, S and the `/S` extension disks
    was seen only in `listfile` output, not by running a `LOAD` or `ASSEMBLE`
    against a deliberately duplicated name.
-8. Provenance of the CMS macro libraries. Section 3 states that the VM/370
-   macros are public domain and quotes the listing lines of one macro, `WRTERM`,
-   from the listing of our test program. This document does not trace where
-   each macro in `CMSLIB` and `OSMACRO` came from.
+8. Provenance of the CMS macro libraries. Section 3 quotes the listing lines of
+   one macro, `WRTERM`, from the listing of our test program, and names the
+   `CMSLIB` of the Community Edition image as the source. This document does
+   not state the terms of the CMS macro libraries and does not trace where each
+   macro in `CMSLIB` and `OSMACRO` came from. The terms are settled in
+   mvslovers/maclib370#10.
