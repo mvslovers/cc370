@@ -2377,6 +2377,7 @@ PREPROCESSOR_DEFINES = \
   -DCROSS_INCLUDE_DIR=\"$(CROSS_SYSTEM_HEADER_DIR)\" \
   -DTOOL_INCLUDE_DIR=\"$(gcc_tooldir)/include\" \
   -DCC370_LIBC370_INCLUDE_DIR=\"$(gcc_tooldir)/libc370/include\" \
+  -DCC370_CMS_INCLUDE_DIR=\"$(gcc_tooldir)/cms/include\" \
   @TARGET_SYSTEM_ROOT_DEFINE@
 
 LIBCPP_OBJS =	cpplib.o cpplex.o cppmacro.o cppexp.o cppfiles.o cpptrad.o \

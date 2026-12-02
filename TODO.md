@@ -140,6 +140,16 @@ record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`,
   one link only), `REFLBT` on explicitly named members, CSECTs not assembled at origin 0.
 - Duplicate definitions, CM/PR/WX and Q/CXD constants: refused, not measured.
 
+`cc370 -mcms` (#973) drives all of the above. Open there:
+
+- **`wchar_t`** stays `int` under `-mcms` (decision on #973): GCCLIB's `stddef.h`
+  with `L"..."` conflicts until stage 3.
+- **`-mcms -mno-cms`** ordering is not handled specially: the last one wins.
+- **The GCCLIB TXTLIB is named by the user** (`GCCLIB.txtlib` on the command line);
+  the driver has no `-l` for a TXTLIB (`-lNAME` finds only `libNAME.a`).
+- **MODULE record check against the guest** was by size (blocks) and by running;
+  the `-mcms` driver proof did not repeat the #957 record-for-record compare.
+
 ### VMARC output (cc370#969, 2026-12-02)
 
 `ld370 --cms-module -vmarc` writes `OUT.vmarc`, the MODULE as a VMARC archive (STORE; format

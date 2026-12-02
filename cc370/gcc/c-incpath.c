@@ -130,6 +130,8 @@ add_standard_paths (const char *sysroot, const char *iprefix, int cxx_stdinc)
 	 IPREFIX and search them first.  */
       for (p = cpp_include_defaults; p->fname; p++)
 	{
+	  if (p->target && p->target != (cpp_default_cms ? 2 : 1))
+	    continue;
 	  if (!p->cplusplus || cxx_stdinc)
 	    {
 	      /* Should we be translating sysrooted dirs too?  Assume
@@ -148,6 +150,8 @@ add_standard_paths (const char *sysroot, const char *iprefix, int cxx_stdinc)
 
   for (p = cpp_include_defaults; p->fname; p++)
     {
+      if (p->target && p->target != (cpp_default_cms ? 2 : 1))
+	continue;
       if (!p->cplusplus || cxx_stdinc)
 	{
 	  char *str;

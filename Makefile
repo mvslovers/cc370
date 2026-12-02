@@ -162,14 +162,25 @@ $(BUILD)/config.status:
 RT_SRC  := $(wildcard runtime/src/*.c)
 RTDIR   := $(BUILD)/runtime
 RUNTIME := $(RTDIR)/libcc370rt.a
+# The same sources again for CMS (#973), assembled with the CMS macros and
+# as370 -mcms: <sysroot>/cms/lib/libcc370rt.a, which `cc370 -mcms' links by path.
+RTDIR_CMS   := $(BUILD)/runtime-cms
+RUNTIME_CMS := $(RTDIR_CMS)/libcc370rt.a
 runtime: compiler as370/as370 ar370/ar370
-	@$(MAKE) --no-print-directory $(RUNTIME)
+	@$(MAKE) --no-print-directory $(RUNTIME) $(RUNTIME_CMS)
 $(RUNTIME): $(RT_SRC) $(MACROS_MVS) $(CC1) as370/as370 ar370/ar370
 	@rm -rf $(RTDIR) && mkdir -p $(RTDIR)
 	@set -e; for c in $(RT_SRC); do n=$$(basename "$$c" .c); \
 	    $(CC1) -quiet -O1 -std=gnu99 "$$c" -o "$(RTDIR)/$$n.s"; \
 	    as370/as370 -I macros/mvs -o "$(RTDIR)/$$n.o" "$(RTDIR)/$$n.s"; done
 	@ar370/ar370 rc $@ $(RTDIR)/*.o
+	@echo "built $@ ($(words $(RT_SRC)) members)"
+$(RUNTIME_CMS): $(RT_SRC) $(MACROS_CMS) $(CC1) as370/as370 ar370/ar370
+	@rm -rf $(RTDIR_CMS) && mkdir -p $(RTDIR_CMS)
+	@set -e; for c in $(RT_SRC); do n=$$(basename "$$c" .c); \
+	    $(CC1) -quiet -mcms -O1 -std=gnu99 "$$c" -o "$(RTDIR_CMS)/$$n.s"; \
+	    as370/as370 -mcms -I macros/cms -o "$(RTDIR_CMS)/$$n.o" "$(RTDIR_CMS)/$$n.s"; done
+	@ar370/ar370 rc $@ $(RTDIR_CMS)/*.o
 	@echo "built $@ ($(words $(RT_SRC)) members)"
 
 # Host tests of the runtime's C: the arithmetic, checked against the host's
@@ -324,6 +335,9 @@ install-runtime: runtime
 	@mkdir -p $(PREFIX)/$(TRIPLE)/lib
 	@install -m 644 $(RUNTIME) $(PREFIX)/$(TRIPLE)/lib/libcc370rt.a
 	@echo "installed runtime -> $(PREFIX)/$(TRIPLE)/lib/libcc370rt.a"
+	@mkdir -p $(PREFIX)/$(TRIPLE)/cms/lib
+	@install -m 644 $(RUNTIME_CMS) $(PREFIX)/$(TRIPLE)/cms/lib/libcc370rt.a
+	@echo "installed CMS runtime -> $(PREFIX)/$(TRIPLE)/cms/lib/libcc370rt.a"
 
 install-man: man
 	@mkdir -p $(MANDIR)
@@ -364,11 +378,12 @@ uninstall:
 	      $(LIBEXEC)/as $(LIBEXEC)/ld $(LIBEXEC)/ar $(LIBEXEC)/cc1 \
 	      $(addprefix $(PREFIX)/$(TRIPLE)/macros/mvs/,$(notdir $(MACROS_MVS))) \
 	      $(addprefix $(PREFIX)/$(TRIPLE)/macros/cms/,$(notdir $(MACROS_CMS))) \
-	      $(PREFIX)/$(TRIPLE)/lib/libcc370rt.a \
+	      $(PREFIX)/$(TRIPLE)/lib/libcc370rt.a $(PREFIX)/$(TRIPLE)/cms/lib/libcc370rt.a \
 	      $(MANDIR)/cc370.1 $(MANDIR)/as370.1 $(MANDIR)/ld370.1 $(MANDIR)/ar370.1 \
 	      $(MANDIR)/file370.1 $(MANDIR)/xmit370.1 $(MANDIR)/dasm370.1
 	@rmdir $(PREFIX)/$(TRIPLE)/macros/mvs $(PREFIX)/$(TRIPLE)/macros/cms 2>/dev/null || true
 	@rmdir $(PREFIX)/$(TRIPLE)/macros 2>/dev/null || true
+	@rmdir $(PREFIX)/$(TRIPLE)/cms/lib $(PREFIX)/$(TRIPLE)/cms 2>/dev/null || true
 
 help:
 	@sed -n '1,30p' $(firstword $(MAKEFILE_LIST))

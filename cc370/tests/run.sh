@@ -973,5 +973,63 @@ for o in -O0 -O1; do
 done
 [ $hifail = 0 ] && echo "himode-extend: OK (every short add/subtract/negate/abs/decrement re-extends, -O0 and -O1)" || fail=1
 
+# --- #973: -mcms.  Same code generation as MVS; the preprocessor identity ---
+# is the CMS one, and the compiler's own wchar_t stays (int under -mcms too,
+# no per-target override).
+: > "$WORK/empty.c"
+$CC1 -quiet -dM -E "$WORK/empty.c" > "$WORK/mvs.def" 2>&1
+$CC1 -quiet -mcms -dM -E "$WORK/empty.c" > "$WORK/cms.def" 2>&1
+if grep -q '^#define __CMS__ 1$' "$WORK/cms.def" && ! grep -q '__MVS__' "$WORK/cms.def" \
+   && grep -q '^#define __MVS__ 1$' "$WORK/mvs.def" && ! grep -q '__CMS__' "$WORK/mvs.def"; then
+    echo "mcms-builtins: OK (__CMS__ replaces __MVS__ under -mcms, MVS unchanged)"
+else
+    echo "mcms-builtins: FAIL"; fail=1
+fi
+if diff "$WORK/mvs.def" "$WORK/cms.def" | grep '^[<>]' | grep -v '__MVS__\|__CMS__' | grep -q .; then
+    echo "mcms-builtins-only: FAIL (-mcms changes more than __CMS__/__MVS__)"; fail=1
+else
+    echo "mcms-builtins-only: OK (the predefined macros differ in the OS identity only)"
+fi
+cat > "$WORK/as.c" <<'EOF'
+#if #system(cms)
+int is_cms;
+#elif #system(mvs)
+int is_mvs;
+#endif
+EOF
+$CC1 -quiet -mcms -E "$WORK/as.c" 2>&1 | grep -q is_cms \
+    && $CC1 -quiet -E "$WORK/as.c" 2>&1 | grep -q is_mvs \
+    && echo "mcms-assert: OK (#system(cms) under -mcms, #system(mvs) otherwise)" \
+    || { echo "mcms-assert: FAIL"; fail=1; }
+grep -q '^#define __WCHAR_TYPE__ int$' "$WORK/cms.def" \
+    && grep -q '^#define __WCHAR_TYPE__ int$' "$WORK/mvs.def" \
+    && echo "mcms-wchar-type: OK (__WCHAR_TYPE__ is int under -mcms, as under MVS)" \
+    || { echo "mcms-wchar-type: FAIL ($(grep __WCHAR_TYPE__ "$WORK/cms.def"))"; fail=1; }
+cat > "$WORK/wc.c" <<'EOF'
+char wsize_ok[sizeof (L"a"[0]) == 4 ? 1 : -1];
+char wtype_ok[__builtin_types_compatible_p (__typeof__ (L"a"[0]), int) ? 1 : -1];
+EOF
+compile wc "$WORK/wc.c" -mcms
+[ ! -s "$WORK/diag" ] && echo "mcms-wchar-size: OK (sizeof (L\"a\"[0]) == 4, an int)" \
+    || { echo "mcms-wchar-size: FAIL ($(head -1 "$WORK/diag"))"; fail=1; }
+cat > "$WORK/same.c" <<'EOF'
+long long mul(long long a, long long b) { return a * b; }
+int main(void) { return (int) mul(3, 4); }
+EOF
+compile same_mvs "$WORK/same.c"
+compile same_cms "$WORK/same.c" -mcms
+cmp -s "$WORK/same_mvs.s" "$WORK/same_cms.s" \
+    && echo "mcms-code: OK (-mcms generates the same assembler text)" \
+    || { echo "mcms-code: FAIL"; fail=1; }
+compile fn_cms "$WORK/fn.c" -mcms
+if grep -q 'the CMS name `CODEC@ST' "$WORK/diag" && ! grep -q 'MVS name' "$WORK/diag"; then
+    echo "mcms-collide: OK (says CMS name under -mcms)"
+else
+    echo "mcms-collide: FAIL ($(head -1 "$WORK/diag"))"; fail=1
+fi
+compile fn_mvs "$WORK/fn.c"
+grep -q 'the MVS name `CODEC@ST' "$WORK/diag" && echo "mcms-collide-mvs: OK (still MVS name by default)" \
+    || { echo "mcms-collide-mvs: FAIL ($(head -1 "$WORK/diag"))"; fail=1; }
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail

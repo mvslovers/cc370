@@ -151,6 +151,10 @@ static int print_search_dirs;
 
 static const char *print_file_name = NULL;
 
+/* -print-libgcc-file-name was given (cc370 #808): under -mcms (#973) the
+   companion library is the CMS build, in <sysroot>/cms/lib.  */
+static int print_libgcc_file_name;
+
 /* As print_file_name, but search for executable file.  */
 
 static const char *print_prog_name = NULL;
@@ -369,6 +373,7 @@ static const char *convert_filename (const char *, int, int);
 
 static const char *if_exists_spec_function (int, const char **);
 static const char *if_exists_else_spec_function (int, const char **);
+static const char *cms_require_spec_function (int, const char **);
 
 /* The Specs Language
 
@@ -1529,6 +1534,7 @@ static const struct spec_function static_spec_functions[] =
 {
   { "if-exists",		if_exists_spec_function },
   { "if-exists-else",		if_exists_else_spec_function },
+  { "cms-require",		cms_require_spec_function },
   { 0, 0 }
 };
 
@@ -3395,7 +3401,10 @@ process_command (int argc, const char **argv)
       else if (! strcmp (argv[i], "-print-search-dirs"))
 	print_search_dirs = 1;
       else if (! strcmp (argv[i], "-print-libgcc-file-name"))
-	print_file_name = "libcc370rt.a";  /* the companion library (#808) */
+	{
+	  print_file_name = "libcc370rt.a";  /* the companion library (#808) */
+	  print_libgcc_file_name = 1;
+	}
       else if (! strncmp (argv[i], "-print-file-name=", 17))
 	print_file_name = argv[i] + 17;
       else if (! strncmp (argv[i], "-print-prog-name=", 17))
@@ -6223,6 +6232,14 @@ main (int argc, const char **argv)
 
   if (print_file_name)
     {
+      if (print_libgcc_file_name)
+	{
+	  int k;
+
+	  for (k = 0; k < n_switches; k++)
+	    if (! strcmp (switches[k].part1, "mcms"))
+	      print_file_name = "../cms/lib/libcc370rt.a";
+	}
       printf ("%s\n", find_file (print_file_name));
       return (0);
     }
@@ -7409,6 +7426,26 @@ if_exists_spec_function (int argc, const char **argv)
     return argv[0];
 
   return NULL;
+}
+
+/* cms-require built-in spec function (cc370 #973).
+
+   cms-require(PATH NAME): expands to nothing when PATH (found with %s, so
+   relative to the installation) exists, and otherwise to a %e that stops
+   the driver before any tool runs, naming NAME as the missing part of the
+   sysroot.  as370 -mcms deliberately has no fallback to the MVS directories
+   (#974), so an absent CMS one is reported here, not left to a silent
+   "macro not found" or a wrong deck.  */
+
+static const char *
+cms_require_spec_function (int argc, const char **argv)
+{
+  if (argc != 2)
+    return NULL;
+  if (! access (argv[0], R_OK))
+    return NULL;
+  return concat ("%e-mcms needs ", argv[1],
+		 ", and the sysroot has none", NULL);
 }
 
 /* if-exists-else built-in spec function.

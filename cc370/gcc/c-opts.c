@@ -1087,6 +1087,9 @@ c_common_post_options (const char **pfilename)
 
   sanitize_cpp_opts ();
 
+#ifdef TARGET_CMS
+  cpp_default_cms = (TARGET_CMS) != 0;
+#endif
   register_include_chains (parse_in, sysroot, iprefix,
 			   std_inc, std_cxx_inc && c_dialect_cxx (), verbose);
 

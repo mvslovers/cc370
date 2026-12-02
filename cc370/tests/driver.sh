@@ -15,6 +15,9 @@
 #   member     an -o that is no member name is refused when a wrapper is made
 #   libgcc     -print-libgcc-file-name names the companion library
 #   help-url   --help sends bug reports to the cc370 issue tracker
+#   cms-*      -mcms (#973): the sysroot's CMS parts are required before as370
+#              runs, as370's exit 8 still fails, the CMS headers replace libc370's,
+#              and the link is ld370 --cms-module with the CMS runtime
 set -u
 P=$1
 CC="$P/bin/cc370"; AS="$P/cc370/bin/as370"; AR="$P/cc370/bin/ar370"
@@ -22,7 +25,9 @@ L="$P/cc370/libc370"
 [ -x "$CC" ] || { echo "driver: no cc370 under $P"; exit 2; }
 [ -e "$P/cc370/lib/crt0.o" ] && { echo "driver: $P has a crt0.o of its own -- the test needs a tree without libc370"; exit 2; }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cc370driver.XXXXXX") || exit 2
-trap 'rm -rf "$WORK" "$L"' 0
+CMSI="$P/cc370/cms/include"; CMSM="$P/cc370/maclib370"
+{ [ -e "$CMSI" ] || [ -e "$CMSM" ]; } && { echo "driver: $P has cms/include or maclib370 of its own -- the test needs a tree without them"; exit 2; }
+trap 'rm -rf "$WORK" "$L" "$CMSI" "$CMSM"' 0
 fail=0
 ok()  { echo "driver: OK   $*"; }
 bad() { echo "driver: FAIL $*"; fail=1; }
@@ -137,4 +142,71 @@ printf '@@PREMAI CSECT\n         BR    14\n         END\n' > "$WORK/pm.s"
 if [ $rc -eq 0 ] && grep -q '@@PREMAI  WX' "$WORK/wk.map" && ! grep -q 'pm.o' "$WORK/wk.map"; then
     ok "weak reference: rc 0, left unresolved, not autocalled from libc.a"
 else bad "weak link: rc $rc: $(head -2 "$WORK/d")"; fi
+# --- -mcms (#973) ---------------------------------------------------------
+# The CMS system macros are maclib370's cms/ directory; as370 -mcms has no MVS
+# fallback, so the driver reports an absent one before as370 runs.
+rm -f "$WORK/a.o"
+"$CC" -mcms -c "$WORK/a.c" -o "$WORK/a.o" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -ne 0 ] && grep -q 'cc370: -mcms needs maclib370/cms/macros, and the sysroot has none' "$WORK/d" \
+   && [ ! -e "$WORK/a.o" ] && ! grep -q 'as370' "$WORK/d"; then
+    ok "cms-nomaclib: refused before as370, rc $rc, no object"
+else bad "cms-nomaclib: rc $rc: $(head -2 "$WORK/d")"; fi
+"$CC" -mcms -S "$WORK/a.c" -o "$WORK/a-cms.s" >"$WORK/d" 2>&1 && [ -s "$WORK/a-cms.s" ] \
+    && ok "cms-S: -S needs no assembler, so no maclib" || bad "cms-S: $(head -1 "$WORK/d")"
+mkdir -p "$CMSM/cms/macros"
+"$CC" -mcms -c "$WORK/a.c" -o "$WORK/a.o" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -eq 0 ] && [ -s "$WORK/a.o" ]; then ok "cms-compile: object written, rc 0"
+else bad "cms-compile: rc $rc: $(head -2 "$WORK/d")"; fi
+"$CC" -mcms -v -c "$WORK/a.c" -o "$WORK/a.o" 2>&1 | grep -q '/as -mcms ' \
+    && ok "cms-as-flag: as370 gets -mcms" || bad "cms-as-flag: as370 was not given -mcms"
+# an as370 error (rc 8) fails the driver under -mcms as well
+"$CC" -mcms -c "$WORK/e.c" -o "$WORK/e.o" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -ne 0 ] && [ ! -e "$WORK/e.o" ]; then ok "cms-sev8: rc $rc, no object"
+else bad "cms-sev8: rc $rc, object $( [ -e "$WORK/e.o" ] && echo written || echo missing)"; fi
+"$CC" -mcms -c "$WORK/w.c" -o "$WORK/w.o" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -eq 0 ] && [ -s "$WORK/w.o" ] && grep -q IFO203 "$WORK/d"; then ok "cms-sev4: warning shown, rc 0, object kept"
+else bad "cms-sev4: rc $rc: $(head -2 "$WORK/d")"; fi
+# without -mcms nothing of this applies: the MVS object does not need the CMS parts
+rm -rf "$CMSM"
+"$CC" -c "$WORK/a.c" -o "$WORK/a-mvs.o" >"$WORK/d" 2>&1 && [ -s "$WORK/a-mvs.o" ] \
+    && ok "cms-mvs-unaffected: no -mcms, no CMS directory needed" || bad "cms-mvs-unaffected: $(head -1 "$WORK/d")"
+mkdir -p "$CMSM/cms/macros"
+
+# headers: <sysroot>/cms/include instead of libc370's
+mkdir -p "$CMSI" "$L/include"
+printf '#define WHICH 1\n' > "$CMSI/whichh.h"
+printf '#define WHICH 2\n' > "$L/include/whichh.h"
+printf '#include <whichh.h>\nint which = WHICH;\n' > "$WORK/wh.c"
+"$CC" -mcms -E "$WORK/wh.c" 2>"$WORK/d" | grep -q 'int which = 1;' \
+    && ok "cms-include: <whichh.h> is the CMS one under -mcms" || bad "cms-include: $(head -1 "$WORK/d")"
+"$CC" -E "$WORK/wh.c" 2>"$WORK/d" | grep -q 'int which = 2;' \
+    && ok "cms-include-mvs: <whichh.h> is libc370's without -mcms" || bad "cms-include-mvs: $(head -1 "$WORK/d")"
+"$CC" -mcms -E -v "$WORK/wh.c" 2>&1 >/dev/null | grep -q 'libc370/include' \
+    && bad "cms-include-path: libc370/include is on the -mcms path" || ok "cms-include-path: no libc370/include under -mcms"
+
+# link: ld370 --cms-module, the CMS runtime by path, no @@CRT0 entry, no -lc
+printf '@DSTAKIN CSECT\n         BR    14\n@DSTAKOT CSECT\n         BR    14\n         END\n' > "$WORK/stk.s"
+"$AS" -mcms -o "$WORK/stk.o" "$WORK/stk.s" || { echo "driver: cannot build the CMS stand-in"; exit 2; }
+"$CC" -mcms -v "$WORK/a.o" "$WORK/stk.o" -o "$WORK/cms.mod" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -eq 0 ] && [ -s "$WORK/cms.mod" ] && grep -q '/ld --cms-module ' "$WORK/d" \
+   && ! grep -q -- '--entry' "$WORK/d" && ! grep -q -- ' -lc' "$WORK/d" \
+   && grep -q '/cms/lib/libcc370rt.a' "$WORK/d" && ! grep -q -- '-lcc370rt' "$WORK/d"; then
+    ok "cms-link: ld370 --cms-module, cms/lib/libcc370rt.a, no --entry, no -lc"
+else bad "cms-link: rc $rc: $(grep -- '/ld ' "$WORK/d" | head -1)"; fi
+rm -f "$WORK/cms2.mod"
+"$CC" -mcms "$WORK/a.o" -o "$WORK/cms2.mod" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -ne 0 ] && [ ! -e "$WORK/cms2.mod" ] && grep -q 'unresolved' "$WORK/d"; then
+    ok "cms-link-unresolved: the missing GCCLIB parts fail the link, rc $rc"
+else bad "cms-link-unresolved: rc $rc: $(head -1 "$WORK/d")"; fi
+case $("$CC" -mcms -print-libgcc-file-name) in
+    */cms/lib/libcc370rt.a) ok "cms-libgcc: -print-libgcc-file-name names the CMS runtime" ;;
+    *) bad "cms-libgcc: $("$CC" -mcms -print-libgcc-file-name)" ;;
+esac
+mv "$P/cc370/cms/lib/libcc370rt.a" "$WORK/rt.a"
+"$CC" -mcms "$WORK/a.o" "$WORK/stk.o" -o "$WORK/cms3.mod" >"$WORK/d" 2>&1; rc=$?
+mv "$WORK/rt.a" "$P/cc370/cms/lib/libcc370rt.a"
+if [ $rc -ne 0 ] && grep -q 'cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none' "$WORK/d" && [ ! -e "$WORK/cms3.mod" ]; then
+    ok "cms-link-norunt: a missing CMS runtime is named, rc $rc"
+else bad "cms-link-norunt: rc $rc: $(head -1 "$WORK/d")"; fi
+
 exit $fail
