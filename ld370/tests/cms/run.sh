@@ -458,6 +458,14 @@ $VM list "$TMP/dt2.bin.vmarc" | grep -q '^HELLO_1  MODULE   A1 ' \
 $VM list "$TMP/n.1.2.vmarc" | grep -q '^N        MODULE' \
     && echo "ok   -o n.1.2: the name is the part before the first period (N)" \
     || { echo "FAIL name from -o n.1.2: $($VM list "$TMP/n.1.2.vmarc")"; fails=$((fails + 1)); }
+# -vmarc with --genmod nomap (a V module without the table record): the member holds the
+# records of the guest's NOMAP module (genmod-opts/g3), not the plain module's
+"$LD" --cms-module --allow-unresolved --genmod nomap -vmarc -o "$TMP/vnm.bin" $AD || fails=$((fails + 1))
+$VM recs "$TMP/vnm.bin.vmarc" | grep -v '^#' > "$TMP/vnm.got"
+grep -v '^# ' "$FIX/$PR/genmod-opts/g3.module.recs" | sed 's/0001f4[0-9a-f][0-9a-f]/00000000/g' > "$TMP/vnm.want"
+cmp -s "$TMP/vnm.want" "$TMP/vnm.got" \
+    && echo "ok   --genmod nomap -vmarc: the member is the guest's NOMAP module (no table record)" \
+    || { echo "FAIL --genmod nomap -vmarc"; diff "$TMP/vnm.want" "$TMP/vnm.got" | cut -c1-200 | head -6; fails=$((fails + 1)); }
 
 # refusals
 expect "-vmarc needs --cms-module"                   2 "$LD" -vmarc -o "$TMP/vx" "$R"
