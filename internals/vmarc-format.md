@@ -92,7 +92,7 @@ A CMS file name is 1 to 8 characters. The set `ld370` accepts, **measured on the
 |---|---|
 | operand | `FN.FT=FILE`; FN and FT are folded to upper case, FN as for `--name`; the file mode is always `A1` |
 | `FT` | `MODULE` or `TEXT`; any other type is refused (RC 2) |
-| `MODULE` file | a `--cms-module` output (2-byte length + record, nothing else), copied record by record into a V member, LRECL = its longest record; refused (RC 2) when it is not one: a record that runs past the end of the file, an empty record (the guest's `VMARC PACK` fails on it, `emptyrec.log`), a first record that is not 80 bytes, fewer than 3 records |
+| `MODULE` file | a `--cms-module` output (2-byte length + record, nothing else), copied record by record into a V member, LRECL = its longest record; refused (RC 2) when it is not one: a record that runs past the end of the file, an empty record (the guest's `VMARC PACK` fails on it, `emptyrec.log`), a first record that is not 80 bytes, fewer than 2 records (a header and an image, no loader table, is a MODULE: `--genmod nomap`; the guest packs V files of two records, `v2rec`) |
 | `TEXT` file | an F 80 member of `size / 80` records; refused (RC 2) when its size is 0 or not a multiple of 80 |
 | order and names | the members go in the order of the operands; the same `FN FT` twice is refused (RC 2) |
 | date | one clock for all members (`LDDATE`, `LDTIME`, else the host clock) |

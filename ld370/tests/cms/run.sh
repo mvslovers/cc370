@@ -433,6 +433,13 @@ LDDATE=26336 LDTIME=100800 "$LD" --cms-module --pack -vmarc -o "$TMP/pk2m" RC12.
     || fails=$((fails + 1))
 vm_ok "model writer = ld370 --pack: two MODULEs" $VM model "$TMP/pk2m.vmarc" "$FIX/rc12/oracle/rc12.module.recs" "$FIX/adcon/oracle/admain.module.recs"
 
+# a MODULE of two records (header and image, no loader table: --genmod nomap) is packed, record by record
+python3 -c "import sys; sys.stdout.buffer.write((b'\\0\\x50' + b'A' * 80) * 2)" > "$TMP/pk.two.module"
+LDDATE=26336 LDTIME=100800 "$LD" --cms-module --pack -vmarc -o "$TMP/pk2r" X.MODULE="$TMP/pk.two.module" || fails=$((fails + 1))
+$VM list "$TMP/pk2r.vmarc" | grep -q '^X        MODULE   A1  V    80  2 records  160 bytes ' && $VM check "$TMP/pk2r.vmarc" >/dev/null \
+    && echo "ok   a MODULE of two records (header and image) is packed" \
+    || { echo "FAIL two-record MODULE: $($VM list "$TMP/pk2r.vmarc")"; fails=$((fails + 1)); }
+
 # a MODULE member whose name is not the one of its file, a lower-case id, the order of the operands
 LDDATE=26336 LDTIME=100800 "$LD" --cms-module --pack -vmarc -o "$TMP/pkord" rc12.Module="$TMP/rc12.pk.module" rc12.text="$RT" || fails=$((fails + 1))
 $VM list "$TMP/pkord.vmarc" | sed -n '1p' | grep -q '^RC12     MODULE' && $VM list "$TMP/pkord.vmarc" | sed -n '2p' | grep -q '^RC12     TEXT' \
@@ -452,10 +459,10 @@ head -c 100 "$RT" > "$TMP/pk.short.text"
 : > "$TMP/pk.empty"
 head -c 100 "$TMP/rc12.pk.module" > "$TMP/pk.cut.module"
 printf '\000\000\000\000' > "$TMP/pk.emptyrec.module"
-python3 -c "import sys; sys.stdout.buffer.write((b'\\0\\x50' + b'A' * 80) * 2)" > "$TMP/pk.two.module"
+python3 -c "import sys; sys.stdout.buffer.write(b'\\0\\x50' + b'A' * 80)" > "$TMP/pk.one.module"
 python3 -c "import sys; sys.stdout.buffer.write((b'\\0\\x28' + b'A' * 40) * 3)" > "$TMP/pk.first40.module"
 packfail "--pack without members"                 2 $PK
-packfail "a MODULE of two records"                2 $PK RC12.MODULE="$TMP/pk.two.module"
+packfail "a MODULE of one record"                 2 $PK RC12.MODULE="$TMP/pk.one.module"
 packfail "a MODULE whose first record is not 80 bytes" 2 $PK RC12.MODULE="$TMP/pk.first40.module"
 packfail "member without ="                       2 $PK RC12.TEXT
 packfail "member with an empty file name"         2 $PK RC12.TEXT=

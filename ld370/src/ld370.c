@@ -2645,9 +2645,9 @@ static int vp_check(struct vpmem *m, unsigned char *buf)
             if (++nrec == 1) first = n;
             if (n > m->lrecl) m->lrecl = n;
         }
-        if (!rc && (nrec < 3 || first != 80)) {
+        if (!rc && (nrec < 2 || first != 80)) {
             fprintf(stderr, "ld370: --pack -vmarc: %s is not a MODULE (--cms-module output): it holds the "
-                            "80-byte header record, the image and the loader table\n", m->file);
+                            "80-byte header record and the image (and, as a rule, the loader table)\n", m->file);
             rc = 2;
         }
     }

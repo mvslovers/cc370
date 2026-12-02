@@ -307,8 +307,9 @@ the member C<FN FT A1>. I<fn> and I<ft> are folded to upper case; I<fn> is
 as for B<--name>. I<ft> is C<MODULE> or C<TEXT>, any other file type is refused
 (RC=2). A C<MODULE> file is a B<--cms-module> output and is copied record by
 record; it is refused if it is not one (a record that runs past the end of
-the file, an empty record, a first record that is not 80 bytes, fewer than 3
-records). A C<TEXT> file is RECFM F, LRECL 80: its size must be a multiple of 80
+the file, an empty record, a first record that is not 80 bytes, fewer than 2
+records: the 80-byte header and the image are the least a MODULE holds, as with
+B<--genmod nomap>). A C<TEXT> file is RECFM F, LRECL 80: its size must be a multiple of 80
 and not zero. The members are written in the order given; naming the same
 I<fn> and I<ft> twice is refused. Only I<out>F<.vmarc> is written, no MODULE
 (so B<-o> I<out> names the archive, not a file), the member date is the same
