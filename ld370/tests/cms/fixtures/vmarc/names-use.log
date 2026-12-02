@@ -1,0 +1,94 @@
+>> disk load
+RDR FILE 1295 HAS BEEN READ
+ACC      VMARC    A1
+Ready; T=0.01/0.01 09:08:57
+>> vmarc unpack acc vmarc a
+1ABC     MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+A-B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+A_B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+A+B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+A:B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+$AB      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+A#B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+A@B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+12345678 MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+ABCDEFGH MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+-        MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+_        MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+1        MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.02 09:08:58
+>> listfile * module a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+1ABC     MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+A-B      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+A_B      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+A+B      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+A:B      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+$AB      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+A#B      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+A@B      MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+12345678 MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+ABCDEFGH MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+-        MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+_        MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+1        MODULE   A1  V     1      1      1  12/02/26    9:00  MNT191
+Ready; T=0.01/0.01 09:08:58
+>> listfile 1ABC module a
+1ABC     MODULE   A1
+Ready; T=0.01/0.01 09:08:59
+>> listfile A-B module a
+A-B      MODULE   A1
+Ready; T=0.01/0.01 09:08:59
+>> listfile A_B module a
+A_B      MODULE   A1
+Ready; T=0.01/0.01 09:09:00
+>> listfile A+B module a
+A+B      MODULE   A1
+Ready; T=0.01/0.01 09:09:01
+>> listfile A:B module a
+A:B      MODULE   A1
+Ready; T=0.01/0.01 09:09:01
+>> listfile $AB module a
+$AB      MODULE   A1
+Ready; T=0.01/0.01 09:09:02
+>> listfile A#B module a
+File not found.
+Ready(00028); T=0.01/0.01 09:09:03
+>> listfile A@B module a
+File not found.
+Ready(00028); T=0.01/0.01 09:09:04
+>> listfile 12345678 module a
+12345678 MODULE   A1
+Ready; T=0.01/0.01 09:09:04
+>> listfile ABCDEFGH module a
+ABCDEFGH MODULE   A1
+Ready; T=0.01/0.01 09:09:05
+>> listfile - module a
+-        MODULE   A1
+Ready; T=0.01/0.01 09:09:06
+>> listfile _ module a
+_        MODULE   A1
+Ready; T=0.01/0.01 09:09:07
+>> listfile 1 module a
+1        MODULE   A1
+Ready; T=0.01/0.01 09:09:07
+>> state 1ABC module a
+Ready; T=0.01/0.01 09:09:08
+>> state A-B module a
+Ready; T=0.01/0.01 09:09:09
+>> state A+B module a
+Ready; T=0.01/0.01 09:09:09
+>> state A:B module a
+Ready; T=0.01/0.01 09:09:10
+>> state $AB module a
+Ready; T=0.01/0.01 09:09:11
+>> state A#B module a
+Incomplete fileID specified.
+Ready(00024); T=0.01/0.01 09:09:11
+>> state A@B module a
+File 'B MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:09:12
+>> state - module a
+Ready; T=0.01/0.01 09:09:13
+>> state _ module a
+Ready; T=0.01/0.01 09:09:13

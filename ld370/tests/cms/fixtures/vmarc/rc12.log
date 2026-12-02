@@ -1,0 +1,26 @@
+>> disk load
+RDR FILE 1226 HAS BEEN READ
+RC12     MODULE   A1
+Ready; T=0.01/0.01 08:59:12
+>> listfile RC12 MODULE a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+RC12     MODULE   A1  V    80      3      1  12/02/26    8:59  MNT191
+Ready; T=0.01/0.01 08:59:12
+>> vmarc pack RC12 MODULE a RC12 vmarc a (store
+RC12     MODULE   A1. Bytes in=     148, bytes out=     240 (   162%).
+Ready; T=0.01/0.01 08:59:13
+>> listfile RC12 * a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+RC12     MODULE   A1  V    80      3      1  12/02/26    8:59  MNT191
+RC12     VMARC    A1  F    80      3      1  12/02/26    8:59  MNT191
+Ready; T=0.01/0.01 08:59:14
+>> cp spool pun class p
+Ready; T=0.01/0.01 08:59:15
+>> disk dump RC12 vmarc a
+>> disk dump RC12 vmarc a
+Ready; T=0.01/0.01 08:59:16
+Ready; T=0.01/0.01 08:59:16
+>> cp close pun
+>> cp close pun
+Ready; T=0.01/0.01 08:59:16
+Ready; T=0.01/0.01 08:59:16

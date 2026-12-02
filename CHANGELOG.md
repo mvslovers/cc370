@@ -21,6 +21,19 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Added
+- **`ld370 --cms-module -vmarc`: also write the MODULE as a VMARC archive**
+  (#969). `OUT.vmarc` holds the file `FN MODULE A1` as one VMARC member
+  (method STORE, no compression), a plain stream of 80-byte records that the
+  guest's `VMARC UNPACK` turns back into the MODULE, so a module built on the
+  host reaches a CMS disk without a card deck. `--name FN` sets the file name
+  (default: the output name up to the first period). The archive is
+  byte-identical to the one the guest's `VMARC PACK` writes for the same
+  MODULE (VM/370 Community Edition V1 R1.2: `rc12`, `adcon`, `big`, `huge`),
+  and the unpacked modules ran on the guest. The member date is the time of
+  the link, or `LDDATE`/`LDTIME`. File names are 1-8 letters, digits and
+  `$ + - : _`; `#` and `@` are refused although UNPACK takes them, because
+  the console cannot type them. Format, measurements and the fixtures:
+  `internals/vmarc-format.md`, `ld370/tests/cms/fixtures/vmarc/`.
 - **`ld370 --cms-module`: write a VM/370 CMS MODULE** (#957). The object decks
   that `ld370` links for MVS can now be linked into a CMS MODULE file instead,
   the file that `LOAD` and `GENMOD` write on VM/370, so a CMS program can be

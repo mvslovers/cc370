@@ -1,0 +1,31 @@
+>> disk load
+RDR FILE 1297 HAS BEEN READ
+LDSEC    VMARC    A1
+Ready; T=0.01/0.01 09:42:54
+>> vmarc list ldsec vmarc a
+LDSEC    MODULE   A1. Bytes in=     240, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 09:42:55
+>> vmarc unpack ldsec vmarc a
+LDSEC    MODULE   A1. Bytes in=     240, bytes out=     148 (    61%).
+Ready; T=0.01/0.01 09:42:56
+>> listfile ldsec module a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+LDSEC    MODULE   A1  V    80      3      1  12/02/26    9:05  MNT191
+Ready; T=0.01/0.01 09:42:56
+>> ldsec
+Ready(00012); T=0.01/0.01 09:42:57
+>> disk load
+LDNOW    VMARC    A1
+Ready; T=0.01/0.01 09:45:50
+>> vmarc list ldnow vmarc a
+LDNOW    MODULE   A1. Bytes in=     240, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 09:45:51
+>> vmarc unpack ldnow vmarc a
+LDNOW    MODULE   A1. Bytes in=     240, bytes out=     148 (    61%).
+Ready; T=0.01/0.01 09:45:51
+>> listfile ldnow module a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+LDNOW    MODULE   A1  V    80      3      1  12/02/26    9:34  MNT191
+Ready; T=0.01/0.01 09:45:52
+>> ldnow
+Ready(00012); T=0.01/0.01 09:45:53

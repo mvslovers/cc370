@@ -1,0 +1,17 @@
+>> disk load
+RDR FILE 1247 HAS BEEN READ
+LDADMAIN VMARC    A1
+Ready; T=0.01/0.01 09:04:30
+>> vmarc unpack ldadmain vmarc a
+ADMAIN   MODULE   A1. Bytes in=     320, bytes out=     236 (    73%).
+Ready; T=0.01/0.01 09:04:31
+>> listfile admain module a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+ADMAIN   MODULE   A1  V   100      3      1  12/02/26    9:01  MNT191
+Ready; T=0.01/0.01 09:04:32
+>> cp spool pun class p
+Ready; T=0.01/0.01 09:04:34
+>> disk dump admain module a
+Ready; T=0.01/0.01 09:04:34
+>> cp close pun
+Ready; T=0.01/0.01 09:04:35
