@@ -171,7 +171,8 @@ moved there from the C library.
   as a calculation of offsets from an abend (@ug-diag-abend), must take the
   offset from the load map. A build that runs ld370 itself no longer needs
   to name #cmd("crt0.o"), and from LIBC/370 2.4 on cannot: LIBC/370 2.4 no
-  longer installs #cmd("crt0.o") and #cmd("crt1.o"), only #cmd("crtm.o").
+  longer installs #cmd("crt0.o") and #cmd("crt1.o"), and 2.24 no longer
+  installs #cmd("crtm.o") either.
   #cmd("-nostartfiles") has no effect any more.
 - *Packing a library.* Since 1.5, #cmd("ld370 --pack") refuses, with
   return code 2, any input file named before #cmd("--pack") (a member as

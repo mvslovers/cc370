@@ -160,7 +160,7 @@ them.
     failed instead of 1\; see @cc370-rc.],
   [#cmd("-print-file-name=")#var("file")], [displays the full name of a
     file of the C library, for example #cmd("libc.a") or
-    #cmd("crtm.o").],
+    #cmd("libcc370rt.a").],
   [#cmd("-print-libgcc-file-name")], [displays the full name of
     #cmd("libcc370rt.a"), the run-time support library (@cc370-sysroot).],
   [#cmd("-print-search-dirs")], [displays the program and library search
@@ -283,10 +283,16 @@ of its own, #cmd("cc370/") under the installation prefix:
     searched first.],
   [#cmd("cc370/lib")], [#cmd("libc.a"), the C library, which also holds the
     start-up routine #cmd("@@CRT0")\; and #cmd("libcc370rt.a"), the run-time
-    support library. LIBC/370 2.4.0 also installs the start-up object
-    #cmd("crtm.o"), which the driver does not use unless you name it.],
+    support library.],
   [#cmd("cc370/macros")], [the assembler macros, among them #cmd("PDPTOP"),
-    #cmd("PDPPRLG") and #cmd("PDPEPIL")\; see @as370-maclib.],
+    #cmd("PDPPRLG") and #cmd("PDPEPIL")\; see @as370-maclib. Under
+    #cmd("-mcms") the subdirectory #cmd("macros/cms") is searched instead.],
+  [#cmd("cc370/maclib370")], [the system macros of maclib370, in the
+    subdirectories #cmd("mvs/macros") and #cmd("cms/macros").],
+  [#cmd("cc370/cms")], [what only a CMS build uses: #cmd("lib/libcc370rt.a"),
+    the run-time support library for CMS, and #cmd("include"), where the
+    headers of GCCLIB are to be put. The toolchain installs the library and
+    not the headers\; see @cc370-cms.],
 )
 
 A C library that is kept in a tree of its own can be linked in as
@@ -348,30 +354,19 @@ by #cmd("--entry"), so #cmd("@@MAIN") matters only when the object module is
 link-edited by another linkage editor without an #cmd("ENTRY") statement:
 it then leads to #cmd("@@CRT0") as well.
 
-The start-up can be changed in two ways:
+A C module that a running C program enters on the same task is linked like
+any other program, and builds a run time of its own. LIBC/370 2.24 and later
+install no nested start-up object #cmd("crtm.o") for it\; a link line that
+names one fails because the file does not exist. For C code that must run in
+the environment of its caller, see the #cmd("CCALL") stub of LIBC/370.
 
-- A C module that a running C program enters on the same task does not
-  build a run time of its own: it uses the caller's. Its caller passes the
-  address of a parameter block, a halfword length and the text, in
-  register 0, not in a register-1 parameter list, so a plain LINK is not
-  enough. Link it with the start-up object #cmd("crtm.o") that
-  LIBC/370 installs. It defines #cmd("@@CRT0"), so the library member is not
-  taken:
-  ```
-  cc370 -o sub sub.c $(cc370 -print-file-name=crtm.o)
-  ```
-  *Never use #cmd("crtm.o") for a program that MVS starts*, as a job step
-  or a TSO command: without a C program before it on the same task there is
-  no run time to use, and the module abends. How the two start-ups differ
-  is described in the _LIBC/370 Programmer's Guide_, "The Start-Up
-  Routines" in the chapter "Program Structure and Start-Up".
-- To link a module that does not use the C start-up at all, give
-  #cmd("-e") #var("entry"). ld370 uses the last entry it is given, which is
-  #var("entry"). A name in lower case is accepted: #cmd("-e myentry") finds
-  the entry #cmd("MYENTRY"). Without #cmd("-e"), the driver's
-  #cmd("--entry @@CRT0") brings in the C start-up even for a source without
-  #cmd("main"), and the link fails on the unresolved reference to
-  #cmd("MAIN").
+To link a module that does not use the C start-up at all, give
+#cmd("-e") #var("entry"). ld370 uses the last entry it is given, which is
+#var("entry"). A name in lower case is accepted: #cmd("-e myentry") finds
+the entry #cmd("MYENTRY"). Without #cmd("-e"), the driver's
+#cmd("--entry @@CRT0") brings in the C start-up even for a source without
+#cmd("main"), and the link fails on the unresolved reference to
+#cmd("MAIN").
 
 #idx("-nostartfiles")#idx("-nostdlib")#idx("-nodefaultlibs")
 #cmd("-nostartfiles") has no effect: there is no start-up object to leave
@@ -412,7 +407,10 @@ Besides the macros of GCC 3.4.6, cc370 defines the macros in
     [#cmd("__CC370_PATCH__")], [#cmd("0")], [patch level],
     [#cmd("__CC370_WEAK__")], [#cmd("1")], [weak references are supported\;
       see @cc370-weak],
-    [#cmd("__MVS__")], [#cmd("1")], [the target is MVS],
+    [#cmd("__MVS__")], [#cmd("1")], [the target is MVS\; not defined under
+      #cmd("-mcms")],
+    [#cmd("__CMS__")], [#cmd("1")], [the target is CMS\; defined only under
+      #cmd("-mcms"), see @cc370-cms],
     [#cmd("__CHAR_UNSIGNED__")], [#cmd("1")], [plain #cmd("char") is
       unsigned],
     [#cmd("__FLT_RADIX__")], [#cmd("16")], [floating point is System/370
@@ -666,6 +664,9 @@ As in any GCC, #cmd("-O1") replaces some library calls by cheaper ones: a
     reentrant load module, and reports its writable data (see below). It
     changes no generated code. From CC/370 1.5.0 on.],
   [#cmd("-mno-rent")], [the default: no such check.],
+  [#cmd("-mcms")], [compiles for CMS (VM/370) instead of MVS\; see
+    @cc370-cms. From CC/370 2.0.0 on.],
+  [#cmd("-mno-cms")], [the default: compiles for MVS.],
 )
 
 #idx("-mrent")#idx("-Wwritable-data")#idx("reentrant", "writable data")
@@ -700,6 +701,67 @@ gone\; cc1 rejects them with #cmd("invalid option"), return code 1.
     code("IC    3,0(2)\nO     3,=XL4'80'\nSTC   3,0(2)\nL     3,=F'-63'\nSTC   3,2(2)"),
   )
 ] <cc370-char-tab>
+
+== Compiling for CMS <cc370-cms>
+
+#idx("-mcms")#idx("CMS", "cc370")
+#cmd("-mcms") compiles for CMS, the operating system of a VM/370 virtual
+machine, instead of MVS. The code generated for a function is the same\; what
+changes is the environment around it. #cmd("__CMS__") is defined and
+#cmd("__MVS__") is not, and #cmd("#system(cms)") is true where
+#cmd("#system(mvs)") is otherwise. The chapter "Building Programs for CMS" in
+the _CC/370 User's Guide_ builds a program and runs it on CMS\; this section
+lists what the driver does differently.
+
+*Headers.* The system headers are searched in #cmd("cms/include") under the
+sysroot and nowhere else\; #cmd("cc370/include") is not searched. The headers
+are those of CMS-370-GCCLIB. Nothing in the toolchain installs the directory:
+copy them there. When the directory is missing, the preprocessor and not the
+driver reports "no include path in which to search for stdio.h".
+
+*Macros.* as370 is run with #cmd("-mcms"). It then reads #cmd("macros/cms")
+and #cmd("maclib370/cms/macros") of the sysroot and not the MVS directories
+(@as370-maclib). When one of the two is missing, cc370 refuses before any tool
+runs and ends with return code 1:
+
+```
+cc370: -mcms needs macros/cms, and the sysroot has none
+cc370: -mcms needs maclib370/cms/macros, and the sysroot has none
+```
+
+*Linking.* No load module is linked. With a link requested, the driver runs
+ld370 with #cmd("--cms-module") and writes a CMS MODULE, the executable file of
+CMS (see ld370). A link adds no #cmd("libc.a") and no C start-up: the entry
+point is that of #cmd("--entry") when you give one, else the address on the
+first #cmd("END") card that has one, else the first text card. The run-time
+support library, #cmd("cms/lib/libcc370rt.a"), is linked by its path. When it
+is missing, cc370 refuses with return code 1 and runs no tool\; #cmd("-c") and
+#cmd("-S") do not need it:
+
+```
+cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none
+```
+
+The C library is not linked for you. Name the TXTLIB of GCCLIB, #cmd("GCCLIB.txtlib"),
+after your objects\; ld370 reads it as a library. To write the module as a
+#cmd("VMARC") file, an archive that the CMS command #cmd("VMARC UNPACK") turns
+into the module, pass #cmd("-Wl,-vmarc"): ld370 writes the file
+#var("out")#cmd(".vmarc") beside the module.
+
+#cmd("-flinker-output=xmit") and #cmd("-flinker-output=iebcopy") have no
+effect under #cmd("-mcms"). No transport file is written, and no message
+says so. #cmd("-print-libgcc-file-name") names #cmd("cms/lib/libcc370rt.a") under
+#cmd("-mcms"), but #cmd("-print-file-name=libcc370rt.a") still names the
+library for MVS.
+
+as370 return code 8 fails the build under #cmd("-mcms") as it does for MVS,
+and cc370 ends with 1. A warning of as370 about two names that map to one
+name says "CMS name" where it says "MVS name" otherwise.
+
+*Wide characters.* A wide literal has the type #cmd("int") under #cmd("-mcms"),
+as for MVS. The #cmd("stddef.h") of GCCLIB declares #cmd("wchar_t") as
+#cmd("char"), so #cmd("const wchar_t *s = L\"ab\";") draws the warning
+"initialization from incompatible pointer type".
 
 == Passing Options to as370 and ld370 <cc370-passthru>
 

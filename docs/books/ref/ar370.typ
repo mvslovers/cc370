@@ -18,6 +18,9 @@ defines it. This is the automatic library call\; @ar370-autocall summarizes
 it, and @ld370 describes it in full. The C library of the toolchain,
 #cmd("libc.a"), is an ar370 library.
 
+With a library name that ends in #cmd(".txtlib"), ar370 writes the library
+format of CMS instead (@ar370-txtlib).
+
 The object modules that go into a library are those written by as370 (see
 @asm) or by cc370 with #cmd("-c") (see @cc). ar370 does not translate or
 change them; it stores each one byte for byte.
@@ -26,6 +29,8 @@ change them; it stores each one byte for byte.
 
 #idx("ar370", "syntax")
 #syntax(read("../syntax/ar370-main.txt"))
+
+#syntax(title: "Extract from a CMS TXTLIB:", read("../syntax/ar370-x.txt"))
 
 #syntax(read("../syntax/ar370-info.txt"))
 
@@ -48,10 +53,17 @@ change them; it stores each one byte for byte.
     is refused with a message and return code 1. ar370 reads and checks every
     #var("object") before it opens #var("archive"), so when one of them is
     refused or cannot be read, the library is neither written nor changed.],
+  [#cmd("rc") #var("lib.txtlib") #var("deck")...], [when the name of the library
+    ends in #cmd(".txtlib"), in any case, writes a CMS TXTLIB instead of an
+    archive. See @ar370-txtlib.],
   [#cmd("t") #var("archive")], [lists the library: under #cmd("members:")
     each member with its length in bytes, then under #cmd("symbol table:")
     each symbol of the index with the member that defines it, in index
-    order (see @ar370-session).],
+    order (see @ar370-session). For a CMS TXTLIB, #cmd("t") lists its members
+    and its directory (@ar370-txtlib).],
+  [#cmd("x") #var("lib.txtlib")
+    [#cmd("-o") #var("directory")] [#var("member")...]], [writes the members
+    of a CMS TXTLIB, or only those named, as files. See @ar370-txtlib.],
   [#cmd("--help"), #cmd("-h")], [writes the usage summary to standard output
     and ends with return code 0.],
   [#cmd("--version"), #cmd("-V")], [displays the toolchain version and the
@@ -61,13 +73,15 @@ change them; it stores each one byte for byte.
 
 #idx("ar370", "operations")
 The operation is one of #cmd("r"), #cmd("c"), #cmd("rc") or #cmd("cr"), all
-of which create the library, or #cmd("t"), which lists it\; it may be
-written with a leading #cmd("-"), as in #cmd("-rc"). A create operation
-may end in #cmd("v") (#cmd("rv"), #cmd("cv"), #cmd("rcv"), #cmd("crv")) to
+of which create the library, #cmd("t"), which lists it, or #cmd("x"), which
+extracts from a TXTLIB\; it may be
+written with a leading #cmd("-"), as in #cmd("-rc"). A create or extract
+operation may end in #cmd("v") (#cmd("rv"), #cmd("cv"), #cmd("rcv"),
+#cmd("crv"), #cmd("xv")) to
 name each member as it is written\; #cmd("t") takes no #cmd("v"). Any other
-operation, such as #cmd("crs"), #cmd("tv"), #cmd("vrc") or #cmd("x"), is
+operation, such as #cmd("crs"), #cmd("tv") or #cmd("vrc"), is
 rejected with the message
-#cmd("ar370: unknown operation '")#var("op")#cmd("' (r, c, rc, cr or t)")
+#cmd("ar370: unknown operation '")#var("op")#cmd("' (r, c, rc, cr, t or x)")
 and return code 2. #cmd("--help"), #cmd("-h"), #cmd("--version") and
 #cmd("-V") are recognized as the first operand whatever follows them\; as in
 every tool of the toolchain, #cmd("-v") never means the version, and
@@ -156,6 +170,75 @@ The date, owner and group fields of every header are zero and the mode is
 #cmd("100644"), so the same object modules named in the same order always
 produce an identical library.
 
+== CMS TXTLIBs <ar370-txtlib>
+
+#idx("TXTLIB")#idx("CMS", "ar370")
+CMS, the operating system of a VM/370 virtual machine, has its own library
+format, the #emph[TXTLIB]: a file of type #cmd("TXTLIB") that holds object
+decks (CMS calls them TEXT decks) and a directory of the names they define.
+The CMS loader searches the TXTLIBs it is told to use, with the CMS command
+#cmd("GLOBAL TXTLIB"), for the names that a program leaves undefined, as the
+linkage editor searches an automatic call library on MVS. The CMS command
+#cmd("TXTLIB GEN") makes one. ar370 writes the same thing on the
+workstation, so a library for CMS can be built where the program is built,
+and ld370 reads one (@ld370-cms).
+
+*Creating.* When the name of the library ends in #cmd(".txtlib"), in
+any case, #cmd("rc") writes a TXTLIB. Each #var("deck") is one object module,
+written by as370 or by cc370 with #cmd("-c") and #cmd("-mcms"), and becomes
+one member, in the order given. The result is what #cmd("TXTLIB GEN") writes
+for the first deck and #cmd("TXTLIB ADD") for the others. The members are not
+rearranged, deduplicated or replaced: two decks with one name are two
+members. A library that already exists is replaced. The directory holds
+the SD and LD names of each deck, in ESD order, and a member is known by its
+first SD name. With a trailing #cmd("v"), each deck is named on standard
+output as it is added, #cmd("a - ")#var("file").
+
+A deck must consist of ESD, TXT and RLD cards only, followed by one
+#cmd("END") card, and must define at least one SD or LD name, and at most 255
+names\; #cmd("TXTLIB GEN") refuses a deck without a name. At most 1000 decks go into a
+library, the limits that #cmd("HELP TXTLIB") gives for the CMS command, and
+the members together take at most 65534 records, because the directory
+addresses records by a halfword. Anything else is refused with the reason and
+return code 1, and nothing is written. A deck with any other kind of card is
+refused with a message such as
+#cmd("ar370: bad.o: card 1 is 02C1C1C1, not an ESD, TXT, RLD or END card").
+
+*Listing.* #cmd("ar370 t") on a TXTLIB lists the members, each with the size
+of its cards, then #cmd("directory:") and the number of entries, then every
+name of the directory with its member: the names the CMS loader looks up. A
+file is taken as a TXTLIB when it begins with the header record #cmd("DMSLIB"),
+whatever its name is.
+
+*Extracting.* #cmd("ar370 x") writes the members, or only the ones named, as
+#var("member")#cmd(".text") in the current directory, or in
+#var("directory") with #cmd("-o") (the directory must exist). The file holds
+the cards of the member from its first ESD card up to and including the END
+card, which is the TEXT deck that CMS reads, byte for byte. A member is
+named by its SD name. With a trailing #cmd("v"), each member is named on
+standard output as it is written, #cmd("x - ")#var("member"). Two members
+with one name would be written to one file, and a member name that cannot be a
+file name, such as #cmd("../"), cannot be written: #cmd("x") refuses both with
+return code 1 and writes nothing\; #cmd("t") lists them.
+
+#fig(caption: [Building, listing and extracting a TXTLIB])[
+  #screen(raw(read("../ex/ar370/txtlib-session.txt")))
+] <ar370-txtlib-session>
+
+@ar370-txtlib-session builds a TXTLIB of the two decks of a C program for
+CMS, lists it, and extracts the decks again. The member of #cmd("main.o") is
+named #cmd("@@MAIN"), and the directory also lists #cmd("MAIN") for it.
+
+#cmd("t") and #cmd("x") accept only a TXTLIB with the layout that was measured
+on the VM/370 Community Edition. Any other, for example one with a directory
+entry that has another flag, a member that is not a run of cards, a
+truncated file, header counts that do not match or a file without the
+header, is refused with the reason and return code 1, and nothing is listed or
+written. A TXTLIB among the objects of an #cmd("rc") is refused as
+#cmd("ar370: ")#var("file")#cmd(" is not an object deck (a card does not begin X'02')"),
+and ld370 refuses one that is named without #cmd("--cms-module") with
+#cmd("ld370: ")#var("file")#cmd(" is a CMS TXTLIB; it is a library for --cms-module").
+
 == Limits <ar370-limits>
 
 #idx("ar370", "limits")
@@ -174,7 +257,7 @@ produce an identical library.
   )
 ] <ar370-limits-tab>
 
-There is no limit on the number of object modules in a library or of
+There is no limit on the number of object modules in an archive or of
 symbols in its index.
 
 == Return Codes <ar370-rc>
@@ -188,7 +271,8 @@ symbols in its index.
       #var("archive") to be listed, does not exist\; an #var("object") is not
       an object module or is itself an archive\; a member name is longer
       than 63 characters\; the file to be listed is not an archive
-      (#cmd("ar370: ")#var("file")#cmd(": not an archive"))\; or the library
+      (#cmd("ar370: ")#var("file")#cmd(": not an archive"))\; a TXTLIB with a
+      deck or a layout that ar370 refuses (@ar370-txtlib)\; or the library
       cannot be created. A message naming the file is written to standard
       error.],
     [2], [The command was not understood: too few operands, or an unknown

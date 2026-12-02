@@ -11,6 +11,8 @@ as a load module: one member of a load library, in the record format that
 program fetch reads on MVS. It takes the place of the MVS linkage editor
 (IEWL) and runs on the workstation.
 #idx("IEWL", "compared with ld370")
+With #cmd("--cms-module") it writes a program for CMS, the operating system of
+VM/370, instead (@ld370-cms).
 
 A load module cannot be copied to MVS as an ordinary file, because a load
 library is a partitioned data set with undefined-length records. ld370
@@ -28,7 +30,8 @@ attributes or aliases, or to pack several modules into one library.
 
 #idx("load module", "written by ld370")
 A link writes one load module member to the file named by #cmd("-o"), or to
-#cmd("a.out") when #cmd("-o") is omitted. The file holds the records of the
+#cmd("a.out") when #cmd("-o") is omitted (a CMS link requires it,
+@ld370-cms). The file holds the records of the
 member in the order program fetch expects them:
 
 - the composite external symbol dictionary (CESD): one entry for each
@@ -102,9 +105,11 @@ return code 2.
   [#var("library-file")], [is an object library written by ar370. An
     operand is taken as a library when its name ends in #cmd(".a"). A library
     is not included as a whole\; it is searched by the automatic library
-    call (see @ld370-autocall).],
+    call (see @ld370-autocall). With #cmd("--cms-module"), a file whose name
+    ends in #cmd(".txtlib") is a library of CMS (@ld370-cms).],
   [#cmd("-o") #var("file")], [names the member file to write. The default is
-    #cmd("a.out").],
+    #cmd("a.out"), except with #cmd("--cms-module"), where #cmd("-o") is
+    required.],
   [#cmd("--name") #var("member")], [sets the member name used in the
     directory of the transport files. Without it, the name is taken from the
     #cmd("-o") file: the base name up to its first period, so
@@ -166,6 +171,9 @@ return code 2.
     section, the counts of sections, entry points (LR) and unresolved
     references (ER) in the CESD, and each relocated address constant.],
   [#cmd("--pack")], [selects the second form. See @ld370-pack.],
+  [#cmd("--cms-module"), #cmd("--load-address"), #cmd("--genmod"),
+    #cmd("--cms-load"), #cmd("-vmarc")], [select and shape a link for CMS.
+    See @ld370-cms.],
   [#cmd("-h"), #cmd("--help")], [writes a summary of the options to
     standard output and ends with return code 0.],
   [#cmd("-V"), #cmd("--version")], [displays the toolchain version and the commit from
@@ -566,6 +574,162 @@ Each is read on its own\; set both for a reproducible link. They also fix the
 time stamp in the TRANSMIT file. A value of the wrong form ends ld370 with
 return code 2.
 
+== Linking for CMS <ld370-cms>
+
+#idx("CMS", "ld370")#idx("--cms-module")#idx("MODULE (CMS)")
+With #cmd("--cms-module"), ld370 writes a program for CMS, the operating
+system of a VM/370 virtual machine, instead of an MVS load module. The
+executable file of CMS is a #emph[MODULE]: a file of type #cmd("MODULE") that
+holds the program as a storage image. CMS loads the image at the address
+stored in the file and runs it when its name is typed as a command. The
+CMS command #cmd("GENMOD") writes such a file from a program that the CMS
+loader, #cmd("LOAD"), has put into storage\; #cmd("LOADMOD") reads it back.
+The chapter "Building Programs for CMS" in the _CC/370 User's Guide_ builds
+and runs one. cc370 calls ld370 this way when it is given #cmd("-mcms").
+
+#syntax(read("../syntax/ld370-cms.txt"))
+
+#syntax(title: "CMS option:", read("../syntax/ld370-cmsopt.txt"))
+
+*The file.* #var("out") is the MODULE as a stream of records, each a
+two-byte length in big-endian order followed by its data, with nothing
+before or after. It holds an 80-byte header, the image, and the loader table,
+which lists the sections, entry points and unresolved references with their
+addresses (the CESD of the MODULE). #cmd("-o") is required in this form\;
+without it ld370 ends with return code 2, and there is no #cmd("a.out").
+The module holds no relocation data: every address constant is final for the
+address the module is linked for. To get the file onto a CMS disk, either
+write it with #cmd("-vmarc") (below) or wrap it with the card-deck tool
+#cmd("ld370/tests/cms/diskdump.py"), whose deck the CMS command
+#cmd("DISK LOAD") reads from the virtual card reader.
+
+*Placement.* The sections are placed in the order of their ESD entries, each on
+the next doubleword, from #cmd("X'20000'"), the start of the area where CMS
+loads user programs. Common areas follow the sections. The entry point is, in
+order, the #cmd("--entry") symbol\; the address on the first #cmd("END") card
+that has one\; the first text card of the link. A link needs at least some
+text and an entry point.
+
+*Libraries.* #cmd("-l"), #cmd("-L") and #cmd("--include") work as for MVS. A
+file whose name ends in #cmd(".txtlib"), in any case, is a CMS #cmd("TXTLIB"),
+the library format of CMS, and is read as a library without being unpacked:
+the names in its directory are the symbols it resolves, and a member is
+named by its SD name, or by an LD name or a directory name for
+#cmd("--include"). Name it on the command line after the object modules, as
+in #cmd("ld370 --cms-module -o hello.mod hello.o GCCLIB.txtlib"). A TXTLIB
+that does not have the layout of those the CMS command #cmd("TXTLIB") writes
+is refused with the reason, return code 1\; one named without #cmd("--cms-module")
+is refused with return code 2. #cmd("ar370") writes and lists TXTLIBs
+(@ar370-txtlib). The libraries are searched in the order of the CMS loader:
+after each member has been taken, the search starts again at the first name
+that is still unresolved, and a name is taken from the first library, in the
+order given, that has it.
+
+*Unresolved references and duplicates.* An unresolved reference ends the
+link with return code 1, where CMS would load the module and report return
+code 4\; #cmd("--allow-unresolved") writes the module and leaves the constant
+zero, as CMS does. A section or entry that is defined twice is kept once, the
+first definition. ld370 prints a warning and ends with 0, where the CMS
+#cmd("LOAD") gives its message 202W and return code 4\; #cmd("--cms-load nodup")
+silences the warning.
+
+#tab(caption: [Options that apply only to a CMS link])[
+  #table(columns: (1.7in, 1fr),
+    [Option], [Meaning],
+    [#cmd("--cms-module")], [selects the CMS form. The options of the MVS form
+      that make no sense for a MODULE are refused with return code 2:
+      #cmd("--map"), #cmd("--xref"), #cmd("-xmit"), #cmd("-iebcopy"),
+      #cmd("--alias"), #cmd("--dsn"), #cmd("--blocksize"), #cmd("--ac"),
+      #cmd("--rent"), #cmd("--norent"), #cmd("--reus"), #cmd("--noreus"),
+      #cmd("--refr"), #cmd("--sparse-text"), and #cmd("--pack") unless
+      #cmd("-vmarc") is given. #cmd("--name") is refused unless #cmd("-vmarc")
+      is given.],
+    [#cmd("--load-address") #var("hex")], [the address the module is linked
+      for, in hexadecimal, a multiple of 8, from #cmd("20000") to
+      #cmd("FFFFF8"). The default is #cmd("20000"). The image must end below 16
+      MB, otherwise the link ends with return code 1. A MODULE is not
+      relocatable: it runs only at the address it was linked for.],
+    [#cmd("--load-address trans")], [links for the transient area of CMS,
+      #cmd("X'E000'"). An image of more than #cmd("X'2000'") bytes does not fit there and
+      is refused.],
+    [#cmd("--genmod") #var("list")], [the options of the CMS command
+      #cmd("GENMOD"), as a comma-separated list (@ld370-cms-genmod-tab).],
+    [#cmd("--cms-load") #var("list")], [the options of the CMS command
+      #cmd("LOAD"), as a comma-separated list (@ld370-cms-genmod-tab).],
+    [#cmd("-vmarc")], [also writes #var("out")#cmd(".vmarc"), the module as a
+      #cmd("VMARC") archive. See below.],
+  )
+] <ld370-cms-tab>
+
+The words of #cmd("--genmod") and #cmd("--cms-load") set flags in the header
+of the module, as the commands set them. They do not change the image.
+Only #cmd("nolibe") and #cmd("nodup") change what ld370 does.
+
+#tab(caption: [Words of --genmod and --cms-load])[
+  #table(columns: (1.5in, 1fr),
+    [Word], [Effect],
+    [#cmd("--genmod map"), #cmd("nomap")], [with #cmd("nomap") the loader table
+      is left out of the file, and the CMS command #cmd("MODMAP") then reports
+      that no load map is available.],
+    [#cmd("--genmod str"), #cmd("nostr")], [sets or clears the flag that makes
+      #cmd("LOADMOD") run the CMS routine #cmd("STRINIT"). Without either,
+      the flag is set when the link address is #cmd("X'20000'").],
+    [#cmd("--genmod system")], [sets the #cmd("SYSTEM") flag. For the transient
+      area, #cmd("system") without #cmd("str") writes the headerless form: one
+      record that holds the image, with no header and no table. The record
+      format #cmd("F") belongs to the file but is not in the stream\; the
+      card-deck tool takes it from its #cmd("--recfm F").],
+    [#cmd("--genmod os"), #cmd("dos"), #cmd("all")], [record which of these
+      options the module was made with.],
+    [#cmd("--cms-load nomap"), #cmd("noauto"), #cmd("type"), #cmd("norep"),
+      #cmd("noinv")], [set the flag of the same name in the header. #cmd("noauto")
+      does not stop ld370 from searching the libraries.],
+    [#cmd("--cms-load nolibe")], [ends the library search: a name that is
+      still undefined stays undefined.],
+    [#cmd("--cms-load nodup")], [no warning for a section defined twice.],
+    [#cmd("clear"), #cmd("noclear")], [accepted and ignored: the gaps in the
+      image are always zero.],
+  )
+] <ld370-cms-genmod-tab>
+
+Any other word is refused with return code 2. #cmd("--genmod") and
+#cmd("--cms-load") are refused without #cmd("--cms-module"), and so is
+#cmd("--load-address").
+
+*VMARC.* A card deck is one way to move a MODULE to CMS. Another is the
+#cmd("VMARC") archive, the archive format of CMS: a file of type #cmd("VMARC")
+that the CMS command #cmd("VMARC UNPACK") turns back into files. With
+#cmd("-vmarc"), ld370 also writes #var("out")#cmd(".vmarc"), an archive with
+one member, the file #cmd("FN MODULE A1") (record format V), stored without
+compression. #cmd("FN") is the #cmd("--name") you give, else the part of the
+file name of #var("out") before its first period (without its directory), in upper case. It has one to eight characters
+from letters, digits and #cmd("$ + - : _"), otherwise ld370 ends with return
+code 2. The archive is byte-identical to what #cmd("VMARC PACK") writes on CMS
+for the same module. Send it to the CMS machine as the file #cmd("FN VMARC"),
+and #cmd("VMARC UNPACK FN VMARC A") makes the module there. The module is
+stamped with the time of the link, which #cmd("LDDATE") and #cmd("LDTIME")
+override (@ld370-idr). #cmd("-vmarc") without #cmd("--cms-module") is refused, and so is
+#cmd("-vmarc") with the headerless form of #cmd("--genmod system")\; add
+#cmd("--genmod str").
+
+*Packing files for CMS.* #cmd("--cms-module --pack -vmarc") packs files that
+already exist into one archive without linking:
+
+```
+ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE [FN.FT=FILE ...]
+```
+
+Each operand names a member, #var("fn")#cmd(".")#var("ft"), and the file that
+becomes it. The file type is #cmd("MODULE"), a file written by
+#cmd("--cms-module"), which is copied record by record, or #cmd("TEXT"), a
+file of 80-byte records, so its size is a multiple of 80. Any other
+file type is refused with return code 2. A MODULE file that is not a
+CMS module is refused too. #cmd("-o") names the archive\; only
+#var("out")#cmd(".vmarc") is written, and when any operand is refused or
+cannot be read no archive is left behind. The link options, among them
+#cmd("--name"), #cmd("--entry"), #cmd("--include"), #cmd("-l") and
+#cmd("-L"), are refused with it.
+
 == Return Codes <ld370-rc>
 
 #idx("ld370", "return codes")
@@ -591,7 +755,12 @@ failed. Messages are written to standard error and begin with
       or found twice, in the CESD of a member file), a packed member with a
       record longer than the block size, an output file that cannot be
       written. A load map or transport file that cannot be written is found
-      before the member is written, so no member file is left behind.],
+      before the member is written, so no member file is left behind. For
+      #cmd("--cms-module") also: a TXTLIB or an object deck that is not
+      valid, a link with no text or no entry point, an image above 16 MB or,
+      for the transient area, above #cmd("X'2000'") bytes, more entries than
+      the loader table of the module can hold, and a file for
+      #cmd("--pack -vmarc") that cannot be read.],
     [2], [The command line is wrong, and nothing was written: an unknown
       option, an option without its value, no input files, #cmd("--pack")
       without #cmd("-o"), #cmd("--rent") with #cmd("--norent") or
@@ -603,7 +772,11 @@ failed. Messages are written to standard error and begin with
       the member or is given twice), more than 32 libraries, a
       #cmd("--pack") input that is not a load module or is an unloaded
       library with several members, or a wrong #cmd("LDDATE") or
-      #cmd("LDTIME").],
+      #cmd("LDTIME"). For #cmd("--cms-module") also: #cmd("-o") missing, an
+      option of the MVS form (@ld370-cms-tab), a word that #cmd("--genmod") or
+      #cmd("--cms-load") does not know, a #cmd("--load-address") that is not a
+      multiple of 8 in range, a file name or type for #cmd("-vmarc") that is
+      not valid, a TXTLIB without #cmd("--cms-module").],
   )
 ] <ld370-rc-tab>
 

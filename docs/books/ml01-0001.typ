@@ -36,6 +36,8 @@ This book shows how to write, build and run programs for MVS 3.8j with the
 CC/370 (cc370) cross-toolchain: how to install it, how a C or assembler source
 becomes a load module on the workstation, how the load module reaches MVS,
 and how to run it and find out what went wrong.
+The last chapter does the same for CMS, the operating system of VM/370, the
+second target of the toolchain.
 
 Every command and option is described in full in the companion volume, the
 _CC/370 Command Reference_\; this book uses only what a task needs and points
@@ -62,6 +64,8 @@ can submit a job and read its output on MVS.
   [Chapter 7], [“Getting Programs onto MVS”: transfer and RECEIVE.],
   [Chapter 8], [“Running Programs on MVS”.],
   [Chapter 9], [“Diagnosing Problems”.],
+  [Chapter 10], [“Building Programs for CMS”: the same toolchain for VM/370
+    CMS, for readers who know MVS and not CMS.],
   [Appendix A], [“Migrating from Other Compilers”.],
   [Appendix B], [“Glossary”.],
 )
@@ -87,6 +91,7 @@ can submit a job and read its output on MVS.
 #part("ug-transfer.html", include "guide/ug-transfer.typ")
 #part("ug-run.html", include "guide/ug-run.typ")
 #part("ug-diag.html", include "guide/ug-diag.typ")
+#part("ug-cms.html", include "guide/ug-cms.typ")
 
 #show: appendices
 #part("ug-migrate.html", include "guide/ug-migrate.typ")

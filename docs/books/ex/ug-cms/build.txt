@@ -1,0 +1,15 @@
+$ cc370 -mcms -Wall -O1 -o hello hello.c GCCLIB.txtlib -Wl,-vmarc
+$ echo $?
+0
+$ ls
+GCCLIB.txtlib
+build.txt
+hello
+hello.c
+hello.vmarc
+main.c
+twice.c
+$ wc -c hello hello.vmarc
+112732 hello
+112800 hello.vmarc
+225532 total

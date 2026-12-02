@@ -1,0 +1,16 @@
+$ cc370 -mcms -O1 -c twice.c main.c
+$ ar370 rcv mylib.txtlib twice.o
+a - twice.o
+$ ar370 t mylib.txtlib
+members:
+  TWICE            560 bytes
+directory: 1 entry(ies)
+  TWICE     TWICE
+$ cc370 -mcms -o twice main.o mylib.txtlib GCCLIB.txtlib -Wl,-vmarc
+$ echo $?
+0
+$ ls twice*
+twice
+twice.c
+twice.o
+twice.vmarc

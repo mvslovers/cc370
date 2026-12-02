@@ -1,0 +1,15 @@
+readcard MYLIB TXTLIB A
+RDR FILE 1211 HAS BEEN READ
+Ready; T=0.01/0.01 19:47:53
+readcard MAIN TEXT A
+RDR FILE 1212 HAS BEEN READ
+Ready; T=0.01/0.01 19:47:55
+global txtlib mylib gcclib
+Ready; T=0.01/0.01 19:47:56
+query txtlib
+TXTLIB   = MYLIB    GCCLIB
+Ready; T=0.01/0.01 19:47:56
+load main (clear nomap start
+Execution begins...
+twice(21) = 42
+Ready(00003); T=0.01/0.03 19:47:57
