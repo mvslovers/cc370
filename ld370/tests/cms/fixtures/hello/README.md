@@ -11,7 +11,7 @@
 | `oracle/load.map`, `load.map.dump` | the `LOAD MAP A` file (F 100, 221 lines) |
 | `oracle/hello.text.dump` | DISK DUMP of the TEXT deck as the guest read it |
 | `oracle/console.log` | the session: `GLOBAL TXTLIB`, `LOAD`, `GENMOD`, the run (`Hello, world`), `MODMAP` |
-| `oracle/gcclib.txtlib.list`, `gcclib.txtlib.sha256` | directory listing and checksum of the TXTLIB the members were split from |
+| `oracle/gcclib.txtlib.list`, `gcclib.txtlib.sha256`, `gcclib.txtlib.dump` | directory listing, checksum and DISK DUMP of the TXTLIB the members were split from; `ar370` and `ld370` read it (`diskdump.py raw` gives the file) |
 | `ld370/console.log` | the `ld370` module on the guest: `DISK LOAD`, `MODMAP`, run (`Hello, world`) |
 
 ## How it was built
@@ -32,9 +32,9 @@ The members come from the guest's `GCCLIB TXTLIB` (DISK DUMP, 2741 records, sha2
     python3 ld370/tests/cms/txtlib.py list  gcclib.txtlib.dump
     python3 ld370/tests/cms/txtlib.py split gcclib.txtlib.dump -o members MEMBER...
 
-Only the members named in `oracle/load.map` are checked in; the full TXTLIB dump is not.
+Only the members named in `oracle/load.map` are checked in as TEXT decks; the whole TXTLIB is checked in as its DISK DUMP (`oracle/gcclib.txtlib.dump`), for the `ar370` and `ld370` tests.
 
-`members/*.text` are third-party content: objects of the CMS-370-GCCLIB runtime, taken from the
+`members/*.text` and `oracle/gcclib.txtlib.dump` are third-party content: objects of the CMS-370-GCCLIB runtime, taken from the
 `GCCLIB TXTLIB` that ships in the VM/370 Community Edition image (Unlicense).
 
 ## Result

@@ -11,7 +11,7 @@ terms used here (minidisk, `fn ft fm`, `READCARD`, `GENMOD`, `DISK DUMP`, ...).
 |---|---|
 | `diskdump.py` | decode a DISK DUMP deck into records, encode records into a deck `DISK LOAD` accepts |
 | `run.sh` | `ld370 --cms-module` regression: links the fixtures and compares the MODULE record by record with the guest's (`sh ld370/tests/cms/run.sh`; also run by CI) |
-| `txtlib.py` | take member TEXT decks out of the DISK DUMP of a CMS TXTLIB (`list`, `split`, `check`); fixture tooling, not an `ar370` reader |
+| `txtlib.py` | take member TEXT decks out of the DISK DUMP of a CMS TXTLIB (`list`, `split`, `check`); fixture tooling and the reference for the `ar370` reader (`common/src/txtlib.c`), which is the implementation |
 | `vmarc.py` | read and write VMARC archives (method STORE): `list`, `recs`, `check`, `model`, `build`, `fromdump`, `todeck`, `ldenv`, `selftest`; independent of `ld370`, the test tooling for `-vmarc` |
 | `mkprobes.py` | builds the control-card probe decks in `fixtures/probes/` |
 | `fixtures/rc12/` | `LA 15,12` / `BR 14`; console `Ready(00012);` |
@@ -65,6 +65,7 @@ and "Build and test from the host"). The steps that belong to these fixtures:
                                          nothing else) to a DISK LOAD deck
     diskdump.py recs --bin OUT [--fileid FN FT FM]
                                          the same stream as .recs text
+    diskdump.py raw DECK -o FILE         the records of an F file, one after the other (a TXTLIB)
     diskdump.py roundtrip DECK...        decode and encode, must be byte-identical
     diskdump.py selftest                 every *.dump under fixtures/ plus synthetic cases
 
@@ -112,4 +113,12 @@ the archives `ld370` wrote: `fixtures/vmarc/roundtrip-*.log` (`rc12` ends with `
     ld370 --cms-module -o hello.bin hello.text -L DIR -l gcclib
 
 `run.sh` does the last two steps from the checked-in members and compares the result with
-`fixtures/hello/oracle/hello.module.recs`.
+`fixtures/hello/oracle/hello.module.recs`. It also links against the TXTLIB itself, without
+unpacking it:
+
+    diskdump.py raw fixtures/hello/oracle/gcclib.txtlib.dump -o GCCLIB.txtlib
+    ld370 --cms-module -o hello.bin hello.text GCCLIB.txtlib
+
+and checks that the module is the oracle and the same bytes as the link above. The `ar370`
+side (`t`: 251 entries; `x`: the members `txtlib.py split` writes; refusals of damaged
+TXTLIBs) is in `ar370/tests/run.sh`.

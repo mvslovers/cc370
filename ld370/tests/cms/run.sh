@@ -21,9 +21,9 @@ trap 'rm -rf "$TMP"' EXIT
 COMMON="common/src/mvs370.c common/src/obj370.c"
 CF="-O2 -Wall -Wextra -Werror -Icommon/include"
 [ -x "$AS" ] || gcc $CF -Ias370/include -o "$AS" as370/src/as370.c $COMMON || exit 2
-gcc $CF -o "$LD" ld370/src/ld370.c $COMMON || exit 2
+gcc $CF -o "$LD" ld370/src/ld370.c $COMMON common/src/txtlib.c || exit 2
 AR="$TMP/ar370"
-gcc $CF -o "$AR" ar370/src/ar370.c $COMMON || exit 2
+gcc $CF -o "$AR" ar370/src/ar370.c $COMMON common/src/txtlib.c || exit 2
 
 fails=0
 
@@ -103,6 +103,21 @@ for m in $MEMBERS; do LISTED="$LISTED $H/members/$m.text"; done
     || { echo "ld370 --cms-module failed: hello"; fails=$((fails + 1)); }
 $DD recs --bin "$TMP/hello.bin" --fileid HELLO MODULE A1 > "$TMP/hello.recs"
 compare hello "$H/oracle/hello.module.recs" "$TMP/hello.recs"
+
+# The TXTLIB itself as the library: the GCCLIB TXTLIB of the guest (its DISK DUMP, raw records),
+# named on the command line, resolves hello to the same MODULE, REFLBT included -- the
+# autocall order is the library-phase rule, whatever the member order in the library.
+$DD raw "$H/oracle/gcclib.txtlib.dump" -o "$TMP/GCCLIB.txtlib" || { echo "diskdump raw failed"; fails=$((fails + 1)); }
+python3 - "$TMP/GCCLIB.txtlib" "$H/oracle/gcclib.txtlib.sha256" <<'PY' || { echo "FAIL the decoded TXTLIB is not the one the checksum names"; fails=$((fails + 1)); }
+import hashlib, sys
+sys.exit(0 if hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest() == open(sys.argv[2]).read().split()[0] else 1)
+PY
+"$LD" --cms-module -o "$TMP/hello-t.bin" "$H/hello.text" "$TMP/GCCLIB.txtlib" \
+    || { echo "ld370 --cms-module failed: hello, TXTLIB"; fails=$((fails + 1)); }
+$DD recs --bin "$TMP/hello-t.bin" --fileid HELLO MODULE A1 > "$TMP/hello-t.recs"
+compare "hello (TXTLIB)" "$H/oracle/hello.module.recs" "$TMP/hello-t.recs"
+cmp -s "$TMP/hello-t.bin" "$TMP/hello.bin" && echo "ok   the TXTLIB link is byte for byte the link against the extracted members" \
+    || { echo "FAIL the TXTLIB link differs from the link against the extracted members"; fails=$((fails + 1)); }
 
 # The member order must come from the library-phase rule, not from the archive being built
 # in LOAD MAP order: the same members archived in reverse and in name order give the same MODULE.
@@ -325,16 +340,16 @@ $VM list "$TMP/n.1.2.vmarc" | grep -q '^N        MODULE' \
     || { echo "FAIL name from -o n.1.2: $($VM list "$TMP/n.1.2.vmarc")"; fails=$((fails + 1)); }
 
 # refusals
-expect "-vmarc needs --cms-module"                   2 "$LD" -vmarc -o "$TMP/x" "$R"
-expect "--name needs -vmarc under --cms-module"      2 "$LD" --cms-module --name FOO -o "$TMP/x" "$R"
-expect "--dsn is refused with -vmarc"                2 "$LD" --cms-module -vmarc --dsn A.B -o "$TMP/x" "$R"
-expect "-vmarc with -xmit is refused"                2 "$LD" --cms-module -vmarc -xmit -o "$TMP/x" "$R"
+expect "-vmarc needs --cms-module"                   2 "$LD" -vmarc -o "$TMP/vx" "$R"
+expect "--name needs -vmarc under --cms-module"      2 "$LD" --cms-module --name FOO -o "$TMP/vx" "$R"
+expect "--dsn is refused with -vmarc"                2 "$LD" --cms-module -vmarc --dsn A.B -o "$TMP/vx" "$R"
+expect "-vmarc with -xmit is refused"                2 "$LD" --cms-module -vmarc -xmit -o "$TMP/vx" "$R"
 for nm in 1.2 "A B" A.B ABCDEFGHI 'A#B' 'A@B' 'A*' 'A(B' ''; do
-    expect "invalid CMS file name '$nm'"             2 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/x" "$R"
+    expect "invalid CMS file name '$nm'"             2 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/vx" "$R"
 done
 expect "empty file name from -o .hidden"             2 "$LD" --cms-module -vmarc -o "$TMP/.hidden" "$R"
 for nm in 1ABC A-B A+B A:B A_B 'A$B' ABCDEFGH; do
-    expect "valid CMS file name '$nm'"               0 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/x" "$R"
+    expect "valid CMS file name '$nm'"               0 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/vx" "$R"
 done
 mkdir -p "$TMP/isdir.vmarc"
 expect "an unwritable archive path fails"            1 "$LD" --cms-module -vmarc -o "$TMP/isdir" "$R"
@@ -361,6 +376,20 @@ expect "reader refuses a truncated archive"       1 $VM check "$TMP/short.vmarc"
 printf '# fileid EMPTYREC DATA A1\n# recfm V\n# lrecl 4\n41424344\n-\n41\n' > "$TMP/empty.recs"
 expect "the model writer refuses an empty record" 1 $VM build "$TMP/empty.recs" -o "$TMP/empty.vmarc"
 grep -q 'empty' "$TMP/out" && echo "ok   ... and says so" || { echo "FAIL message: $(cat "$TMP/out")"; fails=$((fails + 1)); }
+
+# a TXTLIB as a library (internals/cms-module-format.md, "TXTLIB layout"): only for --cms-module,
+# only a whole, regular one, and named so that it is taken for a library
+T="$TMP/GCCLIB.txtlib"
+expect "a TXTLIB library needs --cms-module"       2 "$LD" -o "$TMP/x" "$H/hello.text" "$T"
+cp "$T" "$TMP/lib.dat"
+expect "a TXTLIB not named .txtlib is not an object deck" 1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/lib.dat"
+grep -q "CMS TXTLIB, not an object deck" "$TMP/out" || { echo "FAIL no hint for a TXTLIB given as an object"; fails=$((fails + 1)); }
+head -c 79920 "$T" > "$TMP/cut.txtlib"
+expect "a truncated TXTLIB is refused"              1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/cut.txtlib"
+grep -q "does not take" "$TMP/out" || { echo "FAIL no reason for a refused TXTLIB"; fails=$((fails + 1)); }
+cp "$H/hello.text" "$TMP/plain.txtlib"
+expect "a .txtlib that is no TXTLIB is refused"     1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/plain.txtlib"
+[ ! -e "$TMP/x" ] && echo "ok   a refused TXTLIB writes no module" || { echo "FAIL a module after a refused TXTLIB"; fails=$((fails + 1)); }
 
 echo
 [ "$fails" -eq 0 ] && echo "cms-module: all passed" || echo "cms-module: $fails FAILED"
