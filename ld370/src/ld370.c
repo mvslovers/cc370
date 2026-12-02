@@ -552,12 +552,21 @@ static int load_archive(const char *path)
     ar->sym = NULL; ar->symcap = 0; ar->nsym = 0;
     ar->mem = NULL; ar->memcap = 0; ar->nmem = 0;
     /* first member must be the "/" symbol table */
-    if (a[8] == '/' && a[9] == ' ') {
+    if (n >= 8 + 60 + 4 && a[8] == '/' && a[9] == ' ') {
         long q = 8 + 60;
         unsigned long cnt = ((unsigned long)a[q] << 24) | ((unsigned long)a[q+1] << 16)
                           | ((unsigned long)a[q+2] << 8) | a[q+3], k;
-        const char *names = (const char *)(a + q + 4 + 4 * cnt);
+        const char *names, *end = (const char *)a + n;
+        if (cnt > (unsigned long)(n - q - 4) / 4) {
+            fprintf(stderr, "ld370: %s: symbol table is larger than the archive\n", path);
+            free(a); return 1;
+        }
+        names = (const char *)(a + q + 4 + 4 * cnt);
         for (k = 0; k < cnt; k++) {
+            if (names >= end || !memchr(names, 0, (size_t)(end - names))) {
+                fprintf(stderr, "ld370: %s: symbol table runs past the end of the archive\n", path);
+                free(a); return 1;
+            }
             long off = ((long)a[q+4+4*k] << 24) | ((long)a[q+4+4*k+1] << 16)
                      | ((long)a[q+4+4*k+2] << 8) | a[q+4+4*k+3];
             ar->sym = grow_arr(ar->sym, &ar->symcap, ar->nsym + 1, sizeof *ar->sym);

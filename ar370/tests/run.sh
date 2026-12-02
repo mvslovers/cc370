@@ -153,7 +153,24 @@ mkdir -p "$W/px"
 head -c 79 "$W/GCCLIB.txtlib" > "$W/short.txtlib"
 "$AR" t "$W/short.txtlib" 2>"$W/err"; r=$?
 [ $r = 1 ] && grep -q "whole number of 80-byte records" "$W/err" && ok "a file that is not whole records is refused" || bad "79 bytes: rc $r, $(cat "$W/err")"
+LONGDIR=$(printf 'd%.0s' $(seq 1 1100))
+"$AR" x "$W/GCCLIB.txtlib" -o "$W/$LONGDIR" 2>"$W/err"; r=$?
+[ $r = 1 ] && grep -q "too long" "$W/err" && ok "an output path that does not fit is refused, no truncated file" \
+    || bad "long -o: rc $r, $(cat "$W/err")"
 else echo "skip: no python3 (TXTLIB cases)"; fi
+
+# ld370 refuses an archive whose symbol table does not fit in the file
+{ head -c 68 "$W/liblong.a"; printf '\377\377\377\377'; tail -c +73 "$W/liblong.a"; } > "$W/libbigcnt.a"
+"$LD" -o "$W/LNK2" -L "$W" -l bigcnt >"$W/ld.out" 2>&1; r=$?
+[ $r != 0 ] && grep -q "symbol table is larger than the archive" "$W/ld.out" \
+    && ok "ld370 refuses a symbol table count larger than the archive (rc $r)" || bad "big count: rc $r, $(head -2 "$W/ld.out")"
+head -c 100 "$W/liblong.a" > "$W/libcut.a"
+"$LD" -o "$W/LNK2" -L "$W" -l cut >"$W/ld.out" 2>&1; r=$?
+[ $r != 0 ] && grep -q "symbol table" "$W/ld.out" && ok "ld370 refuses a symbol table cut off by the end of the archive (rc $r)" \
+    || bad "cut table: rc $r, $(head -2 "$W/ld.out")"
+head -c 20 "$W/liblong.a" > "$W/libtiny.a"
+"$LD" -o "$W/LNK2" -L "$W" -l tiny >"$W/ld.out" 2>&1; r=$?
+[ $r != 0 ] && ok "ld370 survives a 20-byte archive (rc $r)" || bad "tiny archive: rc $r"
 
 echo "ar370: $pass passed, $fail failed"
 [ $fail = 0 ]

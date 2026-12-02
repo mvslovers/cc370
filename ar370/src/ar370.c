@@ -327,12 +327,69 @@ static int safe_file_name(const char *nm)
     return *nm && *nm != '.' && !strpbrk(nm, "/\\:");
 }
 
+static int find_member(const struct txtlib *t, const char *name)
+{
+    int i;
+    for (i = 0; i < t->nmem; i++)
+        if (!strcmp(name, t->mem[i].name)) return i;
+    return -1;
+}
+
+/* mark the selected members; a name that is not in the library is an error */
+static int select_members(const struct txtlib *t, const char *path, int nsel, char **sel, unsigned char *want)
+{
+    int j, rc = 0;
+    for (j = 0; j < nsel; j++) {
+        int i = find_member(t, sel[j]);
+        if (i < 0) { fprintf(stderr, "ar370: %s: no member %s\n", path, sel[j]); rc = 1; }
+        else want[i] = 1;
+    }
+    return rc;
+}
+
+/* every member becomes a file of its own name: refuse names that collide or cannot be file names */
+static int check_member_names(const struct txtlib *t, const char *path)
+{
+    int i, j;
+    for (i = 0; i < t->nmem; i++) {
+        for (j = 0; j < i; j++)
+            if (!strcmp(t->mem[i].name, t->mem[j].name)) {
+                fprintf(stderr, "ar370: %s: two members are named %s, and would be written to one file\n",
+                        path, t->mem[i].name);
+                return 1;
+            }
+        if (!safe_file_name(t->mem[i].name)) {
+            fprintf(stderr, "ar370: %s: member name '%s' is not usable as a file name\n", path, t->mem[i].name);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int write_member(const struct txtlib *t, int i, const char *dir)
+{
+    char fn[1024];
+    long len;
+    const unsigned char *c = txtlib_cards(t, i, &len);
+    int w = snprintf(fn, sizeof fn, "%s%s%s.text", dir, *dir ? "/" : "", t->mem[i].name);
+    FILE *f;
+    if (w < 0 || (size_t)w >= sizeof fn) {
+        fprintf(stderr, "ar370: output path for member %s is too long\n", t->mem[i].name);
+        return 1;
+    }
+    f = fopen(fn, "wb");
+    if (!f) { perror(fn); return 1; }
+    if (fwrite(c, 1, (size_t)len, f) != (size_t)len || fclose(f)) { perror(fn); return 1; }
+    if (verbose) printf("x - %s\n", t->mem[i].name);
+    return 0;
+}
+
 static int extract_txtlib(const char *path, const char *dir, int nsel, char **sel)
 {
     unsigned char *a;
     long n;
     struct txtlib t;
-    int i, j, rc = 0;
+    int i, rc;
     unsigned char *want;
 
     a = mvs_read_file(path, &n);
@@ -343,38 +400,12 @@ static int extract_txtlib(const char *path, const char *dir, int nsel, char **se
         return 1;
     }
     if (open_txtlib(&t, path, a, n)) { free(a); return 1; }
-    want = calloc((size_t)t.nmem, 1);
+    want = calloc((size_t)t.nmem + 1, 1);
     if (!want) { fprintf(stderr, "ar370: out of memory\n"); exit(1); }
-    for (j = 0; j < nsel; j++) {
-        for (i = 0; i < t.nmem && strcmp(sel[j], t.mem[i].name); i++) ;
-        if (i == t.nmem) { fprintf(stderr, "ar370: %s: no member %s\n", path, sel[j]); rc = 1; }
-        else want[i] = 1;
-    }
-    for (i = 0; i < t.nmem && !rc; i++) {
-        for (j = 0; j < i; j++)
-            if (!strcmp(t.mem[i].name, t.mem[j].name)) {
-                fprintf(stderr, "ar370: %s: two members are named %s, and would be written to one file\n",
-                        path, t.mem[i].name);
-                rc = 1;
-            }
-        if (!safe_file_name(t.mem[i].name)) {
-            fprintf(stderr, "ar370: %s: member name '%s' is not usable as a file name\n", path, t.mem[i].name);
-            rc = 1;
-        }
-    }
-    for (i = 0; i < t.nmem && !rc; i++) {
-        char fn[1024];
-        long len;
-        const unsigned char *c;
-        FILE *f;
-        if (nsel && !want[i]) continue;
-        c = txtlib_cards(&t, i, &len);
-        snprintf(fn, sizeof fn, "%s%s%s.text", dir, *dir ? "/" : "", t.mem[i].name);
-        f = fopen(fn, "wb");
-        if (!f) { perror(fn); rc = 1; break; }
-        if (fwrite(c, 1, (size_t)len, f) != (size_t)len || fclose(f)) { perror(fn); rc = 1; break; }
-        if (verbose) printf("x - %s\n", t.mem[i].name);
-    }
+    rc = select_members(&t, path, nsel, sel, want);
+    if (!rc) rc = check_member_names(&t, path);
+    for (i = 0; i < t.nmem && !rc; i++)
+        if (!nsel || want[i]) rc = write_member(&t, i, dir);
     free(want);
     txtlib_close(&t);
     free(a);

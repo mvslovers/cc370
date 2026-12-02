@@ -57,14 +57,33 @@ const unsigned char *txtlib_cards(const struct txtlib *t, int m, long *len)
     return t->rec + t->mem[m].first * REC;
 }
 
+/* a directory entry that names a new record starts a member */
+static int start_member(struct txtlib *t, const unsigned char *e, long r, long idx, long dir0, long prev,
+                        int *memcap, char *err, size_t errsz)
+{
+    struct txtlib_member *m;
+    if (idx < 2 || idx > dir0)
+        return fail(err, errsz, "directory entry '%s' (record %ld) names record %ld, outside the members 2..%ld",
+                    mvs_nm(e), r + 1, idx, dir0);
+    if (idx < prev)
+        return fail(err, errsz, "directory entry '%s' (record %ld) names record %ld, before the member at %ld: "
+                    "the directory is not in member order", mvs_nm(e), r + 1, idx, prev);
+    t->mem = grow(t->mem, memcap, t->nmem + 1, sizeof *t->mem);
+    m = &t->mem[t->nmem++];
+    strcpy(m->name, mvs_nm(e));
+    m->first = idx - 1;
+    m->last = -1;
+    return 0;
+}
+
 /* the directory: entries, grouped into members by the record each names */
 static int read_directory(struct txtlib *t, long dir0, char *err, size_t errsz,
                           int *memcap, int *entcap)
 {
-    long prev = 0, cur = 0, r;
-    int k;
-    for (r = dir0; r < t->nrec; r++) {
-        for (k = 0; k < PER_REC; k++) {
+    long prev = 0;
+    long cur = -1;
+    for (long r = dir0; r < t->nrec; r++) {
+        for (int k = 0; k < PER_REC; k++) {
             const unsigned char *e = t->rec + r * REC + k * 12;
             long idx;
             struct txtlib_entry *en;
@@ -73,20 +92,10 @@ static int read_directory(struct txtlib *t, long dir0, char *err, size_t errsz,
                 return fail(err, errsz, "directory entry '%s' (record %ld) has flag X'%02X%02X', not X'0080'",
                             mvs_nm(e), r + 1, e[10], e[11]);
             idx = mvs_be16(e + 8);
-            if (idx < 2 || idx > dir0)
-                return fail(err, errsz, "directory entry '%s' (record %ld) names record %ld, outside the members 2..%ld",
-                            mvs_nm(e), r + 1, idx, dir0);
             if (idx != cur) {
-                struct txtlib_member *m;
-                if (idx < prev)
-                    return fail(err, errsz, "directory entry '%s' (record %ld) names record %ld, before the member at %ld: "
-                                "the directory is not in member order", mvs_nm(e), r + 1, idx, prev);
-                t->mem = grow(t->mem, memcap, t->nmem + 1, sizeof *t->mem);
-                m = &t->mem[t->nmem++];
-                strcpy(m->name, mvs_nm(e));
-                m->first = idx - 1;
-                m->last = -1;
-                prev = cur = idx;
+                if (start_member(t, e, r, idx, dir0, prev, memcap, err, errsz)) return -1;
+                prev = idx;
+                cur = idx;
             }
             t->ent = grow(t->ent, entcap, t->nent + 1, sizeof *t->ent);
             en = &t->ent[t->nent++];
