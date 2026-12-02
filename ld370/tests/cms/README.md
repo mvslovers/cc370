@@ -12,6 +12,7 @@ terms used here (minidisk, `fn ft fm`, `READCARD`, `GENMOD`, `DISK DUMP`, ...).
 | `diskdump.py` | decode a DISK DUMP deck into records, encode records into a deck `DISK LOAD` accepts |
 | `run.sh` | `ld370 --cms-module` regression: links the fixtures and compares the MODULE record by record with the guest's (`sh ld370/tests/cms/run.sh`; also run by CI) |
 | `txtlib.py` | take member TEXT decks out of the DISK DUMP of a CMS TXTLIB (`list`, `split`, `check`); fixture tooling and the reference for the `ar370` reader (`common/src/txtlib.c`), which is the implementation |
+| `vmarc.py` | read and write VMARC archives (method STORE): `list`, `recs`, `check`, `model`, `build`, `fromdump`, `todeck`, `ldenv`, `selftest`; independent of `ld370`, the test tooling for `-vmarc` |
 | `mkprobes.py` | builds the control-card probe decks in `fixtures/probes/` |
 | `fixtures/rc12/` | `LA 15,12` / `BR 14`; console `Ready(00012);` |
 | `fixtures/adcon/` | two decks with an A-constant and a V-constant across the boundary; console `Ready(00007);` |
@@ -21,6 +22,7 @@ terms used here (minidisk, `fn ft fm`, `READCARD`, `GENMOD`, `DISK DUMP`, ...).
 | `fixtures/probes/{dup,cm,pr,sub,org,lib,genmod-flags,genmod-trans,genmod-opts}/` | the guest's MODULE (`*.module.recs`), LOAD MAP and log for each of those cases; `run.sh` compares `ld370` with them |
 | `guest.py`, `probe.py` | drive a throwaway guest (`vm370-target`): one command, `READCARD`, `DISK DUMP`; one LOAD/GENMOD probe with the oracle files kept |
 | `fixtures/probes/pc/` | CSECTs with unnamed PCs and the two MODULEs (PC table entries, symbol counter) |
+| `fixtures/vmarc/` | the archives the guest's `VMARC PACK` wrote (STORE; also LZW and S2 for the refusals), the records that went in, the punch decks, the console logs, the file-name measurement |
 | `fixtures/probes/` | guest logs and DISK DUMP decks of the individual probes |
 
 Each fixture directory has the assembler source (`.s`), the as370 TEXT deck (`.text`), the
@@ -82,6 +84,33 @@ Send DECK to the guest reader like a TEXT deck (first card `USERID  MAINTC`), th
 guest `DISK LOAD`, `MODMAP fn`, and run `fn`. The logs of the two runs are
 `fixtures/rc12/ld370/console.log` (`Ready(00012);`) and `fixtures/adcon/ld370/console.log`
 (`Ready(00007);`); `fixtures/hello/ld370/console.log` is the `hello` run (`Hello, world`).
+
+## VMARC archives
+
+The format and the measurements: `internals/vmarc-format.md`. `ld370 --cms-module -vmarc` writes
+`OUT.vmarc`; the guest's `VMARC UNPACK` turns it into the file `FN MODULE A1`.
+
+    ld370 --cms-module -vmarc [--name FN] -o OUT OBJ...
+    vmarc.py todeck OUT.vmarc FN -o DECK     the archive as the F 80 file FN VMARC A1, a DISK LOAD deck
+
+Send DECK to the reader (first card `USERID  MAINTC`), then on the guest:
+
+    DISK LOAD
+    VMARC LIST FN VMARC A
+    VMARC UNPACK FN VMARC A
+    LISTFILE FN MODULE A (LABEL
+    FN                                 (the program runs: Ready(rrrrr);)
+
+To make a guest archive for a fixture (and to measure something): `diskdump.py encode RECS -o DECK`
+puts a file on the guest (an F or V file, whatever `.recs` says), `VMARC PACK fn ft A fn VMARC A (STORE`
+packs it (`(APPEND` adds a member; `(LZW` and `(S2` compress, for the refusal fixtures), and
+`DISK DUMP fn VMARC A` punches it, captured as under "Procedure on the guest", step 3.
+`vmarc.py fromdump DUMP -o ARCHIVE` takes the archive bytes out of the punch deck. Keep the
+`.recs`, the `.dump`, the `.vmarc` and the console log together under `fixtures/vmarc/`.
+`vmarc.py ldenv ARCHIVE` prints the `LDDATE` and `LDTIME` that make `ld370` stamp the date of
+that archive's member; `run.sh` uses it to compare `ld370 -vmarc` with each guest archive byte
+for byte, and the model writer in `vmarc.py` to compare the others. Logs of the round trip of
+the archives `ld370` wrote: `fixtures/vmarc/roundtrip-*.log` (`rc12` ends with `Ready(00012);`); `roundtrip-seconds.log` is the one with a non-zero seconds field in the member date.
 
 ## hello
 

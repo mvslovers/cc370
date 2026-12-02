@@ -10,7 +10,7 @@ B<ld370> [B<-v>] B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>
 [B<--sparse-text>] [B<--map> I<file> [B<--xref>]] I<obj>...
 
 B<ld370> B<--cms-module> [B<--load-address> I<hex>|B<trans>] [B<--entry> I<name>] [B<--allow-unresolved>]
-[B<--genmod> I<list>] [B<--cms-load> I<list>]
+[B<--genmod> I<list>] [B<--cms-load> I<list>] [B<-vmarc> [B<--name> I<fn>]]
 B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>] I<obj>...
 
 B<ld370> B<--pack> I<member> [I<member> ...] B<-o> I<out> [B<-xmit>] [B<-iebcopy>] [B<--dsn> I<ds>]
@@ -104,6 +104,8 @@ B<-xmit>, B<-iebcopy> or B<--map> -- it must be a valid MVS member name (1-8
 characters, a letter or C<@#$> first, then letters, digits or C<@#$>); anything
 else is refused with RC=2, never cut. A bare B<-o> member carries no name and is
 not held to it.
+With B<--cms-module -vmarc> it is the file name of the archive member instead (see
+B<-vmarc> for the characters allowed); B<--cms-module> without B<-vmarc> refuses it.
 
 =item B<--blocksize> I<n>
 
@@ -280,8 +282,9 @@ the CMS C<LOAD> gives message 202W and RC 4 (B<--cms-load> C<nodup> silences
 the warning). A weak external is never pulled from a library; unresolved, it
 leaves a zero table entry. The MVS-only
 options (B<--map>, B<--xref>, B<-xmit>, B<-iebcopy>, B<--alias>, B<--dsn>,
-B<--name>, B<--blocksize>, B<--ac>, B<--rent>, B<--norent>, B<--reus>,
-B<--noreus>, B<--refr>, B<--sparse-text>) and B<--pack> are refused with it (RC=2).
+B<--blocksize>, B<--ac>, B<--rent>, B<--norent>, B<--reus>,
+B<--noreus>, B<--refr>, B<--sparse-text>) and B<--pack> are refused with it (RC=2);
+B<--name> is refused unless B<-vmarc> is given.
 The rules and what was measured: F<internals/cms-module-format.md>, "Writer
 rules".
 
@@ -298,6 +301,22 @@ their C<no> opposites; C<clear> and C<noclear> are accepted and ignored (the
 gaps are zero). The library rule with several B<-l> follows the C<GLOBAL
 TXTLIB> order: a name is taken from the first library, in B<-l> order, that
 has it; C<noauto> and C<libe> change a flag only, C<nolibe> ends the search.
+
+=item B<-vmarc>
+
+With B<--cms-module>: also write I<out>F<.vmarc>, the MODULE as a B<VMARC> archive,
+the archive format of CMS (the guest's C<VMARC> command packs and unpacks it).
+The archive holds one member, the file C<FN MODULE A1> (RECFM V), stored as it
+is (method C<STORE>, no compression), and is a plain byte stream of 80-byte
+records. Send it to the guest as the file C<FN VMARC>, and C<VMARC UNPACK FN
+VMARC A> makes the MODULE there. I<out> is written as without B<-vmarc>. The
+member is stamped with the time of the link (see B<LDDATE> and B<LDTIME>
+below). The file name I<FN> is the part of I<out> before the first period, in
+upper case, or the B<--name> given; it is 1 to 8 characters of letters, digits
+and C<$ + - : _>, else RC=2. B<-vmarc> without B<--cms-module> is refused (RC=2), and so is B<-vmarc> with the
+headerless F form of B<--genmod system> (add B<--genmod str>).
+The archive is byte-identical to what the guest's C<VMARC PACK> writes for the
+same MODULE: F<internals/vmarc-format.md>.
 
 =item B<--load-address> I<hex>|B<trans>
 
@@ -413,7 +432,8 @@ with RC=2 if malformed.
 
 Both are read independently: setting only one pins that field and leaves the
 other on the host clock. They set the transmission's C<INMFTIME> in a B<-xmit>
-file too, so an XMIT is reproducible as well. Its other INMR01 fields are fixed:
+file too, so an XMIT is reproducible as well, and the member date of a
+B<-vmarc> archive. Its other INMR01 fields are fixed:
 C<INMFNODE> C<ORIGNODE>, C<INMFUID> C<IBMUSER>, C<INMTNODE> C<IBMUSER> and
 C<INMTUID> C<DUMMY> -- the values of the TSO TRANSMIT the format was matched
 against (F<ld370/tests/fixtures/e2e.iewl.xmit>). RECEIVE and RECV370 install the

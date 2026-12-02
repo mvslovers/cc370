@@ -1,0 +1,26 @@
+>> disk load
+RDR FILE 1214 HAS BEEN READ
+F3REC    DATA     A1
+Ready; T=0.01/0.01 08:57:49
+>> listfile F3REC DATA a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+F3REC    DATA     A1  F    80      3      1  12/02/26    8:57  MNT191
+Ready; T=0.01/0.01 08:57:49
+>> vmarc pack F3REC DATA a F3REC vmarc a (store
+F3REC    DATA     A1. Bytes in=     240, bytes out=     320 (   133%).
+Ready; T=0.01/0.01 08:57:50
+>> listfile F3REC * a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+F3REC    DATA     A1  F    80      3      1  12/02/26    8:57  MNT191
+F3REC    VMARC    A1  F    80      4      1  12/02/26    8:57  MNT191
+Ready; T=0.01/0.01 08:57:51
+>> cp spool pun class p
+Ready; T=0.01/0.01 08:57:52
+>> disk dump F3REC vmarc a
+>> disk dump F3REC vmarc a
+Ready; T=0.01/0.01 08:57:53
+Ready; T=0.01/0.01 08:57:53
+>> cp close pun
+>> cp close pun
+Ready; T=0.01/0.01 08:57:54
+Ready; T=0.01/0.01 08:57:54

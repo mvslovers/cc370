@@ -137,6 +137,20 @@ Q-cons/CXD, subtracted adcons, several TXTLIBs, NOAUTO/LIBE/NOLIBE. Open:
 - **`GENMOD FROM`/`TO`, `RLDSAVE`, overlays**, and the combinations listed in §16 #15.
 - **The CMS layer** (stage 3 of the epic): the libc370 seam, the CMS runtime, mbt-vm.
 
+### VMARC output (cc370#969, 2026-12-02)
+
+`ld370 --cms-module -vmarc` writes `OUT.vmarc`, the MODULE as a VMARC archive (STORE; format
+and measurements: `internals/vmarc-format.md`; fixtures `ld370/tests/cms/fixtures/vmarc/`, reader
+and model writer `ld370/tests/cms/vmarc.py`, tests in `ld370/tests/cms/run.sh`). Byte-identical
+to the guest's `VMARC PACK` for `rc12`, `admain`, `big`, `huge`; the four ran through UNPACK on
+the guest. Open:
+
+- **`--pack` with `FN.FT=FILE`** (second change of #969): arbitrary host files into a VMARC
+  archive, several members.
+- **File names**: `#` and `@` are refused although UNPACK takes them (the console cannot type
+  them); reversible if a use turns up.
+- **LZW and S2** members: not written, not read (the guest's own archives are fixtures for the refusal).
+
 ---
 
 ## cc370 1.6.3 released; 1.6.4-dev on main (2026-10-14)

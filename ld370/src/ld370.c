@@ -1713,38 +1713,52 @@ static void ddd_to_md(int year4, int ddd, int *mo, int *dd)
     *mo = m + 1; *dd = ddd;
 }
 
+/* The date and time the toolchain stamps on what it writes: the host clock,
+ * then LDDATE/LDTIME over it, then the clamp.  One resolution for every date
+ * (INMFTIME, the VMARC member header), so a test that pins LDDATE/LDTIME pins
+ * them all.  YYDDD carries no century; the toolchain's epoch is 2000, matching
+ * the packed YYDDDF in the IDR.  A failing localtime is an error, named by WHAT. */
+struct ldclock { int yy, mo, dd, hh, mi, ss; };   /* yy: the four-digit year */
+
+static void ld_clock(struct ldclock *c, const char *what)
+{
+    time_t t = time(NULL); struct tm *tm = localtime(&t);
+    int dyy, ddd;
+
+    if (!tm) { fprintf(stderr, "ld370: cannot obtain local time for %s\n", what); exit(2); }
+    c->yy = tm->tm_year + 1900;
+    c->mo = tm->tm_mon + 1; c->dd = tm->tm_mday;
+    c->hh = tm->tm_hour; c->mi = tm->tm_min; c->ss = tm->tm_sec;
+
+    if (ld_lddate(&dyy, &ddd)) { c->yy = 2000 + dyy; ddd_to_md(c->yy, ddd, &c->mo, &c->dd); }
+    ld_ldtime(&c->hh, &c->mi, &c->ss);
+
+    /* Clamp each field to its print width [0..9999]/[0..99] so a fixed-width
+     * format of it is provably in bounds.  This must come AFTER the overrides,
+     * not before: the compiler can bound neither struct tm nor ddd_to_md's
+     * outputs, and clamping only the struct tm values leaves a sprintf of them
+     * unprovable -- gcc rejects it with -Wformat-overflow, which Apple clang
+     * does not raise, so it fails in CI and not on a Mac. */
+    c->yy = (c->yy % 10000 + 10000) % 10000;
+    c->mo = (c->mo % 100 + 100) % 100; c->dd = (c->dd % 100 + 100) % 100;
+    c->hh = (c->hh % 100 + 100) % 100; c->mi = (c->mi % 100 + 100) % 100;
+    c->ss = (c->ss % 100 + 100) % 100;
+}
+
 /* Local time as a 16-EBCDIC-digit INM_FTIME (YYYYMMDDHHMMSShh).
  *
  * Honours LDDATE/LDTIME like the LKED IDR does.  It did not before, and that
  * made an ld370 .xmit impossible to byte-compare between two runs: everything
  * else in the file is deterministic, so a test pinning LDDATE/LDTIME still saw
- * the two seconds digits here change underneath it.  YYDDD carries no century;
- * the toolchain's epoch is 2000, matching the packed YYDDDF in the IDR. */
+ * the two seconds digits here change underneath it. */
 static void xmit_ftime(unsigned char e[16])
 {
-    char a[17]; time_t t = time(NULL); struct tm *tm = localtime(&t); int i;
-    int yy, mo, dd, hh, mi, ss, dyy, ddd;
+    char a[17]; struct ldclock c; int i;
 
-    if (!tm) { fprintf(stderr, "ld370: cannot obtain local time for INMFTIME\n"); exit(2); }
-    yy = tm->tm_year + 1900;
-    mo = tm->tm_mon + 1; dd = tm->tm_mday;
-    hh = tm->tm_hour; mi = tm->tm_min; ss = tm->tm_sec;
-
-    if (ld_lddate(&dyy, &ddd)) { yy = 2000 + dyy; ddd_to_md(yy, ddd, &mo, &dd); }
-    ld_ldtime(&hh, &mi, &ss);
-
-    /* Clamp each field to its print width [0..9999]/[0..99] so the fixed 16-char
-     * output is provably within a[17].  This must come AFTER the overrides, not
-     * before: the compiler can bound neither struct tm nor ddd_to_md's outputs,
-     * and clamping only the struct tm values leaves the sprintf unprovable --
-     * gcc rejects it with -Wformat-overflow, which Apple clang does not raise,
-     * so it fails in CI and not on a Mac. */
-    yy = (yy % 10000 + 10000) % 10000;
-    mo = (mo % 100 + 100) % 100; dd = (dd % 100 + 100) % 100;
-    hh = (hh % 100 + 100) % 100; mi = (mi % 100 + 100) % 100;
-    ss = (ss % 100 + 100) % 100;
-
-    sprintf(a, "%04d%02d%02d%02d%02d%02d00", yy, mo, dd, hh, mi, ss);
+    ld_clock(&c, "INMFTIME");
+    /* the unsigned modulo is what gcc can bound through the struct (-Wformat-overflow=2) */
+    snprintf(a, sizeof a, "%04u%02u%02u%02u%02u%02u00", (unsigned)c.yy % 10000u, (unsigned)c.mo % 100u,
+            (unsigned)c.dd % 100u, (unsigned)c.hh % 100u, (unsigned)c.mi % 100u, (unsigned)c.ss % 100u);
     for (i = 0; i < 16; i++) e[i] = mvs_a2e(a[i]);
 }
 
@@ -2280,11 +2294,103 @@ static int cms_refuse(void)
     return n;
 }
 
-static int cms_put_rec(FILE *f, const unsigned char *d, long n)
+/* ---- -vmarc: the MODULE as a VMARC archive (internals/vmarc-format.md).  The
+ * archive is an F 80 file, written as it goes: a member is a 38-byte head, the
+ * records of the original file each behind a 2-byte length, 0000, and zeros up
+ * to the next 80-byte record.  Only the method STORE is written. ---- */
+
+#define VMARC_REC 80
+
+struct vmarc {
+    FILE *f;
+    unsigned char card[VMARC_REC];
+    int fill;
+};
+
+static int vmarc_bytes(struct vmarc *v, const unsigned char *d, long n)
+{
+    while (n > 0) {
+        long k = VMARC_REC - v->fill;
+        if (k > n) k = n;
+        memcpy(v->card + v->fill, d, (size_t)k);
+        v->fill += (int)k; d += k; n -= k;
+        if (v->fill == VMARC_REC) {
+            if (fwrite(v->card, 1, VMARC_REC, v->f) != VMARC_REC) return 1;
+            v->fill = 0;
+        }
+    }
+    return 0;
+}
+
+/* A CMS file name: 1 to 8 of letters (written upper case), digits and $ + - : _.
+ * That is what the guest's VMARC UNPACK takes and CMS then finds by name; # and @ are
+ * left out because they are the console's line-end and character-delete characters
+ * (internals/vmarc-format.md, "File names"). */
+static int cms_valid_name(const char *name)
+{
+    size_t i, n = strlen(name);
+    if (n < 1 || n > 8) return 0;
+    for (i = 0; i < n; i++) {
+        char c = name[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              strchr("$+-:_", c)))
+            return 0;
+    }
+    return 1;
+}
+
+/* the member head; recfm is 'F' or 'V', lrecl the longest record */
+static int vmarc_begin(struct vmarc *v, const char *fn, const char *ft, const char *fm,
+                       long lrecl, int recfm)
+{
+    unsigned char h[38];
+    struct ldclock c;
+    const char *fld[3]; int wid[3] = { 8, 8, 2 }, off[3] = { 10, 18, 26 }, k;
+    size_t i;
+
+    fld[0] = fn; fld[1] = ft; fld[2] = fm;
+    ld_clock(&c, "the VMARC member date");
+    memset(h, 0x40, sizeof h);
+    memcpy(h, "\x7A\xC3\xC6\xC6", 4);                       /* ":CFF" */
+    h[8] = 0x01; h[9] = 0x01;                                 /* observed constants; 01 = STORE */
+    for (k = 0; k < 3; k++)
+        for (i = 0; i < (size_t)wid[k] && fld[k][i]; i++) {
+            char ch = fld[k][i];
+            h[off[k] + i] = mvs_a2e(ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch);
+        }
+    mvs_put16(h + 28, (int)lrecl);
+#define BCD(x) ((unsigned char)((((x) / 10) << 4) | ((x) % 10)))
+    h[30] = BCD(c.yy % 100); h[31] = BCD(c.mo); h[32] = BCD(c.dd);
+    h[33] = BCD(c.hh); h[34] = BCD(c.mi); h[35] = BCD(c.ss);
+#undef BCD
+    h[36] = mvs_a2e(recfm);
+    h[37] = 0x60;                                             /* observed constant for STORE */
+    return vmarc_bytes(v, h, sizeof h);
+}
+
+static int vmarc_end(struct vmarc *v)
+{
+    static const unsigned char zero[VMARC_REC] = { 0 };
+    if (vmarc_bytes(v, zero, 2)) return 1;                    /* 0000: end of member */
+    return v->fill ? vmarc_bytes(v, zero, VMARC_REC - v->fill) : 0;
+}
+
+/* where the records of a CMS MODULE go: the MODULE file, and the archive when
+ * -vmarc asked for one.  Both hold the 2-byte length and the record.  Returns 0,
+ * 1 (MODULE write failed), 2 (record refused, message printed), 3 (archive write failed). */
+struct cms_sink { FILE *f; struct vmarc *va; };
+
+static int cms_put_rec(struct cms_sink *sk, const unsigned char *d, long n)
 {
     unsigned char l[2];
+    if (sk->va && (n < 1 || n > 65535)) {                    /* refused: not an I/O error */
+        fprintf(stderr, "ld370: -vmarc cannot hold a record of %ld bytes (1 to 65535)\n", n);
+        return 2;
+    }
     mvs_put16(l, (int)n);
-    return fwrite(l, 1, 2, f) != 2 || (n > 0 && fwrite(d, 1, (size_t)n, f) != (size_t)n);
+    if (fwrite(l, 1, 2, sk->f) != 2 || (n > 0 && fwrite(d, 1, (size_t)n, sk->f) != (size_t)n)) return 1;
+    if (sk->va && (vmarc_bytes(sk->va, l, 2) || vmarc_bytes(sk->va, d, n))) return 3;
+    return 0;
 }
 
 /* The entry address: --entry NAME (entry_rel, module relative), else the first
@@ -2324,7 +2430,8 @@ static int cms_entry_addr(const char *entryname, long entry_rel, long *addr, int
     return 1;
 }
 
-static int write_cms_module(const char *path, const char *entryname, long entry_rel, long modlen)
+static int write_cms_module(const char *path, const char *entryname, long entry_rel, long modlen,
+                            const char *vmarc_path, const char *vmarc_fn)
 {
     unsigned char hdr[80], *tab = NULL;
     enum { TK_SYM, TK_PR, TK_CXD };
@@ -2335,7 +2442,12 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
     int fform = cms_trans && gm_system && gm_str != 1;   /* transient SYSTEM module without STR: one F record, no header */
     int with_table = !gm_nomap && !cms_trans;
     FILE *f = NULL;
+    struct vmarc va;
+    struct cms_sink sk;
+    long lrecl;
+    int r;
 
+    va.f = NULL; va.fill = 0;
     if (modlen <= 0) { fprintf(stderr, "ld370: --cms-module: the link has no text\n"); return 1; }
     if (cms_load + modlen > MOD_ARCH_MAX) {
         fprintf(stderr, "ld370: --cms-module: %ld bytes at %lX exceed 24-bit addressing\n", modlen, cms_load);
@@ -2471,24 +2583,46 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
     trace("  CMS MODULE: entry %06lX, image %06lX..%06lX, %ld loader table entries, %d undefined",
           entry, cms_load, cms_load + modlen, nn + 2, nunres);
 
+    if (vmarc_path && !writable(vmarc_path)) goto done;        /* before the MODULE is touched */
     f = fopen(path, "wb");
     if (!f) { fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno)); goto done; }
+    sk.f = f; sk.va = NULL;
+    if (vmarc_path) {
+        va.f = fopen(vmarc_path, "wb");
+        if (!va.f) { fprintf(stderr, "ld370: cannot write %s: %s\n", vmarc_path, strerror(errno)); goto done; }
+        sk.va = &va;
+        lrecl = with_table && tablen > 80 ? tablen : 80;        /* the records: header, image chunks, table */
+        if (lrecl < (modlen > 65535 ? 65535 : modlen)) lrecl = modlen > 65535 ? 65535 : modlen;
+        if (vmarc_begin(&va, vmarc_fn, "MODULE", "A1", lrecl, 'V')) goto vwerr;
+    }
     if (fform) {
-        if (cms_put_rec(f, mod, modlen)) goto werr;
+        if ((r = cms_put_rec(&sk, mod, modlen))) goto recerr;
     } else {
-        if (cms_put_rec(f, hdr, sizeof hdr)) goto werr;
+        if ((r = cms_put_rec(&sk, hdr, sizeof hdr))) goto recerr;
         for (p = 0; p < modlen; p += 65535)
-            if (cms_put_rec(f, mod + p, modlen - p > 65535 ? 65535 : modlen - p)) goto werr;
-        if (with_table && cms_put_rec(f, tab, tablen)) goto werr;
+            if ((r = cms_put_rec(&sk, mod + p, modlen - p > 65535 ? 65535 : modlen - p))) goto recerr;
+        if (with_table && (r = cms_put_rec(&sk, tab, tablen))) goto recerr;
     }
     if (fclose(f)) { f = NULL; goto werr; }
     f = NULL;
+    if (va.f) {
+        if (vmarc_end(&va)) goto vwerr;
+        if (fclose(va.f)) { va.f = NULL; goto vwerr; }
+        va.f = NULL;
+    }
     rc = 0;
     goto done;
+recerr:                                  /* cms_put_rec: 1 MODULE write, 2 refused, 3 archive write */
+    if (r == 2) goto done;
+    if (r == 3) goto vwerr;
 werr:
     fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno));
+    goto done;
+vwerr:
+    fprintf(stderr, "ld370: cannot write %s: %s\n", vmarc_path, strerror(errno));
 done:
     if (f) fclose(f);
+    if (va.f) fclose(va.f);
     free(tab); free(nm);
     return rc;
 }
@@ -2503,7 +2637,8 @@ static void usage(FILE *f)
                 "         -o OUT writes a load-module member; -xmit/-iebcopy also\n"
                 "         emit OUT.xmit / OUT.iebcopy (host->MVS transport).  OUT defaults to a.out.\n"
                 "       ld370 --cms-module [--load-address HEX|trans] [--entry NAME] [--allow-unresolved]\n"
-                "             [--genmod LIST] [--cms-load LIST] -o OUT [-L DIR -l NAME] [--include NAME] OBJ...\n"
+                "             [--genmod LIST] [--cms-load LIST] [-vmarc [--name FN]] -o OUT [-L DIR -l NAME]\n"
+                "             [--include NAME] OBJ...\n"
                 "         writes a VM/370 CMS MODULE (record stream: 2-byte length + record) linked\n"
                 "         for the load address, default 20000; trans is LOAD ORIGIN TRANS (X'E000').\n"
                 "         --genmod gives the options of GENMOD (map nomap str nostr system os dos all),\n"
@@ -2511,6 +2646,8 @@ static void usage(FILE *f)
                 "         separated.  A transient module with system and without str is the one F\n"
                 "         record, no header.  Refuses what it cannot write.\n"
                 "         (a CMS TXTLIB, named *.txtlib, is a library here: ld370 --cms-module ... LIB.txtlib)\n"
+                "         -vmarc also writes OUT.vmarc, the MODULE as the VMARC archive (method\n"
+                "         STORE) of the file FN MODULE A1; FN is --name, default the -o name.\n"
                 "       ld370 --version | -V\n"
                 "         print the toolchain version and the commit it was built from.\n"
                 "       ld370 --help | -h\n"
@@ -2668,7 +2805,10 @@ int main(int argc, char **argv)
     int nobjf = 0, npack = 0, nLdir = 0, pack_mode = 0, i, j;
     int ac_given = 0, blk_given = 0;
     int want_xmit = 0, want_unload = 0;          /* -xmit/-iebcopy: no-arg format flags (additive) */
+    int want_vmarc = 0;                          /* -vmarc: also OUT.vmarc, with --cms-module */
     char xmitbuf[2048], unlbuf[2048];            /* derived <out>.xmit / <out>.iebcopy names */
+    char vmarcbuf[2048];                         /* derived <out>.vmarc name */
+    const char *vmarc_fn = NULL;                 /* the file name in the archive */
     const char *link_input = NULL;               /* first object/archive/-l/-L: refused with --pack (#894) */
     FILE *f;
 
@@ -2682,6 +2822,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) outfile = argv[++i];
         else if (!strcmp(argv[i], "-iebcopy")) want_unload = 1;   /* also emit OUT.iebcopy (unloaded PDS) */
         else if (!strcmp(argv[i], "-xmit")) want_xmit = 1;        /* also emit OUT.xmit (TSO TRANSMIT) */
+        else if (!strcmp(argv[i], "-vmarc")) want_vmarc = 1;      /* also emit OUT.vmarc (CMS VMARC archive) */
         /* NB: no -lmod flag -- it would collide with -l (link libmod.a); the
            load-module member at -o is the default output, no flag needed. */
         else if (!strcmp(argv[i], "--dsn") && i + 1 < argc) dsn = argv[++i];
@@ -2768,9 +2909,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "ld370: %s needs --cms-module\n", cms_load_given ? "--load-address" : "--genmod and --cms-load");
         return 2;
     }
+    if (want_vmarc && !cms_module) {
+        fprintf(stderr, "ld370: -vmarc belongs to --cms-module\n");
+        return 2;
+    }
     if (cms_module) {
         const struct { const char *name; int set; } not_for_cms[] = {
-            { "--map", mapfile != NULL }, { "--dsn", dsn != NULL }, { "--name", mname != NULL },
+            { "--map", mapfile != NULL }, { "--dsn", dsn != NULL }, { "--name", mname != NULL && !want_vmarc },
             { "--pack", pack_mode != 0 }, { "-xmit", want_xmit != 0 }, { "-iebcopy", want_unload != 0 },
             { "--alias", naliasv != 0 }, { "--xref", want_xref != 0 }, { "--sparse-text", sparse_text != 0 },
             { "--ac", ac_given != 0 }, { "--rent", set_rent != 0 }, { "--norent", no_rent != 0 },
@@ -2786,6 +2931,19 @@ int main(int argc, char **argv)
             return 2;
         }
         if (!outfile) { fprintf(stderr, "ld370: --cms-module needs -o OUT\n"); return 2; }
+        if (want_vmarc) {
+            vmarc_fn = mname ? mname : member_from_out(outfile);
+            if (!cms_valid_name(vmarc_fn)) {
+                fprintf(stderr, "ld370: '%s' is not a CMS file name (1-8 characters: letters, digits, "
+                                "$ + - : _)\n", vmarc_fn);
+                return 2;
+            }
+            if (cms_trans && gm_system && gm_str != 1) {
+                fprintf(stderr, "ld370: -vmarc does not apply to the headerless SYSTEM module form "
+                                "(add --genmod STR)\n");
+                return 2;
+            }
+        }
     }
     if (!dsn) dsn = "IBMUSER.HOST.LOAD";       /* INM_DSNAM default; RECEIVE DA(...) overrides */
 
@@ -3404,7 +3562,9 @@ int main(int argc, char **argv)
 
     if (cms_module) {
         long entry_rel = entryname ? entry_addr : 0;
-        return write_cms_module(outfile, entryname, entry_rel, modlen);
+        return write_cms_module(outfile, entryname, entry_rel, modlen,
+                                want_vmarc ? with_suffix(vmarcbuf, sizeof vmarcbuf, outfile, ".vmarc") : NULL,
+                                vmarc_fn);
     }
 
     /* --- emit: CESD (composite ESD), <= 15 entries (240 bytes) per record like

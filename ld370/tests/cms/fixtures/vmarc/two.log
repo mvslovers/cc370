@@ -1,0 +1,20 @@
+>> vmarc pack f1rec data a two vmarc a (store
+F1REC    DATA     A1. Bytes in=      80, bytes out=     160 (   200%).
+Ready; T=0.01/0.01 09:00:35
+>> vmarc pack v3rec data a two vmarc a (store append
+V3REC    DATA     A1. Bytes in=     317, bytes out=     400 (   126%).
+Ready; T=0.01/0.01 09:00:35
+>> listfile two vmarc a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+TWO      VMARC    A1  F    80      7      1  12/02/26    9:00  MNT191
+Ready; T=0.01/0.01 09:00:36
+>> vmarc list two vmarc a
+F1REC    DATA     A1. Bytes in=     160, bytes out=       0 (     0%).
+V3REC    DATA     A1. Bytes in=     400, bytes out=       0 (     0%).
+Ready; T=0.01/0.01 09:00:37
+>> cp spool pun class p
+Ready; T=0.01/0.01 09:00:39
+>> disk dump two vmarc a
+Ready; T=0.01/0.01 09:00:40
+>> cp close pun
+Ready; T=0.01/0.01 09:00:40

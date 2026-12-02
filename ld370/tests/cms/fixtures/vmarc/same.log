@@ -1,0 +1,43 @@
+>> erase same data a
+File 'SAME DATA A' not found.
+Ready(00028); T=0.01/0.01 08:59:53
+>> disk load
+RDR FILE 1230 HAS BEEN READ
+SAME     DATA     A1
+Ready; T=0.01/0.01 08:59:54
+>> erase same lzw a
+File 'SAME LZW A' not found.
+Ready(00028); T=0.01/0.01 08:59:55
+>> vmarc pack same data a same lzw a (lzw
+SAME     DATA     A1. Bytes in=    3200, bytes out=     160 (     5%).
+Ready; T=0.01/0.01 08:59:55
+>> cp spool pun class p
+Ready; T=0.01/0.01 08:59:57
+>> disk dump same lzw a
+Ready; T=0.01/0.01 08:59:58
+>> cp close pun
+Ready; T=0.01/0.01 08:59:58
+>> erase same s2 a
+File 'SAME S2 A' not found.
+Ready(00028); T=0.01/0.01 09:00:04
+>> vmarc pack same data a same s2 a (s2
+SAME     DATA     A1. Bytes in=    3200, bytes out=      80 (     2%).
+Ready; T=0.02/0.02 09:00:05
+>> cp spool pun class p
+Ready; T=0.01/0.01 09:00:07
+>> disk dump same s2 a
+Ready; T=0.01/0.01 09:00:08
+>> cp close pun
+Ready; T=0.01/0.01 09:00:09
+>> erase same store a
+File 'SAME STORE A' not found.
+Ready(00028); T=0.01/0.01 09:00:15
+>> vmarc pack same data a same store a (store
+SAME     DATA     A1. Bytes in=    3200, bytes out=    3360 (   105%).
+Ready; T=0.01/0.01 09:00:15
+>> cp spool pun class p
+Ready; T=0.01/0.01 09:00:17
+>> disk dump same store a
+Ready; T=0.01/0.01 09:00:18
+>> cp close pun
+Ready; T=0.01/0.01 09:00:18
