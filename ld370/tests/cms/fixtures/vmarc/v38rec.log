@@ -1,0 +1,26 @@
+>> disk load
+RDR FILE 1237 HAS BEEN READ
+V38REC   DATA     A1
+Ready; T=0.01/0.01 09:01:13
+>> listfile V38REC DATA a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+V38REC   DATA     A1  V    38      1      1  12/02/26    9:01  MNT191
+Ready; T=0.01/0.01 09:01:13
+>> vmarc pack V38REC DATA a V38REC vmarc a (store
+V38REC   DATA     A1. Bytes in=      38, bytes out=      80 (   210%).
+Ready; T=0.01/0.01 09:01:14
+>> listfile V38REC * a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+V38REC   DATA     A1  V    38      1      1  12/02/26    9:01  MNT191
+V38REC   VMARC    A1  F    80      1      1  12/02/26    9:01  MNT191
+Ready; T=0.01/0.01 09:01:15
+>> cp spool pun class p
+Ready; T=0.01/0.01 09:01:16
+>> disk dump V38REC vmarc a
+>> disk dump V38REC vmarc a
+Ready; T=0.01/0.01 09:01:17
+Ready; T=0.01/0.01 09:01:17
+>> cp close pun
+>> cp close pun
+Ready; T=0.01/0.01 09:01:17
+Ready; T=0.01/0.01 09:01:17

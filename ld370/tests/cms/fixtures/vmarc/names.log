@@ -1,0 +1,692 @@
+>> erase name0 vmarc a
+File 'NAME0 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:05:53
+>> erase * module a
+Ready; T=0.01/0.01 09:05:54
+### [1ABC]
+>> disk load
+RDR FILE 1255 HAS BEEN READ
+NAME0    VMARC    A1
+Ready; T=0.01/0.01 09:05:54
+>> vmarc unpack name0 vmarc a
+1ABC     MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:05:55
+>> listfile * module a
+1ABC     MODULE   A1
+Ready; T=0.01/0.01 09:05:56
+>> erase name1 vmarc a
+File 'NAME1 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:05:56
+>> erase * module a
+Ready; T=0.01/0.01 09:05:57
+### [A-B]
+>> disk load
+RDR FILE 1256 HAS BEEN READ
+NAME1    VMARC    A1
+Ready; T=0.01/0.01 09:05:58
+>> vmarc unpack name1 vmarc a
+A-B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:05:58
+>> listfile * module a
+A-B      MODULE   A1
+Ready; T=0.01/0.01 09:05:59
+>> erase name2 vmarc a
+File 'NAME2 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:00
+>> erase * module a
+Ready; T=0.01/0.01 09:06:01
+### [A_B]
+>> disk load
+RDR FILE 1257 HAS BEEN READ
+NAME2    VMARC    A1
+Ready; T=0.01/0.01 09:06:02
+>> vmarc unpack name2 vmarc a
+A_B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:03
+>> listfile * module a
+A_B      MODULE   A1
+Ready; T=0.01/0.01 09:06:03
+>> erase name3 vmarc a
+File 'NAME3 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:04
+>> erase * module a
+Ready; T=0.01/0.01 09:06:05
+### [A+B]
+>> disk load
+RDR FILE 1258 HAS BEEN READ
+NAME3    VMARC    A1
+Ready; T=0.01/0.01 09:06:06
+>> vmarc unpack name3 vmarc a
+A+B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:07
+>> listfile * module a
+A+B      MODULE   A1
+Ready; T=0.01/0.01 09:06:08
+>> erase name4 vmarc a
+File 'NAME4 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:09
+>> erase * module a
+Ready; T=0.01/0.01 09:06:09
+### [A:B]
+>> disk load
+RDR FILE 1259 HAS BEEN READ
+NAME4    VMARC    A1
+Ready; T=0.01/0.01 09:06:10
+>> vmarc unpack name4 vmarc a
+A:B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:11
+>> listfile * module a
+A:B      MODULE   A1
+Ready; T=0.01/0.01 09:06:12
+>> erase name5 vmarc a
+File 'NAME5 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:12
+>> erase * module a
+Ready; T=0.01/0.01 09:06:13
+### [$AB]
+>> disk load
+RDR FILE 1260 HAS BEEN READ
+NAME5    VMARC    A1
+Ready; T=0.01/0.01 09:06:14
+>> vmarc unpack name5 vmarc a
+$AB      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:15
+>> listfile * module a
+$AB      MODULE   A1
+Ready; T=0.01/0.01 09:06:15
+>> erase name6 vmarc a
+File 'NAME6 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:16
+>> erase * module a
+Ready; T=0.01/0.01 09:06:17
+### [A#B]
+>> disk load
+RDR FILE 1261 HAS BEEN READ
+NAME6    VMARC    A1
+Ready; T=0.01/0.01 09:06:17
+>> vmarc unpack name6 vmarc a
+A#B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:18
+>> listfile * module a
+A#B      MODULE   A1
+Ready; T=0.01/0.01 09:06:19
+>> erase name7 vmarc a
+File 'NAME7 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:20
+>> erase * module a
+Ready; T=0.01/0.01 09:06:20
+### [A@B]
+>> disk load
+RDR FILE 1262 HAS BEEN READ
+NAME7    VMARC    A1
+Ready; T=0.01/0.01 09:06:21
+>> vmarc unpack name7 vmarc a
+A@B      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:22
+>> listfile * module a
+A@B      MODULE   A1
+Ready; T=0.01/0.01 09:06:23
+>> erase name8 vmarc a
+File 'NAME8 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:23
+>> erase * module a
+Ready; T=0.01/0.01 09:06:24
+### [A.B]
+>> disk load
+RDR FILE 1263 HAS BEEN READ
+NAME8    VMARC    A1
+Ready; T=0.01/0.01 09:06:25
+>> vmarc unpack name8 vmarc a
+Invalid character '.' in fileID 'A.B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:26
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:26
+>> erase name9 vmarc a
+File 'NAME9 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:27
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:28
+### [A*B]
+>> disk load
+RDR FILE 1264 HAS BEEN READ
+NAME9    VMARC    A1
+Ready; T=0.01/0.01 09:06:29
+>> vmarc unpack name9 vmarc a
+Invalid character '*' in fileID 'A*B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:29
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:30
+>> erase name10 vmarc a
+File 'NAME10 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:31
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:32
+### [A%B]
+>> disk load
+RDR FILE 1265 HAS BEEN READ
+NAME10   VMARC    A1
+Ready; T=0.01/0.01 09:06:32
+>> vmarc unpack name10 vmarc a
+Invalid character '%' in fileID 'A%B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:33
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:34
+>> erase name11 vmarc a
+File 'NAME11 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:35
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:36
+### [abc]
+>> disk load
+RDR FILE 1266 HAS BEEN READ
+NAME11   VMARC    A1
+Ready; T=0.01/0.01 09:06:37
+>> vmarc unpack name11 vmarc a
+abc      MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:06:38
+>> listfile * module a
+abc      MODULE   A1
+Ready; T=0.01/0.01 09:06:38
+>> erase name12 vmarc a
+File 'NAME12 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:39
+>> erase * module a
+Ready; T=0.01/0.01 09:06:40
+### [A B]
+>> disk load
+RDR FILE 1267 HAS BEEN READ
+NAME12   VMARC    A1
+Ready; T=0.01/0.01 09:06:41
+>> vmarc unpack name12 vmarc a
+Invalid character 'B' in fileID 'A B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:42
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:42
+>> erase name13 vmarc a
+File 'NAME13 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:43
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:44
+### [A=B]
+>> disk load
+RDR FILE 1268 HAS BEEN READ
+NAME13   VMARC    A1
+Ready; T=0.01/0.01 09:06:44
+>> vmarc unpack name13 vmarc a
+Invalid character '=' in fileID 'A=B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:45
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:46
+>> erase name14 vmarc a
+File 'NAME14 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:47
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:47
+### [A(B]
+>> disk load
+RDR FILE 1269 HAS BEEN READ
+NAME14   VMARC    A1
+Ready; T=0.01/0.01 09:06:48
+>> vmarc unpack name14 vmarc a
+Invalid character '(' in fileID 'A(B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.03 09:06:49
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:50
+>> erase name15 vmarc a
+File 'NAME15 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:51
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:52
+### [A)B]
+>> disk load
+RDR FILE 1270 HAS BEEN READ
+NAME15   VMARC    A1
+Ready; T=0.01/0.01 09:06:53
+>> vmarc unpack name15 vmarc a
+Invalid character ')' in fileID 'A)B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:53
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:54
+>> erase name16 vmarc a
+File 'NAME16 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:55
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:56
+### [A!B]
+>> disk load
+RDR FILE 1271 HAS BEEN READ
+NAME16   VMARC    A1
+Ready; T=0.01/0.01 09:06:57
+>> vmarc unpack name16 vmarc a
+Invalid character '!' in fileID 'A!B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:06:57
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:06:58
+>> erase name17 vmarc a
+File 'NAME17 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:06:59
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:06:59
+### [A&B]
+>> disk load
+RDR FILE 1272 HAS BEEN READ
+NAME17   VMARC    A1
+Ready; T=0.01/0.01 09:07:00
+>> vmarc unpack name17 vmarc a
+Invalid character '&amp; ' in fileID 'A&amp; B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:01
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:02
+>> erase name18 vmarc a
+File 'NAME18 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:02
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:03
+### [A/B]
+>> disk load
+RDR FILE 1273 HAS BEEN READ
+NAME18   VMARC    A1
+Ready; T=0.01/0.01 09:07:04
+>> vmarc unpack name18 vmarc a
+Invalid character '/' in fileID 'A/B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:05
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:05
+>> erase name19 vmarc a
+File 'NAME19 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:06
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:07
+### [A,B]
+>> disk load
+RDR FILE 1274 HAS BEEN READ
+NAME19   VMARC    A1
+Ready; T=0.01/0.01 09:07:08
+>> vmarc unpack name19 vmarc a
+Invalid character ',' in fileID 'A,B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:08
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:09
+>> erase name20 vmarc a
+File 'NAME20 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:10
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:11
+### [A'B]
+>> disk load
+RDR FILE 1275 HAS BEEN READ
+NAME20   VMARC    A1
+Ready; T=0.01/0.01 09:07:11
+>> vmarc unpack name20 vmarc a
+Invalid character ''' in fileID 'A'B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:12
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:13
+>> erase name21 vmarc a
+File 'NAME21 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:13
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:14
+### [A"B]
+>> disk load
+RDR FILE 1276 HAS BEEN READ
+NAME21   VMARC    A1
+Ready; T=0.01/0.01 09:07:15
+>> vmarc unpack name21 vmarc a
+Invalid character '"' in fileID 'A"B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:16
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:16
+>> erase name22 vmarc a
+File 'NAME22 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:17
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:18
+### [A?B]
+>> disk load
+RDR FILE 1277 HAS BEEN READ
+NAME22   VMARC    A1
+Ready; T=0.01/0.01 09:07:18
+>> vmarc unpack name22 vmarc a
+Invalid character '?' in fileID 'A?B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:19
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:20
+>> erase name23 vmarc a
+File 'NAME23 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:20
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:21
+### [A<B]
+>> disk load
+RDR FILE 1278 HAS BEEN READ
+NAME23   VMARC    A1
+Ready; T=0.01/0.01 09:07:22
+>> vmarc unpack name23 vmarc a
+Invalid character '&lt; ' in fileID 'A&lt; B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:23
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:23
+>> erase name24 vmarc a
+File 'NAME24 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:24
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:25
+### [A>B]
+>> disk load
+RDR FILE 1279 HAS BEEN READ
+NAME24   VMARC    A1
+Ready; T=0.01/0.01 09:07:26
+>> vmarc unpack name24 vmarc a
+Invalid character '&gt; ' in fileID 'A&gt; B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:27
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:27
+>> erase name25 vmarc a
+File 'NAME25 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:28
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:29
+### [A;B]
+>> disk load
+RDR FILE 1280 HAS BEEN READ
+NAME25   VMARC    A1
+Ready; T=0.01/0.01 09:07:30
+>> vmarc unpack name25 vmarc a
+Invalid character ';' in fileID 'A;B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:30
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:31
+>> erase name26 vmarc a
+File 'NAME26 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:31
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:32
+### [A|B]
+>> disk load
+RDR FILE 1281 HAS BEEN READ
+NAME26   VMARC    A1
+Ready; T=0.01/0.01 09:07:33
+>> vmarc unpack name26 vmarc a
+Invalid character '|' in fileID 'A|B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:34
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:34
+>> erase name27 vmarc a
+File 'NAME27 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:35
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:36
+### [A^B]
+>> disk load
+RDR FILE 1282 HAS BEEN READ
+NAME27   VMARC    A1
+Ready; T=0.01/0.01 09:07:37
+>> vmarc unpack name27 vmarc a
+Invalid character ' ' in fileID 'A B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:38
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:38
+>> erase name28 vmarc a
+File 'NAME28 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:39
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:40
+### [A~B]
+>> disk load
+RDR FILE 1283 HAS BEEN READ
+NAME28   VMARC    A1
+Ready; T=0.01/0.01 09:07:40
+>> vmarc unpack name28 vmarc a
+Invalid character '~' in fileID 'A~B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:41
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:42
+>> erase name29 vmarc a
+File 'NAME29 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:42
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:43
+### [A`B]
+>> disk load
+RDR FILE 1284 HAS BEEN READ
+NAME29   VMARC    A1
+Ready; T=0.01/0.01 09:07:44
+>> vmarc unpack name29 vmarc a
+Invalid character '`' in fileID 'A`B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:45
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:45
+>> erase name30 vmarc a
+File 'NAME30 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:46
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:47
+### [A\B]
+>> disk load
+RDR FILE 1285 HAS BEEN READ
+NAME30   VMARC    A1
+Ready; T=0.01/0.01 09:07:47
+>> vmarc unpack name30 vmarc a
+Invalid character '\' in fileID 'A\B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:48
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:49
+>> erase name31 vmarc a
+File 'NAME31 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:49
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:50
+### [A{B]
+>> disk load
+RDR FILE 1286 HAS BEEN READ
+NAME31   VMARC    A1
+Ready; T=0.01/0.01 09:07:51
+>> vmarc unpack name31 vmarc a
+Invalid character '{' in fileID 'A{B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:52
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:52
+>> erase name32 vmarc a
+File 'NAME32 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:53
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:54
+### [A}B]
+>> disk load
+RDR FILE 1287 HAS BEEN READ
+NAME32   VMARC    A1
+Ready; T=0.01/0.01 09:07:54
+>> vmarc unpack name32 vmarc a
+Invalid character '}' in fileID 'A}B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:55
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:56
+>> erase name33 vmarc a
+File 'NAME33 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:07:56
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:07:57
+### [A[B]
+>> disk load
+RDR FILE 1288 HAS BEEN READ
+NAME33   VMARC    A1
+Ready; T=0.01/0.01 09:07:58
+>> vmarc unpack name33 vmarc a
+Invalid character ' ' in fileID 'A B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:07:58
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:07:59
+>> erase name34 vmarc a
+File 'NAME34 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:08:00
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:08:00
+### [A]B]
+>> disk load
+RDR FILE 1289 HAS BEEN READ
+NAME34   VMARC    A1
+Ready; T=0.01/0.01 09:08:01
+>> vmarc unpack name34 vmarc a
+Invalid character ' ' in fileID 'A B MODULE'.
+Unexpected error from (E)STATEW. RC=20.
+Ready(00020); T=0.01/0.01 09:08:02
+>> listfile * module a
+File not found.
+Ready(00028); T=0.01/0.01 09:08:03
+>> erase name35 vmarc a
+File 'NAME35 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:08:03
+>> erase * module a
+File '* MODULE A' not found.
+Ready(00028); T=0.01/0.01 09:08:04
+### [12345678]
+>> disk load
+RDR FILE 1290 HAS BEEN READ
+NAME35   VMARC    A1
+Ready; T=0.01/0.01 09:08:05
+>> vmarc unpack name35 vmarc a
+12345678 MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.02 09:08:06
+>> listfile * module a
+12345678 MODULE   A1
+Ready; T=0.01/0.01 09:08:07
+>> erase name36 vmarc a
+File 'NAME36 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:08:07
+>> erase * module a
+Ready; T=0.01/0.01 09:08:08
+### [ABCDEFGH]
+>> disk load
+RDR FILE 1291 HAS BEEN READ
+NAME36   VMARC    A1
+Ready; T=0.01/0.01 09:08:09
+>> vmarc unpack name36 vmarc a
+ABCDEFGH MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:08:10
+>> listfile * module a
+ABCDEFGH MODULE   A1
+Ready; T=0.01/0.01 09:08:10
+>> erase name37 vmarc a
+File 'NAME37 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:08:11
+>> erase * module a
+Ready; T=0.01/0.01 09:08:11
+### [-]
+>> disk load
+RDR FILE 1292 HAS BEEN READ
+NAME37   VMARC    A1
+Ready; T=0.01/0.01 09:08:12
+>> vmarc unpack name37 vmarc a
+-        MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:08:13
+>> listfile * module a
+-        MODULE   A1
+Ready; T=0.01/0.01 09:08:14
+>> erase name38 vmarc a
+File 'NAME38 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:08:14
+>> erase * module a
+Ready; T=0.01/0.01 09:08:15
+### [_]
+>> disk load
+RDR FILE 1293 HAS BEEN READ
+NAME38   VMARC    A1
+Ready; T=0.01/0.01 09:08:16
+>> vmarc unpack name38 vmarc a
+_        MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:08:17
+>> listfile * module a
+_        MODULE   A1
+Ready; T=0.01/0.01 09:08:17
+>> erase name39 vmarc a
+File 'NAME39 VMARC A' not found.
+Ready(00028); T=0.01/0.01 09:08:18
+>> erase * module a
+Ready; T=0.01/0.01 09:08:19
+### [1]
+>> disk load
+RDR FILE 1294 HAS BEEN READ
+NAME39   VMARC    A1
+Ready; T=0.01/0.01 09:08:19
+>> vmarc unpack name39 vmarc a
+1        MODULE   A1. Bytes in=      80, bytes out=       1 (     1%).
+Ready; T=0.01/0.01 09:08:20
+>> listfile * module a
+1        MODULE   A1
+Ready; T=0.01/0.01 09:08:21

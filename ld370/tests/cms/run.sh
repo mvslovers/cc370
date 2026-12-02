@@ -237,6 +237,131 @@ for n in e1 e3 e4; do "$AS" -o "$TMP/$n.text" "$FIX/entry/$n.s" || fails=$((fail
 [ "$(hex "$TMP/e13e" 2 4)" = 00020010 ] && echo "ok   entry: --entry E3 (-> 20010)" \
     || { echo "FAIL --entry E3: $(hex "$TMP/e13e" 2 4)"; fails=$((fails + 1)); }
 
+# ---- -vmarc: the MODULE as a VMARC archive (STORE), against the guest's own VMARC PACK ----
+# fixtures/vmarc/NAME.vmarc are the archives the guest's VMARC PACK (STORE) wrote and
+# DISK DUMP punched; NAME.recs / .log are the records that went in and the console log.
+VA="$FIX/vmarc"
+VM="python3 ld370/tests/cms/vmarc.py"
+vm_ok() {   # vm_ok "what" cmd... : the command exits 0
+    local what="$1"; shift
+    if "$@" >"$TMP/out" 2>&1; then echo "ok   $what"
+    else echo "FAIL $what"; sed 's/^/     /' "$TMP/out"; fails=$((fails + 1)); fi
+}
+
+# the reader and the model writer on every STORE archive of the guest; the dump (the cards
+# as punched) turns into the archive by the reader's own un-carding, byte for byte
+vm_ok "vmarc.py selftest" $VM selftest
+vm_ok "reader: f1rec (1 F record, exactly 80 bytes of data)"      $VM check "$VA/f1rec.vmarc"
+vm_ok "model writer = guest: f1rec"      $VM model "$VA/f1rec.vmarc" "$VA/f1rec.recs"
+vm_ok "model writer = guest: f3rec"      $VM model "$VA/f3rec.vmarc" "$VA/f3rec.recs"
+vm_ok "model writer = guest: f21rec"     $VM model "$VA/f21rec.vmarc" "$VA/f21rec.recs"
+vm_ok "model writer = guest: f200rec"    $VM model "$VA/f200rec.vmarc" "$VA/f200rec.recs"
+vm_ok "model writer = guest: v3rec"      $VM model "$VA/v3rec.vmarc" "$VA/v3rec.recs"
+vm_ok "model writer = guest: v2rec"      $VM model "$VA/v2rec.vmarc" "$VA/v2rec.recs"
+vm_ok "model writer = guest: v38rec (card boundary: 80 bytes)"  $VM model "$VA/v38rec.vmarc" "$VA/v38rec.recs"
+vm_ok "model writer = guest: v39rec (card boundary: 81 bytes)"  $VM model "$VA/v39rec.vmarc" "$VA/v39rec.recs"
+vm_ok "model writer = guest: rc12 module"   $VM model "$VA/rc12.vmarc" "$FIX/rc12/oracle/rc12.module.recs"
+vm_ok "model writer = guest: admain module" $VM model "$VA/admain.vmarc" "$FIX/adcon/oracle/admain.module.recs"
+vm_ok "model writer = guest: big module"    $VM model "$VA/big.vmarc" "$FIX/probes/genmod-big/big.module.recs"
+vm_ok "model writer = guest: huge module"   $VM model "$VA/huge.vmarc" "$FIX/probes/genmod-big/huge.module.recs"
+vm_ok "model writer = guest: two members (f1rec, v3rec)" $VM model "$VA/two.vmarc" "$VA/f1rec.recs" "$VA/v3rec.recs"
+for n in f1rec f3rec f21rec f200rec v3rec v2rec v38rec v39rec rc12 admain big huge two; do
+    $VM fromdump "$VA/$n.dump" -o "$TMP/$n.fromdump" && cmp -s "$TMP/$n.fromdump" "$VA/$n.vmarc" \
+        && echo "ok   punch capture -> archive: $n" \
+        || { echo "FAIL punch capture -> archive: $n"; fails=$((fails + 1)); }
+done
+
+# the deck that sends an archive to the guest (DISK LOAD as the F 80 file FN VMARC) reads back
+# to the same archive
+for n in f1rec v39rec rc12 huge two; do
+    $VM todeck "$VA/$n.vmarc" "$n" -o "$TMP/$n.deck" && $VM fromdump "$TMP/$n.deck" -o "$TMP/$n.back" \
+        && cmp -s "$TMP/$n.back" "$VA/$n.vmarc" \
+        && echo "ok   archive -> DISK LOAD deck -> archive: $n" \
+        || { echo "FAIL archive -> deck -> archive: $n"; fails=$((fails + 1)); }
+done
+
+# ld370 -vmarc against the guest, byte for byte.  The guest stamped each member with the
+# time of its file; LDDATE/LDTIME give ld370 the same clock.
+vmarc_case() {   # vmarc_case NAME OBJS...
+    local n="$1" objs; shift
+    objs="$*"
+    # shellcheck disable=SC2086
+    env $($VM ldenv "$VA/$n.vmarc") "$LD" --cms-module -vmarc -o "$TMP/$n.vm" $objs \
+        || { echo "FAIL ld370 -vmarc failed: $n"; fails=$((fails + 1)); return; }
+    if cmp -s "$TMP/$n.vm.vmarc" "$VA/$n.vmarc"; then
+        echo "ok   ld370 -vmarc = the guest's VMARC PACK: $n ($(wc -c < "$TMP/$n.vm.vmarc") bytes)"
+    else
+        echo "FAIL ld370 -vmarc differs from the guest archive: $n"; cmp "$TMP/$n.vm.vmarc" "$VA/$n.vmarc" | head -3
+        fails=$((fails + 1))
+    fi
+    # the MODULE beside it is the one --cms-module writes without -vmarc, and the archive
+    # member carries exactly its records
+    # shellcheck disable=SC2086
+    "$LD" --cms-module -o "$TMP/$n.plain" $objs || fails=$((fails + 1))
+    cmp -s "$TMP/$n.vm" "$TMP/$n.plain" && echo "ok   -vmarc leaves the MODULE unchanged: $n" \
+        || { echo "FAIL -vmarc changed the MODULE: $n"; fails=$((fails + 1)); }
+    $VM recs "$TMP/$n.vm.vmarc" | grep -v '^#' > "$TMP/$n.arcrecs"
+    $DD recs --bin "$TMP/$n.vm" --fileid X MODULE A1 | grep -v '^#' | sed 's/^$/-/' > "$TMP/$n.modrecs"
+    cmp -s "$TMP/$n.arcrecs" "$TMP/$n.modrecs" && echo "ok   archive records = MODULE records: $n" \
+        || { echo "FAIL archive records differ from the MODULE records: $n"; fails=$((fails + 1)); }
+}
+vmarc_case rc12   "$R"
+vmarc_case admain "$A" "$B"
+vmarc_case big    "$TMP/big.big.text"
+vmarc_case huge   "$TMP/huge.huge.text"
+
+# the date comes from LDDATE/LDTIME, and the name from -o (--name overrides it)
+LDDATE=99365 LDTIME=235959 "$LD" --cms-module -vmarc -o "$TMP/dt.bin" "$R" || fails=$((fails + 1))
+$VM list "$TMP/dt.bin.vmarc" | grep -q '^DT       MODULE   A1  V    80 .*99/12/31 23:59:59$' \
+    && echo "ok   the member is DT MODULE A1, stamped LDDATE=99365 LDTIME=235959" \
+    || { echo "FAIL member name or date: $($VM list "$TMP/dt.bin.vmarc")"; fails=$((fails + 1)); }
+"$LD" --cms-module -vmarc --name hello_1 -o "$TMP/dt2.bin" "$R" || fails=$((fails + 1))
+$VM list "$TMP/dt2.bin.vmarc" | grep -q '^HELLO_1  MODULE   A1 ' \
+    && echo "ok   --name HELLO_1 (folded to upper case)" \
+    || { echo "FAIL --name: $($VM list "$TMP/dt2.bin.vmarc")"; fails=$((fails + 1)); }
+"$LD" --cms-module -vmarc -o "$TMP/n.1.2" "$R" || fails=$((fails + 1))
+$VM list "$TMP/n.1.2.vmarc" | grep -q '^N        MODULE' \
+    && echo "ok   -o n.1.2: the name is the part before the first period (N)" \
+    || { echo "FAIL name from -o n.1.2: $($VM list "$TMP/n.1.2.vmarc")"; fails=$((fails + 1)); }
+
+# refusals
+expect "-vmarc needs --cms-module"                   2 "$LD" -vmarc -o "$TMP/x" "$R"
+expect "--name needs -vmarc under --cms-module"      2 "$LD" --cms-module --name FOO -o "$TMP/x" "$R"
+expect "--dsn is refused with -vmarc"                2 "$LD" --cms-module -vmarc --dsn A.B -o "$TMP/x" "$R"
+expect "-vmarc with -xmit is refused"                2 "$LD" --cms-module -vmarc -xmit -o "$TMP/x" "$R"
+for nm in 1.2 "A B" A.B ABCDEFGHI 'A#B' 'A@B' 'A*' 'A(B' ''; do
+    expect "invalid CMS file name '$nm'"             2 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/x" "$R"
+done
+expect "empty file name from -o .hidden"             2 "$LD" --cms-module -vmarc -o "$TMP/.hidden" "$R"
+for nm in 1ABC A-B A+B A:B A_B 'A$B' ABCDEFGH; do
+    expect "valid CMS file name '$nm'"               0 "$LD" --cms-module -vmarc --name "$nm" -o "$TMP/x" "$R"
+done
+mkdir -p "$TMP/isdir.vmarc"
+expect "an unwritable archive path fails"            1 "$LD" --cms-module -vmarc -o "$TMP/isdir" "$R"
+[ ! -e "$TMP/isdir" ] && echo "ok   ... and the MODULE is not written either" \
+    || { echo "FAIL the MODULE was written although the archive could not be"; fails=$((fails + 1)); }
+
+# the reader refuses what it cannot read, naming the member and the byte; the guest's own
+# LZW and S2 archives (byte 9 = X'00') are the fixtures
+for f in same-lzw same-s2; do
+    expect "reader refuses $f (method byte)" 1 $VM check "$VA/$f.vmarc"
+    grep -q 'member 1 at byte 0: method byte (byte 9) is X.00., not X.01. (STORE)' "$TMP/out" \
+        && echo "ok   ... message names member 1 and byte 9" \
+        || { echo "FAIL message: $(cat "$TMP/out")"; fails=$((fails + 1)); }
+done
+expect "reader refuses a non-STORE second member" 1 $VM check "$VA/mixed.vmarc"
+grep -q 'member 2 at byte 160: method byte (byte 9)' "$TMP/out" \
+    && echo "ok   ... message names member 2 at byte 160" \
+    || { echo "FAIL message: $(cat "$TMP/out")"; fails=$((fails + 1)); }
+head -c 100 "$VA/f1rec.vmarc" > "$TMP/short.vmarc"
+expect "reader refuses a truncated archive"       1 $VM check "$TMP/short.vmarc"
+
+# an empty record: the guest's VMARC does not make a usable archive of it (RC=6, fixtures/vmarc/
+# emptyrec.log), so the model writer refuses it
+printf '# fileid EMPTYREC DATA A1\n# recfm V\n# lrecl 4\n41424344\n-\n41\n' > "$TMP/empty.recs"
+expect "the model writer refuses an empty record" 1 $VM build "$TMP/empty.recs" -o "$TMP/empty.vmarc"
+grep -q 'empty' "$TMP/out" && echo "ok   ... and says so" || { echo "FAIL message: $(cat "$TMP/out")"; fails=$((fails + 1)); }
+
 echo
 [ "$fails" -eq 0 ] && echo "cms-module: all passed" || echo "cms-module: $fails FAILED"
 [ "$fails" -eq 0 ]
