@@ -2283,6 +2283,24 @@ static long cms_qcon_place(const struct obj *o, int j, long modaddr)
     return -1;
 }
 
+/* Relocate a Q-type constant (the place of its pseudo-register in the area) or a CXD constant
+ * (the length of the area): 1 done, 0 the item is neither, -1 refused after a message. */
+static int cms_pr_reloc(const struct obj *o, int j, long loc, int len)
+{
+    int kind = (o->rld[j].flag >> 4) & 3;
+    long v;
+    if (kind < 2) return 0;
+    v = mvs_rdval(mod + loc, len);
+    if (kind == 2) {
+        long place = cms_qcon_place(o, j, loc);
+        if (place < 0) return -1;
+        v += place;
+    } else
+        v += pr_cum;
+    mvs_wrval(mod + loc, v, len);
+    return 1;
+}
+
 /* What the writer does not carry: a refusal here is loud, never a dropped item. */
 static int cms_refuse(void)
 {
@@ -3767,17 +3785,10 @@ int main(int argc, char **argv)
             int len = ((o->rld[j].flag >> 2) & 3) + 1;
             long base = -1;                           /* resolved final target address */
             if (rld_dropped(o, j)) continue;          /* located in a dropped duplicate: gone */
-            if (cms_module && ((o->rld[j].flag >> 4) & 3) >= 2) {
-                /* Q: the place of the pseudo-register in the area; CXD: the length of the area */
-                long v = mvs_rdval(mod + loc, len);
-                if (((o->rld[j].flag >> 4) & 3) == 2) {
-                    long place = cms_qcon_place(o, j, loc);
-                    if (place < 0) { cms_pr_free(); return 1; }
-                    v += place;
-                } else
-                    v += pr_cum;
-                mvs_wrval(mod + loc, v, len);
-                continue;
+            if (cms_module) {
+                int prc = cms_pr_reloc(o, j, loc, len);
+                if (prc < 0) { cms_pr_free(); return 1; }
+                if (prc > 0) continue;
             }
             /* Relative to a dropped duplicate, an adcon keeps its offset and is
              * relocated against the KEPT copy, as IEWL does (OC's A(QE) -> x10,
