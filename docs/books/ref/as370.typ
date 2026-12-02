@@ -136,10 +136,10 @@ with no #cmd("-I") and no environment variable. They are searched in this
 order, so a LIBC/370 macro and the CC/370 prologue macros win over an IBM
 original of the same name. A directory that does not exist is skipped. With
 maclib370 1.x installed there is no #cmd("mvs") directory, and as370 reads the
-fifth: that is a fallback, not an error, because both sets hold the same members
+seventh: that is a fallback, not an error, because both sets hold the same members
 byte for byte. #cmd("-v") marks the absent directory.
 
-With #cmd("-mcms") the four built-in libraries are replaced by
+With #cmd("-mcms") the five built-in libraries are replaced by
 #cmd("../macros/cms") and #cmd("../maclib370/cms/macros"), relative to the
 same directory, and no MVS directory is searched: CMS ships its own OS
 macros, and one taken from the MVS set would give a wrong deck without a
