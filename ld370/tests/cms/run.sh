@@ -321,6 +321,24 @@ expect "--load-address garbage"            2 "$LD" --cms-module --load-address 2
 expect "--load-address 0x prefix"          2 "$LD" --cms-module --load-address 0x20000 -o "$TMP/x" "$R"
 expect "--load-address leading blank"      2 "$LD" --cms-module --load-address " 20000" -o "$TMP/x" "$R"
 expect "--load-address sign"               2 "$LD" --cms-module --load-address +20000 -o "$TMP/x" "$R"
+expect_msg() {   # expect_msg "what" "text" cmd... : the command's output must contain text
+    local what="$1" text="$2"; shift 2
+    "$@" >"$TMP/out" 2>&1
+    if grep -qF -- "$text" "$TMP/out"; then echo "ok   $what"
+    else echo "FAIL $what: no '$text'"; sed 's/^/     /' "$TMP/out"; fails=$((fails + 1)); fi
+}
+expect_msg "help: OUT has no default under --cms-module" "-o is required" "$LD" --help
+expect_msg "--cms-module without -o"       "ld370: --cms-module needs -o OUT" "$LD" --cms-module "$R"
+expect_msg "--load-address text names FFFFF8" "from 20000 to FFFFF8, or trans, not '10000'" \
+    "$LD" --cms-module --load-address 10000 -o "$TMP/x" "$R"
+expect "--load-address FFFFF8 is accepted" 0 "$LD" --cms-module --load-address FFFFF8 -o "$TMP/x" "$R"
+expect "--load-address FFFFFF is refused"  2 "$LD" --cms-module --load-address FFFFFF -o "$TMP/x" "$R"
+expect_msg "--name without -vmarc"         "ld370: --name applies to --cms-module only with -vmarc" \
+    "$LD" --cms-module --name FOO -o "$TMP/x" "$R"
+expect_msg "--pack without -vmarc"         "ld370: --pack applies to --cms-module only with -vmarc" \
+    "$LD" --cms-module --pack -o "$TMP/x" "$R"
+expect_msg "--map text is unchanged"       "ld370: --map is a load-module option and does not apply to --cms-module" \
+    "$LD" --cms-module --map - -o "$TMP/x" "$R"
 expect "unresolved external is an error"   1 "$LD" --cms-module -o "$TMP/x" "$A"
 expect "--allow-unresolved links"          0 "$LD" --cms-module --allow-unresolved -o "$TMP/u" "$A"
 printf 'T1       CSECT\n         BR    14\nCOMX     COM\n         DS    CL8\n         END\n' > "$TMP/cm.s"
