@@ -2289,7 +2289,7 @@ static int cms_pr_reloc(const struct obj *o, int j, long loc, int len)
 {
     int kind = (o->rld[j].flag >> 4) & 3;
     long v;
-    if (kind < 2) return 0;
+    if (!cms_module || kind < 2) return 0;
     v = mvs_rdval(mod + loc, len);
     if (kind == 2) {
         long place = cms_qcon_place(o, j, loc);
@@ -3785,11 +3785,9 @@ int main(int argc, char **argv)
             int len = ((o->rld[j].flag >> 2) & 3) + 1;
             long base = -1;                           /* resolved final target address */
             if (rld_dropped(o, j)) continue;          /* located in a dropped duplicate: gone */
-            if (cms_module) {
-                int prc = cms_pr_reloc(o, j, loc, len);
-                if (prc < 0) { cms_pr_free(); return 1; }
-                if (prc > 0) continue;
-            }
+            int prc = cms_pr_reloc(o, j, loc, len);
+            if (prc < 0) { cms_pr_free(); return 1; }
+            if (prc > 0) continue;
             /* Relative to a dropped duplicate, an adcon keeps its offset and is
              * relocated against the KEPT copy, as IEWL does (OC's A(QE) -> x10,
              * JOB01409).  At offset 0 that is the kept section's start; past it,
