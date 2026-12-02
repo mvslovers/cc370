@@ -33,6 +33,14 @@ neither number is mistaken for the other.
   writes members back byte for byte.
 
 ### Changed
+- **The compiler macros are installed once per target** (#970).
+  `PDPTOP`, `PDPPRLG` and `PDPEPIL` for MVS moved from `<sysroot>/macros` to
+  `<sysroot>/macros/mvs`, unchanged byte for byte, and the CMS versions of the
+  same three (from CMS-370-GCCLIB) are installed in `<sysroot>/macros/cms`.
+  `as370` searches `macros/mvs` before `macros` without an option, so an MVS
+  build needs no change; `as370 -v` shows one more entry in the macro path. An
+  earlier copy of the three members in `macros` is no longer read when
+  `macros/mvs` has them, and may be deleted.
 - **`xmit370 list` and `extract` recognise alias entries** in any
   transmission, load libraries included (#954). `list` shows an alias as
   `alias of MEMBER` instead of decoding its user data as ISPF statistics, and

@@ -5116,7 +5116,7 @@ i15=""; for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do i15="$i15 -I $m918/e$k"
 f918=0
 ./as370 $m918/t.s $i15 -I $m918/m -o $m918/a.obj >/dev/null 2>&1
 [ $? = 0 ] && [ -s $m918/a.obj ] || { echo "maclib918: FAIL (16th -I not searched)"; f918=1; }
-./as370 -v $m918/t.s $i15 -I $m918/m -o /dev/null 2>&1 | grep -q 'macro path 18: .*/libc370/macros' \
+./as370 -v $m918/t.s $i15 -I $m918/m -o /dev/null 2>&1 | grep -q 'macro path 19: .*/libc370/macros' \
     || { echo "maclib918: FAIL (16 -I pushed the built-in defaults out)"; f918=1; }
 ./as370 $m918/t.s $i15 -I $m918/e16 -I $m918/m -o $m918/b.obj >/dev/null 2>$m918/err; r=$?
 [ $r = 16 ] && [ ! -e $m918/b.obj ] && grep -q "too many macro libraries -- -I '$m918/m'" $m918/err \
