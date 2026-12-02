@@ -307,7 +307,15 @@ taken as an input file), as is an option given last without its value.
 
 =head1 INPUT
 
-Every input that is not an archive (F<.a>, B<-l>) must be an OS/360 object deck:
+A file named F<*.txtlib> (any case) is a CMS TXTLIB, read as a library for
+B<--cms-module> without unpacking it: the names of its directory are the symbols
+it resolves, a member is named by its SD name (for B<--include>), and the order
+of the library phase is the same as for an archive. A TXTLIB that does not have
+the measured layout is refused with the reason (RC=1; see L<ar370(1)>); one
+given without B<--cms-module> is refused (RC=2); one given under another name
+is reported as a TXTLIB, not an object deck.
+
+Every input that is not an archive (F<.a>, B<-l>) or a TXTLIB must be an OS/360 object deck:
 80-byte cards, each beginning C<X'02'>, with an END card. Anything else -- a C
 source, an XMIT, an archive without its F<.a> -- is refused with RC=1, and no
 member is written.

@@ -16,14 +16,21 @@
  * the GNU long-name member, and the header names it "/<offset>" -- the layout
  * ld370 already reads (#805).  It used to be cut to 16 bytes silently.
  *
+ * A CMS TXTLIB (the DMSLIB file of VM/370, 80-byte records) is read as well:
+ * t lists its members and its directory, x writes each member out as the TEXT
+ * deck it holds.  ar370 does not write one.
+ *
  * Usage: ar370 rc  ARCHIVE.a  OBJ1.o [OBJ2.o ...]   (re)create with symbol table
  *        ar370 t   ARCHIVE.a                          list members + symbols
+ *        ar370 t   LIB.txtlib                         list members + directory entries
+ *        ar370 x   LIB.txtlib [-o DIR] [MEMBER ...]   extract MEMBER.text decks
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mvs370.h"
+#include "txtlib.h"
 #include "cc370-version.h"   /* CC370_VERSION, CC370_COMMIT (common/mkversion.sh) */
 
 /* Objects and symbols grow as needed.  They were fixed at 2048 and 16384, and
@@ -285,6 +292,126 @@ static void list_symbols(const unsigned char *a, long n, const unsigned char *sy
     }
 }
 
+/* The file as a TXTLIB, or NULL with the reason on stderr. */
+static int open_txtlib(struct txtlib *t, const char *path, const unsigned char *a, long n)
+{
+    char why[256];
+    if (txtlib_open(t, a, n, why, sizeof why)) {
+        fprintf(stderr, "ar370: %s: a CMS TXTLIB this reader does not take: %s\n", path, why);
+        return -1;
+    }
+    return 0;
+}
+
+static int list_txtlib(const char *path, const unsigned char *a, long n)
+{
+    struct txtlib t;
+    int i;
+    if (open_txtlib(&t, path, a, n)) return 1;
+    printf("members:\n");
+    for (i = 0; i < t.nmem; i++) {
+        long len;
+        txtlib_cards(&t, i, &len);
+        printf("  %-16s %ld bytes\n", t.mem[i].name, len);
+    }
+    printf("directory: %d entry(ies)\n", t.nent);
+    for (i = 0; i < t.nent; i++) printf("  %-8s  %s\n", t.ent[i].name, t.mem[t.ent[i].member].name);
+    txtlib_close(&t);
+    return 0;
+}
+
+/* A member name becomes a file name: anything that could leave the directory,
+ * or hide there, is refused. */
+static int safe_file_name(const char *nm)
+{
+    return *nm && *nm != '.' && !strpbrk(nm, "/\\:");
+}
+
+static int find_member(const struct txtlib *t, const char *name)
+{
+    int i;
+    for (i = 0; i < t->nmem; i++)
+        if (!strcmp(name, t->mem[i].name)) return i;
+    return -1;
+}
+
+/* mark the selected members; a name that is not in the library is an error */
+static int select_members(const struct txtlib *t, const char *path, int nsel, char **sel, unsigned char *want)
+{
+    int j, rc = 0;
+    for (j = 0; j < nsel; j++) {
+        int i = find_member(t, sel[j]);
+        if (i < 0) { fprintf(stderr, "ar370: %s: no member %s\n", path, sel[j]); rc = 1; }
+        else want[i] = 1;
+    }
+    return rc;
+}
+
+/* every member becomes a file of its own name: refuse names that collide or cannot be file names */
+static int check_member_names(const struct txtlib *t, const char *path)
+{
+    int i, j;
+    for (i = 0; i < t->nmem; i++) {
+        for (j = 0; j < i; j++)
+            if (!strcmp(t->mem[i].name, t->mem[j].name)) {
+                fprintf(stderr, "ar370: %s: two members are named %s, and would be written to one file\n",
+                        path, t->mem[i].name);
+                return 1;
+            }
+        if (!safe_file_name(t->mem[i].name)) {
+            fprintf(stderr, "ar370: %s: member name '%s' is not usable as a file name\n", path, t->mem[i].name);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int write_member(const struct txtlib *t, int i, const char *dir)
+{
+    char fn[1024];
+    long len;
+    const unsigned char *c = txtlib_cards(t, i, &len);
+    int w = snprintf(fn, sizeof fn, "%s%s%s.text", dir, *dir ? "/" : "", t->mem[i].name);
+    FILE *f;
+    if (w < 0 || (size_t)w >= sizeof fn) {
+        fprintf(stderr, "ar370: output path for member %s is too long\n", t->mem[i].name);
+        return 1;
+    }
+    f = fopen(fn, "wb");
+    if (!f) { perror(fn); return 1; }
+    if (fwrite(c, 1, (size_t)len, f) != (size_t)len || fclose(f)) { perror(fn); return 1; }
+    if (verbose) printf("x - %s\n", t->mem[i].name);
+    return 0;
+}
+
+static int extract_txtlib(const char *path, const char *dir, int nsel, char **sel)
+{
+    unsigned char *a;
+    long n;
+    struct txtlib t;
+    int i, rc;
+    unsigned char *want;
+
+    a = mvs_read_file(path, &n);
+    if (!a) { perror(path); return 1; }
+    if (!txtlib_is(a, n)) {
+        fprintf(stderr, "ar370: %s: x takes a CMS TXTLIB, and this has no DMSLIB header record\n", path);
+        free(a);
+        return 1;
+    }
+    if (open_txtlib(&t, path, a, n)) { free(a); return 1; }
+    want = calloc((size_t)t.nmem + 1, 1);
+    if (!want) { fprintf(stderr, "ar370: out of memory\n"); exit(1); }
+    rc = select_members(&t, path, nsel, sel, want);
+    if (!rc) rc = check_member_names(&t, path);
+    for (i = 0; i < t.nmem && !rc; i++)
+        if (!nsel || want[i]) rc = write_member(&t, i, dir);
+    free(want);
+    txtlib_close(&t);
+    free(a);
+    return rc;
+}
+
 /* list the members, then the symbol table */
 static int list(const char *arch)
 {
@@ -294,7 +421,8 @@ static int list(const char *arch)
     const unsigned char *ln = NULL;
     long lnlen = 0;
     if (!a) { perror(arch); return 1; }
-    if (n < 8 || memcmp(a, "!<arch>\n", 8)) { fprintf(stderr, "ar370: %s: not an archive\n", arch); free(a); return 1; }
+    if (txtlib_is(a, n)) { int r = list_txtlib(arch, a, n); free(a); return r; }
+    if (n < 8 || memcmp(a, "!<arch>\n", 8)) { fprintf(stderr, "ar370: %s: not an archive, and no DMSLIB header record: not a CMS TXTLIB\n", arch); free(a); return 1; }
     for (long q = 8; q + 60 <= n; ) {             /* find the symbol table and the long names first */
         long size = atol((const char *)a + q + 48);
         if (a[q] == '/' && a[q + 1] == ' ') symtab = a + q + 60;
@@ -323,10 +451,15 @@ static void usage(FILE *f)
                "                                    is replaced, not added to (rcv: name each\n"
                "                                    member as it is written)\n"
                "       ar370 t  ARCHIVE.a           list the members and which defines each symbol\n"
+               "       ar370 t  LIB.txtlib          a CMS TXTLIB: list its members and directory\n"
+               "       ar370 x  LIB.txtlib [-o DIR] [MEMBER...]\n"
+               "                                    write each member (or the ones named) as\n"
+               "                                    DIR/MEMBER.text, the TEXT deck it holds\n"
+               "                                    (xv: name each one as it is written)\n"
                "       ar370 --version | -V         toolchain version + commit\n"
                "       ar370 --help | -h            this text\n"
-               "The operation is r, c, rc or cr (create) or t (list), optionally after a '-';\n"
-               "a create takes a trailing v for verbose.\n");
+               "The operation is r, c, rc or cr (create), t (list) or x (extract), optionally\n"
+               "after a '-'; a create or extract takes a trailing v for verbose.\n");
 }
 
 int main(int argc, char **argv)
@@ -344,6 +477,13 @@ int main(int argc, char **argv)
     op = argv[1];
     if (*op == '-') op++;
     if (!strcmp(op, "t")) return list(argv[2]);
+    if (!strcmp(op, "x") || !strcmp(op, "xv")) {
+        const char *dir = "";
+        int first = 3;
+        verbose = op[1] == 'v';
+        if (argc >= 5 && !strcmp(argv[3], "-o")) { dir = argv[4]; first = 5; }
+        return extract_txtlib(argv[2], dir, argc - first, argv + first);
+    }
     {
         char base[4] = "";
         size_t n = strlen(op);
@@ -352,6 +492,6 @@ int main(int argc, char **argv)
         if (!strcmp(base, "r") || !strcmp(base, "c") || !strcmp(base, "rc") || !strcmp(base, "cr"))
             return create(argv[2], argc, argv, 3);
     }
-    fprintf(stderr, "ar370: unknown operation '%s' (r, c, rc, cr or t)\n", argv[1]);
+    fprintf(stderr, "ar370: unknown operation '%s' (r, c, rc, cr, t or x)\n", argv[1]);
     return 2;
 }

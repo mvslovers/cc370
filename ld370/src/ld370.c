@@ -37,6 +37,7 @@
 
 #include "mvs370.h"
 #include "obj370.h"
+#include "txtlib.h"
 #include "cc370-version.h"   /* CC370_VERSION, CC370_COMMIT (common/mkversion.sh) */
 
 /* big-endian access, CP037 and the NETDATA layer come from common/mvs370. */
@@ -464,6 +465,7 @@ static int local_to_g(struct obj *o, int localid)
 struct arsym { char name[64]; long off; };
 struct archive {
     char *path;
+    int txtlib;                                      /* a CMS TXTLIB, held as the ar image of its members */
     unsigned char *data; long size;
     struct arsym *sym; long symcap; int nsym;
     struct arsym *mem; long memcap; int nmem;        /* member basenames, for --include */
@@ -474,26 +476,97 @@ struct pulledref { int ar; long off; };
 static struct pulledref *pulled; static long pulledcap;   /* grow on demand */
 static int npulled = 0;
 
-/* load an ar370/GNU `ar` archive and parse its "/" symbol table */
+/* A CMS TXTLIB as the ar image the rest of the linker reads: a "/" symbol table
+ * of the directory's names, then each member's cards under its SD name.  The
+ * names are the ones the CMS loader looks up, so what autocall can resolve is
+ * what the TXTLIB's own directory offers.  Returns the image (and frees d), or
+ * NULL after saying why. */
+static void ar_header(unsigned char *w, const char *name, long size)
+{
+    char h[61];
+    snprintf(h, sizeof h, "%-16.16s%-12d%-6d%-6d%-8.8s%-10lu`\n", name, 0, 0, 0, "100644",
+             (unsigned long)size % 10000000000UL);          /* a TXTLIB is far below 10 digits */
+    memcpy(w, h, 60);
+}
+
+static unsigned char *txtlib_image(const char *path, unsigned char *d, long n, long *imglen)
+{
+    struct txtlib t;
+    char why[256];
+    long *moff, symdata = 4, total, o, len;
+    unsigned char *img, *w;
+    int i;
+
+    if (txtlib_open(&t, d, n, why, sizeof why)) {
+        fprintf(stderr, "ld370: %s: a CMS TXTLIB this linker does not take: %s\n", path, why);
+        free(d);
+        return NULL;
+    }
+    moff = malloc((size_t)(t.nmem ? t.nmem : 1) * sizeof *moff);
+    if (!moff) { fprintf(stderr, "ld370: out of memory\n"); exit(1); }
+    for (i = 0; i < t.nent; i++) symdata += 4 + (long)strlen(t.ent[i].name) + 1;
+    total = 8 + 60 + symdata + (symdata & 1);
+    for (i = 0; i < t.nmem; i++) { txtlib_cards(&t, i, &len); moff[i] = total; total += 60 + len; }
+    img = malloc((size_t)total);
+    if (!img) { fprintf(stderr, "ld370: out of memory\n"); exit(1); }
+    memcpy(img, "!<arch>\n", 8);
+    w = img + 8;
+    ar_header(w, "/", symdata); w += 60;
+    mvs_put32(w, (unsigned long)t.nent); w += 4;
+    for (i = 0; i < t.nent; i++) { mvs_put32(w, (unsigned long)moff[t.ent[i].member]); w += 4; }
+    for (i = 0; i < t.nent; i++) { size_t l = strlen(t.ent[i].name) + 1; memcpy(w, t.ent[i].name, l); w += l; }
+    if (symdata & 1) *w++ = '\n';
+    for (i = 0; i < t.nmem; i++) {
+        char nf[18];
+        const unsigned char *c = txtlib_cards(&t, i, &len);
+        snprintf(nf, sizeof nf, "%.15s/", t.mem[i].name);
+        ar_header(w, nf, len); w += 60;
+        memcpy(w, c, (size_t)len); w += len;                  /* 80-byte cards: always even */
+    }
+    o = (long)(w - img);
+    txtlib_close(&t);
+    free(moff);
+    free(d);
+    if (o != total) { fprintf(stderr, "ld370: %s: internal error building the TXTLIB image\n", path); free(img); return NULL; }
+    *imglen = total;
+    return img;
+}
+
+/* load an ar370/GNU `ar` archive, or a CMS TXTLIB, and parse its "/" symbol table */
 static int load_archive(const char *path)
 {
-    long n, p; unsigned char *a; struct archive *ar;
+    long n, p; unsigned char *a; struct archive *ar; int is_txtlib;
     if (nAR >= MAXAR) { fprintf(stderr, "ld370: more than %d archives\n", MAXAR); return 2; }   /* the command line alone (#821) */
     a = mvs_read_file(path, &n);
     if (!a) { fprintf(stderr, "ld370: cannot open %s: %s\n", path, strerror(errno)); return 1; }
-    if (n < 8 || memcmp(a, "!<arch>\n", 8)) { fprintf(stderr, "ld370: %s: not an archive\n", path); free(a); return 1; }
-    ar = &AR[nAR]; ar->data = a; ar->size = n;
+    is_txtlib = txtlib_is(a, n);
+    if (is_txtlib) {
+        a = txtlib_image(path, a, n, &n);
+        if (!a) return 1;
+    } else if (n < 8 || memcmp(a, "!<arch>\n", 8)) {
+        fprintf(stderr, "ld370: %s: not an archive or a CMS TXTLIB\n", path); free(a); return 1;
+    }
+    ar = &AR[nAR]; ar->data = a; ar->size = n; ar->txtlib = is_txtlib;
     ar->path = strdup(path);
     if (!ar->path) { fprintf(stderr, "ld370: out of memory\n"); free(a); return 1; }
     ar->sym = NULL; ar->symcap = 0; ar->nsym = 0;
     ar->mem = NULL; ar->memcap = 0; ar->nmem = 0;
     /* first member must be the "/" symbol table */
-    if (a[8] == '/' && a[9] == ' ') {
+    if (n >= 8 + 60 + 4 && a[8] == '/' && a[9] == ' ') {
         long q = 8 + 60;
         unsigned long cnt = ((unsigned long)a[q] << 24) | ((unsigned long)a[q+1] << 16)
                           | ((unsigned long)a[q+2] << 8) | a[q+3], k;
-        const char *names = (const char *)(a + q + 4 + 4 * cnt);
+        const char *names, *end = (const char *)a + n;
+        if (cnt > (unsigned long)(n - q - 4) / 4) {
+            fprintf(stderr, "ld370: %s: symbol table is larger than the archive\n", path);
+            free(a); return 1;
+        }
+        names = (const char *)(a + q + 4 + 4 * cnt);
         for (k = 0; k < cnt; k++) {
+            if (names >= end || !memchr(names, 0, (size_t)(end - names))) {
+                fprintf(stderr, "ld370: %s: symbol table runs past the end of the archive\n", path);
+                free(a); return 1;
+            }
             long off = ((long)a[q+4+4*k] << 24) | ((long)a[q+4+4*k+1] << 16)
                      | ((long)a[q+4+4*k+2] << 8) | a[q+4+4*k+3];
             ar->sym = grow_arr(ar->sym, &ar->symcap, ar->nsym + 1, sizeof *ar->sym);
@@ -1921,6 +1994,11 @@ static int ends_with(const char *s, const char *suf)
     size_t ls = strlen(s), lf = strlen(suf);
     return ls >= lf && !strcmp(s + ls - lf, suf);
 }
+static int ends_with_ci(const char *s, const char *suf)
+{
+    size_t ls = strlen(s), lf = strlen(suf);
+    return ls >= lf && ci_eq(s + ls - lf, suf);
+}
 /* derive a transport-file name from the base output: <base><suf>, e.g. app.xmit */
 static const char *with_suffix(char *buf, size_t n, const char *base, const char *suf)
 {
@@ -2328,6 +2406,7 @@ static void usage(FILE *f)
                 "       ld370 --cms-module [--load-address HEX] [--entry NAME] [--allow-unresolved]\n"
                 "             -o OUT [-L DIR -l NAME] [--include NAME] OBJ...\n"
                 "         writes a VM/370 CMS MODULE (record stream: 2-byte length + record) linked\n"
+                "         (a CMS TXTLIB, named *.txtlib, is a library here: ld370 --cms-module ... LIB.txtlib)\n"
                 "         for the load address, default 20000.  Refuses what it cannot write.\n"
                 "       ld370 --version | -V\n"
                 "         print the toolchain version and the commit it was built from.\n"
@@ -2410,6 +2489,7 @@ static const char *not_a_deck(const unsigned char *d, long n)
 {
     int end = 0;
     if (n >= 8 && !memcmp(d, "!<arch>\n", 8)) return "is an archive; name it with .a, or link it with -l";
+    if (txtlib_is(d, n)) return "is a CMS TXTLIB, not an object deck; name it with .txtlib to use it as a library";
     if (n >= 8 && d[2] == 0xC9 && d[3] == 0xD5 && d[4] == 0xD4 && d[5] == 0xD9 && d[6] == 0xF0 && d[7] == 0xF1)
         return "is a TSO transmission (XMIT), not an object deck";
     if (n <= 0 || n % 80) return "is not an object deck (not a multiple of 80-byte cards)";
@@ -2508,7 +2588,7 @@ int main(int argc, char **argv)
             return 2;
         }
         else if (pack_mode) packspec[npack++] = argv[i];   /* member to pack */
-        else if (ends_with(argv[i], ".a")) { int r; if (!link_input) link_input = argv[i]; r = load_archive(argv[i]); if (r) return r; }
+        else if (ends_with(argv[i], ".a") || ends_with_ci(argv[i], ".txtlib")) { int r; if (!link_input) link_input = argv[i]; r = load_archive(argv[i]); if (r) return r; }
         else { if (!link_input) link_input = argv[i]; objfiles[nobjf++] = argv[i]; }
     }
     /* --pack links nothing.  An operand named before it went into the link
@@ -2518,6 +2598,14 @@ int main(int argc, char **argv)
     if (pack_mode && !npack) {
         fprintf(stderr, "ld370: --pack names no member to pack (ld370 --pack MEMBER... -o OUT)\n");
         return 2;
+    }
+    if (!cms_module) {
+        int k;
+        for (k = 0; k < nAR; k++)
+            if (AR[k].txtlib) {
+                fprintf(stderr, "ld370: %s is a CMS TXTLIB; it is a library for --cms-module\n", AR[k].path);
+                return 2;
+            }
     }
     if (cms_load_given && !cms_module) {
         fprintf(stderr, "ld370: --load-address belongs to --cms-module\n");

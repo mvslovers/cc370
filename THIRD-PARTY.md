@@ -61,10 +61,10 @@ first so that no file arrives without its entry.
 
 | | |
 |---|---|
-| What | 21 object decks of the CMS-370-GCCLIB runtime, the members the VM/370 loader pulls in for the `hello` fixture |
+| What | 21 object decks of the CMS-370-GCCLIB runtime, the members the VM/370 loader pulls in for the `hello` fixture, and the whole `GCCLIB TXTLIB` as its DISK DUMP (26 members) |
 | Origin | the `GCCLIB TXTLIB` of the VM/370 Community Edition guest image (`rosspatterson/vm370:1.6.12`), split into members on the host. The README names the TXTLIB's checksum |
 | Licence | The Unlicense (CMS-370-GCCLIB) |
-| Path | `ld370/tests/cms/fixtures/hello/members/*.text`; test fixture only, not installed |
+| Path | `ld370/tests/cms/fixtures/hello/members/*.text`, `ld370/tests/cms/fixtures/hello/oracle/gcclib.txtlib.dump`; test fixture only, not installed |
 | Checksums | [`ld370/tests/cms/fixtures/hello/README.md`](ld370/tests/cms/fixtures/hello/README.md) and `oracle/gcclib.txtlib.sha256` beside it |
 
 The oracle MODULE of that fixture (`oracle/hello.module.*`) is the guest's own

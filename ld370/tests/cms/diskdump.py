@@ -20,6 +20,8 @@ Commands:
                                            record, nothing else) -> deck
     diskdump.py recs --bin OUT [--fileid FN FT FM]
                                            the same stream as .recs text
+    diskdump.py raw DECK -o FILE           the file's records, one after the other,
+                                           as the bytes CMS holds (F records only)
     diskdump.py roundtrip DECK...          decode+encode, must be identical
     diskdump.py selftest                   round trips over built-in cases and
                                            every oracle/*.dump next to this file
@@ -335,6 +337,7 @@ def main(argv):
     p.add_argument('--bin'); p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
     p = sub.add_parser('recs'); p.add_argument('--bin', required=True)
     p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
+    p = sub.add_parser('raw'); p.add_argument('deck'); p.add_argument('-o', required=True)
     p = sub.add_parser('roundtrip'); p.add_argument('deck', nargs='+')
     sub.add_parser('selftest')
     a = ap.parse_args(argv)
@@ -353,6 +356,11 @@ def main(argv):
         open(a.o, 'wb').write(encode(dp))
     elif a.cmd == 'recs':
         sys.stdout.write(to_recs(from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1'))))
+    elif a.cmd == 'raw':
+        dp = decode(open(a.deck, 'rb').read())
+        if dp.recfm != 'F':
+            sys.exit('diskdump: raw takes a fixed-length file; %s is %s' % (a.deck, dp.recfm))
+        open(a.o, 'wb').write(b''.join(dp.records()))
     elif a.cmd == 'roundtrip':
         for f in a.deck:
             print('ok', f, describe(roundtrip(open(f, 'rb').read(), f)))

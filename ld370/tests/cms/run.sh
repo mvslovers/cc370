@@ -21,9 +21,9 @@ trap 'rm -rf "$TMP"' EXIT
 COMMON="common/src/mvs370.c common/src/obj370.c"
 CF="-O2 -Wall -Wextra -Werror -Icommon/include"
 [ -x "$AS" ] || gcc $CF -Ias370/include -o "$AS" as370/src/as370.c $COMMON || exit 2
-gcc $CF -o "$LD" ld370/src/ld370.c $COMMON || exit 2
+gcc $CF -o "$LD" ld370/src/ld370.c $COMMON common/src/txtlib.c || exit 2
 AR="$TMP/ar370"
-gcc $CF -o "$AR" ar370/src/ar370.c $COMMON || exit 2
+gcc $CF -o "$AR" ar370/src/ar370.c $COMMON common/src/txtlib.c || exit 2
 
 fails=0
 
@@ -103,6 +103,21 @@ for m in $MEMBERS; do LISTED="$LISTED $H/members/$m.text"; done
     || { echo "ld370 --cms-module failed: hello"; fails=$((fails + 1)); }
 $DD recs --bin "$TMP/hello.bin" --fileid HELLO MODULE A1 > "$TMP/hello.recs"
 compare hello "$H/oracle/hello.module.recs" "$TMP/hello.recs"
+
+# The TXTLIB itself as the library: the GCCLIB TXTLIB of the guest (its DISK DUMP, raw records),
+# named on the command line, resolves hello to the same MODULE, REFLBT included -- the
+# autocall order is the library-phase rule, whatever the member order in the library.
+$DD raw "$H/oracle/gcclib.txtlib.dump" -o "$TMP/GCCLIB.txtlib" || { echo "diskdump raw failed"; fails=$((fails + 1)); }
+python3 - "$TMP/GCCLIB.txtlib" "$H/oracle/gcclib.txtlib.sha256" <<'PY' || { echo "FAIL the decoded TXTLIB is not the one the checksum names"; fails=$((fails + 1)); }
+import hashlib, sys
+sys.exit(0 if hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest() == open(sys.argv[2]).read().split()[0] else 1)
+PY
+"$LD" --cms-module -o "$TMP/hello-t.bin" "$H/hello.text" "$TMP/GCCLIB.txtlib" \
+    || { echo "ld370 --cms-module failed: hello, TXTLIB"; fails=$((fails + 1)); }
+$DD recs --bin "$TMP/hello-t.bin" --fileid HELLO MODULE A1 > "$TMP/hello-t.recs"
+compare "hello (TXTLIB)" "$H/oracle/hello.module.recs" "$TMP/hello-t.recs"
+cmp -s "$TMP/hello-t.bin" "$TMP/hello.bin" && echo "ok   the TXTLIB link is byte for byte the link against the extracted members" \
+    || { echo "FAIL the TXTLIB link differs from the link against the extracted members"; fails=$((fails + 1)); }
 
 # The member order must come from the library-phase rule, not from the archive being built
 # in LOAD MAP order: the same members archived in reverse and in name order give the same MODULE.
@@ -236,6 +251,20 @@ for n in e1 e3 e4; do "$AS" -o "$TMP/$n.text" "$FIX/entry/$n.s" || fails=$((fail
 "$LD" --cms-module --entry E3 -o "$TMP/e13e" "$TMP/e1.text" "$TMP/e4.text" "$TMP/e3.text" || fails=$((fails + 1))
 [ "$(hex "$TMP/e13e" 2 4)" = 00020010 ] && echo "ok   entry: --entry E3 (-> 20010)" \
     || { echo "FAIL --entry E3: $(hex "$TMP/e13e" 2 4)"; fails=$((fails + 1)); }
+
+# a TXTLIB as a library (internals/cms-module-format.md, "TXTLIB layout"): only for --cms-module,
+# only a whole, regular one, and named so that it is taken for a library
+T="$TMP/GCCLIB.txtlib"
+expect "a TXTLIB library needs --cms-module"       2 "$LD" -o "$TMP/x" "$H/hello.text" "$T"
+cp "$T" "$TMP/lib.dat"
+expect "a TXTLIB not named .txtlib is not an object deck" 1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/lib.dat"
+grep -q "CMS TXTLIB, not an object deck" "$TMP/out" || { echo "FAIL no hint for a TXTLIB given as an object"; fails=$((fails + 1)); }
+head -c 79920 "$T" > "$TMP/cut.txtlib"
+expect "a truncated TXTLIB is refused"              1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/cut.txtlib"
+grep -q "does not take" "$TMP/out" || { echo "FAIL no reason for a refused TXTLIB"; fails=$((fails + 1)); }
+cp "$H/hello.text" "$TMP/plain.txtlib"
+expect "a .txtlib that is no TXTLIB is refused"     1 "$LD" --cms-module -o "$TMP/x" "$H/hello.text" "$TMP/plain.txtlib"
+[ ! -e "$TMP/x" ] && echo "ok   a refused TXTLIB writes no module" || { echo "FAIL a module after a refused TXTLIB"; fails=$((fails + 1)); }
 
 echo
 [ "$fails" -eq 0 ] && echo "cms-module: all passed" || echo "cms-module: $fails FAILED"

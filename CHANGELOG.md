@@ -32,9 +32,19 @@ neither number is mistaken for the other.
   refused, never dropped. The result is identical, record for record, to the
   module the guest writes for the same decks (VM/370 Community Edition V1
   R1.2: `rc12`, `adcon`, entry-point cases, large images and a C `hello` with
-  the GCCLIB runtime), and the modules ran on the guest. Not covered: TXTLIB input,
+  the GCCLIB runtime), and the modules ran on the guest. Not covered:
   `MAP`/`ALL`, overlays. Format and measurements:
   `internals/cms-module-format.md`.
+- **`ar370` and `ld370` read a CMS TXTLIB** (#976). `ar370 t LIB.txtlib` lists
+  a TXTLIB's members and directory entries, and `ar370 x LIB.txtlib [-o DIR]
+  [MEMBER...]` writes each member out as the TEXT deck it holds, byte for byte.
+  `ld370 --cms-module` takes a file named `*.txtlib` as a library and resolves
+  against its directory without unpacking it; `hello` linked against the
+  GCCLIB TXTLIB of the VM/370 Community Edition image is identical to the
+  module the guest writes. A TXTLIB that does not have the measured layout
+  (another directory flag, comment records between members, members of several
+  decks, no `DMSLIB` header) is refused with the reason, not read in part.
+  Writing a TXTLIB is not covered.
 - **`as370 -mcms`** (#974): assemble for VM/370 CMS. The built-in macro path is
   then `<exedir>/../macros/cms` and `<exedir>/../maclib370/cms/macros` only;
   no MVS directory is searched, because CMS ships its own OS macros and one
