@@ -1,0 +1,143 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:24:37
+
+>> erase E2 text a
+Ready; T=0.01/0.01 14:24:40
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:24:43
+
+>> erase E4 text a
+Ready; T=0.01/0.01 14:24:45
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:24:51
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 14:24:57
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:25:03
+
+>> readcard E4 text a
+Ready; T=0.01/0.01 14:25:09
+
+>> erase X1 module a
+File 'X1 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:25:12
+
+>> load e1 e4 e3 (clear map
+Ready; T=0.01/0.04 14:25:15
+
+>> type load map a
+
+ E1       SD 020000
+ E4       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:25:17
+
+>> genmod X1
+Ready; T=0.01/0.01 14:25:20
+
+>> X1
+Ready(00004); T=0.01/0.01 14:25:23
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:25:27
+
+>> disk dump X1 module a
+Ready; T=0.01/0.01 14:25:29
+
+>> cp close pun
+Ready; T=0.01/0.01 14:25:32
+
+>> erase X2 module a
+File 'X2 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:25:38
+
+>> load e1 e2 e3 (clear map
+Ready; T=0.01/0.06 14:25:40
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:25:43
+
+>> genmod X2
+Ready; T=0.01/0.01 14:25:46
+
+>> X2
+Ready(00001); T=0.01/0.01 14:25:48
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:25:52
+
+>> disk dump X2 module a
+Ready; T=0.01/0.01 14:25:55
+
+>> cp close pun
+Ready; T=0.01/0.01 14:25:57
+
+>> erase X3 module a
+File 'X3 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:26:03
+
+>> load e1 e2 e3 (clear map reset e3
+Ready; T=0.01/0.02 14:26:06
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:26:09
+
+>> genmod X3
+Ready; T=0.01/0.01 14:26:11
+
+>> X3
+Ready(00003); T=0.01/0.01 14:26:14
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:26:18
+
+>> disk dump X3 module a
+Ready; T=0.01/0.01 14:26:20
+
+>> cp close pun
+Ready; T=0.01/0.01 14:26:23
+
+>> erase X4 module a
+File 'X4 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:26:29
+
+>> load e1 e2 e3 (clear map reset e2
+Ready; T=0.01/0.05 14:26:31
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:26:34
+
+>> genmod X4
+Ready; T=0.01/0.01 14:26:37
+
+>> X4
+Ready(00002); T=0.01/0.01 14:26:39
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:26:43
+
+>> disk dump X4 module a
+Ready; T=0.01/0.02 14:26:46
+
+>> cp close pun
+Ready; T=0.01/0.01 14:26:48

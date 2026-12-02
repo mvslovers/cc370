@@ -1,0 +1,17 @@
+                                               EXTERNAL SYMBOL DICTIONARY                                      PAGE    1
+SYMBOL   TYPE  ID   ADDR  LENGTH LDID                                                         ASM370 0100 13.49 12/01/26
+ADSUB     SD  0001 000000 00000C
+ADDAT     LD       000008        0001
+                                                                                                               PAGE    2
+  LOC  OBJECT CODE    ADDR1 ADDR2  STMT   SOURCE STATEMENT                                    ASM370 0100 13.49 12/01/26
+000000                                1 ADSUB    CSECT
+000000 58F0 1000      00000           2          L     15,0(,1)
+000004 07FE                           3          BR    14
+                                      4          ENTRY ADDAT
+000006 0000
+000008 00000007                       5 ADDAT    DC    F'7'
+                                      6          END
+                                                  CROSS-REFERENCE                                              PAGE    3
+SYMBOL    LEN   VALUE   DEFN    REFERENCES                                                    ASM370 0100 13.49 12/01/26
+ADDAT    00004 00000008 00005  00004
+ADSUB    00001 00000000 00001

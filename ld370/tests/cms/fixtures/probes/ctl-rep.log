@@ -1,0 +1,13 @@
+>> erase CREP text a
+File 'CREP TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:04:50
+
+>> readcard CREP text a
+Ready; T=0.01/0.01 14:04:56
+
+>> load crep (clear map
+Ready; T=0.01/0.04 14:04:59
+
+>> start
+Execution begins...
+Ready(00013); T=0.01/0.01 14:05:01

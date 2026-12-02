@@ -21,6 +21,20 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Added
+- **`ld370 --cms-module`: write a VM/370 CMS MODULE** (#957). The object decks
+  that `ld370` links for MVS can now be linked into a CMS MODULE file instead,
+  the file that `LOAD` and `GENMOD` write on VM/370, so a CMS program can be
+  cross-built on the host. `--load-address` sets the address the module is
+  linked for (default `X'20000'`), `--entry` the entry point (otherwise the
+  first END address, then the first TXT address); libraries are searched in
+  the order of the CMS loader. Constructs the CMS loader does not take (common
+  areas, pseudo registers, weak externals, subtracted address constants) are
+  refused, never dropped. The result is identical, record for record, to the
+  module the guest writes for the same decks (VM/370 Community Edition V1
+  R1.2: `rc12`, `adcon`, entry-point cases, large images and a C `hello` with
+  the GCCLIB runtime), and the modules ran on the guest. Not covered: TXTLIB input,
+  `MAP`/`ALL`, overlays. Format and measurements:
+  `internals/cms-module-format.md`.
 - **`as370 -mcms`** (#974): assemble for VM/370 CMS. The built-in macro path is
   then `<exedir>/../macros/cms` and `<exedir>/../maclib370/cms/macros` only;
   no MVS directory is searched, because CMS ships its own OS macros and one
@@ -38,6 +52,14 @@ neither number is mistaken for the other.
   writes members back byte for byte.
 
 ### Changed
+- **The compiler macros are installed once per target** (#970).
+  `PDPTOP`, `PDPPRLG` and `PDPEPIL` for MVS moved from `<sysroot>/macros` to
+  `<sysroot>/macros/mvs`, unchanged byte for byte, and the CMS versions of the
+  same three (from CMS-370-GCCLIB) are installed in `<sysroot>/macros/cms`.
+  `as370` searches `macros/mvs` before `macros` without an option, so an MVS
+  build needs no change; `as370 -v` shows one more entry in the macro path. An
+  earlier copy of the three members in `macros` is no longer read when
+  `macros/mvs` has them, and may be deleted.
 - **`as370` searches `<exedir>/../maclib370/mvs/macros`** (#974), the MVS
   directory of maclib370 2.x, and then `<exedir>/../maclib370/macros`, the
   1.x layout that maclib370 2.0.0 keeps as a transition copy. With a maclib370

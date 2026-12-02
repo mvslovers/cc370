@@ -1,0 +1,81 @@
+>> erase BIG text a
+File 'BIG TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:28:24
+
+>> erase HUGE text a
+File 'HUGE TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:28:27
+
+>> readcard BIG text a
+Ready; T=0.01/0.01 14:28:34
+
+>> readcard HUGE text a
+Ready; T=0.06/0.23 14:28:40
+
+>> erase BIG module a
+File 'BIG MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:28:42
+
+>> load BIG (clear map
+Ready; T=0.01/0.04 14:28:45
+
+>> genmod BIG
+Ready; T=0.01/0.01 14:28:48
+
+>> listfile BIG module a (fo
+Filename Filetype Fm  Format
+BIG      MODULE   A1  V  4008
+Ready; T=0.01/0.01 14:28:50
+
+>> BIG
+Ready(00005); T=0.01/0.01 14:28:53
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:28:57
+
+>> disk dump BIG module a
+Ready; T=0.01/0.02 14:28:59
+
+>> cp close pun
+Ready; T=0.01/0.01 14:29:02
+
+>> erase HUGE module a
+File 'HUGE MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:29:08
+
+>> load HUGE (clear map
+Ready; T=0.01/0.03 14:29:10
+
+>> genmod HUGE
+Ready; T=0.01/0.01 14:29:13
+
+>> listfile HUGE module a (fo
+Filename Filetype Fm  Format
+HUGE     MODULE   A1  V 65535
+Ready; T=0.01/0.01 14:29:16
+
+>> HUGE
+Ready(00009); T=0.01/0.01 14:29:18
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:29:22
+
+>> disk dump HUGE module a
+Ready; T=0.06/0.24 14:29:25
+
+>> cp close pun
+Ready; T=0.01/0.01 14:29:27
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:29:34
+
+>> disk dump HUGE text a
+Ready; T=0.15/0.58 14:29:37
+
+>> cp close pun
+Ready; T=0.01/0.01 14:29:39
+
+>> listfile huge text a (fo
+Filename Filetype Fm  Format
+HUGE     TEXT     A1  F    80
+Ready; T=0.01/0.01 14:29:45

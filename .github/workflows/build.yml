@@ -51,7 +51,7 @@ name: Build
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next]   # next: integration branch for 2.0.0; build the merge result, not only the PR head
   workflow_call:     # release.yml runs this first on a v* tag
 
 jobs:
@@ -123,6 +123,9 @@ jobs:
 
       - name: ld370 suite (byte-identity to the IEWL/IEBCOPY oracles)
         run: sh ld370/tests/run.sh
+
+      - name: ld370 --cms-module suite (record-for-record to the VM/370 oracles)
+        run: sh ld370/tests/cms/run.sh
 
       - name: xmit370 suite
         run: make test-xmit370

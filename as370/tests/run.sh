@@ -5120,7 +5120,7 @@ i15=""; for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do i15="$i15 -I $m918/e$k"
 f918=0
 ./as370 $m918/t.s $i15 -I $m918/m -o $m918/a.obj >/dev/null 2>&1
 [ $? = 0 ] && [ -s $m918/a.obj ] || { echo "maclib918: FAIL (16th -I not searched)"; f918=1; }
-./as370 -v $m918/t.s $i15 -I $m918/m -o /dev/null 2>&1 | grep -q 'macro path 18: .*/libc370/macros' \
+./as370 -v $m918/t.s $i15 -I $m918/m -o /dev/null 2>&1 | grep -q 'macro path 19: .*/libc370/macros' \
     || { echo "maclib918: FAIL (16 -I pushed the built-in defaults out)"; f918=1; }
 ./as370 $m918/t.s $i15 -I $m918/e16 -I $m918/m -o $m918/b.obj >/dev/null 2>$m918/err; r=$?
 [ $r = 16 ] && [ ! -e $m918/b.obj ] && grep -q "too many macro libraries -- -I '$m918/m'" $m918/err \
@@ -5177,21 +5177,21 @@ mk974 $m974/maclib370/macros SAME 10
 f974=0
 asm974() { k974=$1; shift; printf 'T        CSECT\n' > $m974/$k974.s; for m in "$@"; do printf '         %s\n' "$m" >> $m974/$k974.s; done; printf '         END\n' >> $m974/$k974.s; }
 asm974 mvs MV2 MV1 SAME
-$m974/bin/as370 -v $m974/mvs.s -o $m974/mvs.obj >/dev/null 2>$m974/err; r=$?
+AS370_MACLIB= $m974/bin/as370 -v $m974/mvs.s -o $m974/mvs.obj >/dev/null 2>$m974/err; r=$?
 [ $r = 0 ] && grep -q "macro MV2 from .*/maclib370/mvs/macros/" $m974/err \
   && grep -q "macro MV1 from .*/maclib370/macros/" $m974/err \
   && grep -q "macro SAME from .*/maclib370/mvs/macros/" $m974/err \
   || { echo "maclib974: FAIL (MVS: rc $r, 2.x directory first, 1.x as the fallback)"; f974=1; }
 asm974 cms CM
-$m974/bin/as370 -mcms -v $m974/cms.s -o $m974/cms.obj >/dev/null 2>$m974/err; r=$?
+AS370_MACLIB= $m974/bin/as370 -mcms -v $m974/cms.s -o $m974/cms.obj >/dev/null 2>$m974/err; r=$?
 [ $r = 0 ] && grep -q "macro CM from .*/maclib370/cms/macros/" $m974/err \
-  && ! grep -q "macro path.*/maclib370/mvs/macros\|macro path.*/maclib370/macros\|macro path.*/libc370/macros" $m974/err \
+  && ! grep -q "macro path.*/maclib370/mvs/macros\|macro path.*/maclib370/macros\|macro path.*/libc370/macros\|macro path.*/macros/mvs" $m974/err \
   && grep -q "macro path 1: .*/macros/cms" $m974/err \
   || { echo "maclib974: FAIL (-mcms: rc $r, CMS directory only)"; f974=1; }
 asm974 cmsmvs MV2
-$m974/bin/as370 -mcms $m974/cmsmvs.s -o $m974/cmsmvs.obj >/dev/null 2>&1; r=$?
+AS370_MACLIB= $m974/bin/as370 -mcms $m974/cmsmvs.s -o $m974/cmsmvs.obj >/dev/null 2>&1; r=$?
 [ $r != 0 ] || { echo "maclib974: FAIL (-mcms found an MVS macro)"; f974=1; }
-$m974/bin/as370 $m974/cms.s -o $m974/cms2.obj >/dev/null 2>&1; r=$?
+AS370_MACLIB= $m974/bin/as370 $m974/cms.s -o $m974/cms2.obj >/dev/null 2>&1; r=$?
 [ $r != 0 ] || { echo "maclib974: FAIL (MVS default found a CMS macro)"; f974=1; }
 [ $f974 = 0 ] && echo "maclib974: OK (MVS: mvs/macros then macros/; -mcms: cms directories only)"
 fail=$((fail + f974))

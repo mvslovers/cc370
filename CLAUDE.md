@@ -23,7 +23,7 @@ cc370 compiles C source to IBM System/370 HLASM assembler (`.s` files) for MVS 3
 
 Shared format primitives (CP037 tables, CKD count field, NETDATA records) are in
 `common/`; the compiler's own runtime helpers (`libcc370rt.a`) in `runtime/`;
-its prologue macros (`PDPTOP`/`PDPPRLG`/`PDPEPIL`) in `macros/`; man pages in
+its prologue macros (`PDPTOP`/`PDPPRLG`/`PDPEPIL`) in `macros/mvs/` and `macros/cms/`; man pages in
 `man/*.pod`.
 
 **This repo is the v2.0 toolchain:** GCC **3.4.6** for the `i370-ibm-mvspdp` target (`TARGET_PDPMAC`), slimmed to the i370 target, plus the host tools. Imported from the `i370-gcc` fork (snapshot of `mvslovers/i370-gcc` @ `0710af0c`; see README "Provenance"). The earlier GCC **3.2.3**-based **c2asm370 v1.x** lives in the frozen `mvslovers/c2asm370` repo (kept as a fallback so existing ecosystem projects keep building against the old name); the matching v1.x libc is the frozen `crent370`. The current libc is `mvslovers/libc370`.
@@ -57,7 +57,8 @@ below is the content of the `VERSION` file.
   `make -C ../libc370 install`): cc370 finds `<stdio.h>` with no `-I`, ld370 `-lc`
   pulls `libc.a`, and as370 (real in `cc370/bin`) finds the macros via its
   `<exedir>/../macros` default. cc370's own `install-macros` puts its prologue
-  macros there too, and `install-runtime` puts `lib/libcc370rt.a` beside `libc.a`.
+  macros there too, one directory per target (#970): `macros/mvs` (searched by
+  default, ahead of `macros`) and `macros/cms` (for `-I`). And `install-runtime` puts `lib/libcc370rt.a` beside `libc.a`.
 - `cc370/libc370/{include,lib,macros}` — optional **second sysroot** (#726): a
   libc370 kept in its own tree and linked in here (the Homebrew keg layout).
   Searched after the tree's own `include/`, `lib/`, `macros/` -- by cc1
@@ -182,7 +183,7 @@ UTF-8.
 - **Identity:** tool name `as370`, product id `ASM370`. `as370 --version` (or `-V`; `-v` is verbose since #811) → `as370 <VERSION> (<commit>)` -- the toolchain version from `VERSION`, as every tool reports it (#523).
 - **Build:** `make tools` (`-O2 -Wall -Wextra -Werror`, warning-clean under gcc-14 + clang).
 - **CLI:** z/OS-`as`-aligned. `--help` usage; RC convention from IFOX `JERMSGCD` (0 clean / 4 warn / 8 error / 12 severe / 16 terminal); silent on success (no noise when called from cc370). Friendly per-statement diagnostic: prints the true source line + `ERROR: Undefined operation code in line N - op`.
-- **Macro path:** `-I <dir>` (repeatable); default `<exedir>/../macros`. The ecosystem needs libc370 `maclib` + `sysmac` and SYS1.MACLIB members.
+- **Macro path:** `-I <dir>` (repeatable); default `<exedir>/../macros/mvs`, then `<exedir>/../macros`. The ecosystem needs libc370 `maclib` + `sysmac` and SYS1.MACLIB members.
 - **Validation = byte-identity to IFOX00**, the authoritative oracle. The END card's translator IDR (`15741SC103`+date) is IFOX-specific and intentionally not reproduced; "byte-identical" means ESD/TXT/RLD content. The full patched IFOX source is the reference (NOT committed — IBM proprietary; `~/repos/mvs/ifox-src/all/`).
 - **`-a` listing:** ASCII, column-exact to IFOX SYSPRINT for the ESD + SOURCE + RLD sections and the CROSS-REFERENCE + LITERAL CROSS-REFERENCE pages (#538; `--xref=short` = `XREF(SHORT)`). Diagnostics / statistics pages not yet produced.
 
@@ -204,6 +205,7 @@ keeps the same file for its side.
 | work on as370 decks or the object format | `internals/object-module-format.md`, `internals/assembler-g-comparison.md` |
 | touch entry points or fetch of large modules | `internals/entry-point-resolution.md`, `internals/multitext-fetch-truncation.md`, `internals/measurements/` |
 | need the history of ld370 (`--pack`, S106-0F, BLKSIZE, autocall) or of `-Os` | `internals/toolchain-history.md` |
+| work on the CMS MODULE output or the CMS fixtures | `internals/cms-module-format.md`, `ld370/tests/cms/README.md` |
 | plan a new tool | `internals/tool-roadmap.md` |
 
 ## Workflow

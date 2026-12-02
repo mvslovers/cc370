@@ -1,0 +1,20 @@
+>> erase CSYM text a
+File 'CSYM TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:02:49
+
+>> readcard CSYM text a
+Ready; T=0.01/0.01 14:02:55
+
+>> load csym (clear map
+Ready; T=0.01/0.04 14:02:58
+
+>> type load map a
+
+ INVALID CARD -  SYM
+ RC12     SD 020000
+
+Ready; T=0.01/0.01 14:03:00
+
+>> start
+Execution begins...
+Ready(00012); T=0.01/0.01 14:03:03

@@ -22,7 +22,8 @@
 #   cc370/bin/{as370,ld370,ar370,file370,xmit370,cmplmd370,dasm370,idrdump370}
 #                                  the real tool binaries
 #   cc370/{include,lib,macros}     the libc370 sysroot (headers, libc.a, crt*.o,
-#                                  + macros; as370 finds them via <exedir>/../macros)
+#                                  + macros; as370 finds them via <exedir>/../macros,
+#                                  cc370's own in macros/mvs and macros/cms)
 #   lib/cc370/1.0.0/               EMPTY but REQUIRED -- this is GCC's libsubdir
 #                                  (would hold libgcc; we ship none, so it is empty).
 #                                  The compiler driver locates the cc370/ sysroot --
@@ -67,9 +68,11 @@ COMMONH := common/include/mvs370.h common/include/obj370.h
 # version + commit, regenerated on every make but REWRITTEN only when either
 # changes, so a commit rebuilds what prints it and nothing else (mbt#59)
 VERHDR  := common/include/cc370-version.h
-# the compiler's own macros (#688), installed by install-macros and used to
-# assemble the runtime
-MACROS  := macros/pdptop.copy macros/pdpprlg.macro macros/pdpepil.macro
+# the compiler's own macros, once per target (#688, #970), installed by
+# install-macros; the MVS ones also assemble the runtime
+MACROS_MVS := macros/mvs/pdptop.copy macros/mvs/pdpprlg.macro macros/mvs/pdpepil.macro
+MACROS_CMS := macros/cms/pdptop.copy macros/cms/pdpprlg.macro macros/cms/pdpepil.macro
+MACROS     := $(MACROS_MVS) $(MACROS_CMS)
 # man pages: one .pod per tool -> pod2man -> .1
 MANPODS := $(wildcard man/*.pod)
 MAN1    := $(MANPODS:.pod=.1)
@@ -159,11 +162,11 @@ RTDIR   := $(BUILD)/runtime
 RUNTIME := $(RTDIR)/libcc370rt.a
 runtime: compiler as370/as370 ar370/ar370
 	@$(MAKE) --no-print-directory $(RUNTIME)
-$(RUNTIME): $(RT_SRC) $(MACROS) $(CC1) as370/as370 ar370/ar370
+$(RUNTIME): $(RT_SRC) $(MACROS_MVS) $(CC1) as370/as370 ar370/ar370
 	@rm -rf $(RTDIR) && mkdir -p $(RTDIR)
 	@set -e; for c in $(RT_SRC); do n=$$(basename "$$c" .c); \
 	    $(CC1) -quiet -O1 -std=gnu99 "$$c" -o "$(RTDIR)/$$n.s"; \
-	    as370/as370 -I macros -o "$(RTDIR)/$$n.o" "$(RTDIR)/$$n.s"; done
+	    as370/as370 -I macros/mvs -o "$(RTDIR)/$$n.o" "$(RTDIR)/$$n.s"; done
 	@ar370/ar370 rc $@ $(RTDIR)/*.o
 	@echo "built $@ ($(words $(RT_SRC)) members)"
 
@@ -303,12 +306,15 @@ install-compiler: compiler
 	@echo "installed cc370 -> $(BINDIR)/cc370 ; cc1 -> $(LIBEXEC)/cc1"
 
 # The compiler's own macros (#688): every .s cc370 writes COPYs PDPTOP and
-# wraps each function in PDPPRLG/PDPEPIL.  They go where as370 searches by
-# default (<exedir>/../macros), so cc370 output assembles without libc370.
+# wraps each function in PDPPRLG/PDPEPIL.  One directory per target (#970): the
+# MVS ones go where as370 searches by default (<exedir>/../macros/mvs), so cc370
+# output assembles without libc370 or an option; the CMS ones sit beside them
+# for -I.
 install-macros:
-	@mkdir -p $(PREFIX)/$(TRIPLE)/macros
-	@install -m 644 $(MACROS) $(PREFIX)/$(TRIPLE)/macros/
-	@echo "installed macros -> $(PREFIX)/$(TRIPLE)/macros"
+	@mkdir -p $(PREFIX)/$(TRIPLE)/macros/mvs $(PREFIX)/$(TRIPLE)/macros/cms
+	@install -m 644 $(MACROS_MVS) $(PREFIX)/$(TRIPLE)/macros/mvs/
+	@install -m 644 $(MACROS_CMS) $(PREFIX)/$(TRIPLE)/macros/cms/
+	@echo "installed macros -> $(PREFIX)/$(TRIPLE)/macros/mvs and $(PREFIX)/$(TRIPLE)/macros/cms"
 
 # Beside libc.a, under exactly this name: mbt links -lcc370rt when it finds
 # <sysroot>/lib/libcc370rt.a (mbt#138).
@@ -354,10 +360,13 @@ uninstall:
 	      $(TGTBIN)/as370 $(TGTBIN)/ld370 $(TGTBIN)/ar370 $(TGTBIN)/file370 $(TGTBIN)/xmit370 \
 	      $(TGTBIN)/cmplmd370 $(TGTBIN)/dasm370 $(TGTBIN)/idrdump370 \
 	      $(LIBEXEC)/as $(LIBEXEC)/ld $(LIBEXEC)/ar $(LIBEXEC)/cc1 \
-	      $(addprefix $(PREFIX)/$(TRIPLE)/macros/,$(notdir $(MACROS))) \
+	      $(addprefix $(PREFIX)/$(TRIPLE)/macros/mvs/,$(notdir $(MACROS_MVS))) \
+	      $(addprefix $(PREFIX)/$(TRIPLE)/macros/cms/,$(notdir $(MACROS_CMS))) \
 	      $(PREFIX)/$(TRIPLE)/lib/libcc370rt.a \
 	      $(MANDIR)/cc370.1 $(MANDIR)/as370.1 $(MANDIR)/ld370.1 $(MANDIR)/ar370.1 \
 	      $(MANDIR)/file370.1 $(MANDIR)/xmit370.1 $(MANDIR)/dasm370.1
+	@rmdir $(PREFIX)/$(TRIPLE)/macros/mvs $(PREFIX)/$(TRIPLE)/macros/cms 2>/dev/null || true
+	@rmdir $(PREFIX)/$(TRIPLE)/macros 2>/dev/null || true
 
 help:
 	@sed -n '1,30p' $(firstword $(MAKEFILE_LIST))

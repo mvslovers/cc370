@@ -1,0 +1,22 @@
+### /erase RC12 module a   (wait: Ready)
+/(0009) erase RC12 module a
+RDR FILE 1210 HAS BEEN READ
+Ready; T=0.01/0.01 16:19:53
+### /disk load   (wait: Ready)
+/(0009) disk load
+RC12     MODULE   A1
+Ready; T=0.01/0.01 16:19:54
+### /listfile RC12 module a (fo   (wait: Ready)
+/(0009) listfile RC12 module a (fo
+Filename Filetype Fm  Format
+RC12     MODULE   A1  V    80
+Ready; T=0.01/0.01 16:19:55
+### /modmap RC12   (wait: Ready)
+/(0009) modmap RC12
+RC12     020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 16:19:56
+### /RC12   (wait: Ready)
+/(0009) RC12
+Ready(00012); T=0.01/0.01 16:19:56

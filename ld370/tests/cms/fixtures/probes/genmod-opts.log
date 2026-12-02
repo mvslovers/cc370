@@ -1,0 +1,403 @@
+>> erase ADMAIN text a
+Ready; T=0.01/0.01 14:15:04
+
+>> erase ADSUB text a
+Ready; T=0.01/0.01 14:15:06
+
+>> readcard ADMAIN text a
+Ready; T=0.01/0.01 14:15:12
+
+>> readcard ADSUB text a
+Ready; T=0.01/0.01 14:15:18
+
+>> erase G0 module a
+Ready; T=0.01/0.01 14:15:21
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:15:24
+
+>> genmod G0
+Ready; T=0.01/0.01 14:15:26
+
+>> listfile G0 module a (fo
+Filename Filetype Fm  Format
+G0       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:15:29
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:15:33
+
+>> disk dump G0 module a
+Ready; T=0.01/0.01 14:15:35
+
+>> cp close pun
+Ready; T=0.01/0.01 14:15:38
+
+>> erase G1 module a
+File 'G1 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:15:44
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.05 14:15:46
+
+>> genmod G1 (from adsub
+Ready; T=0.01/0.01 14:15:49
+
+>> listfile G1 module a (fo
+Filename Filetype Fm  Format
+G1       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:15:52
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:15:55
+
+>> disk dump G1 module a
+Ready; T=0.01/0.01 14:15:58
+
+>> cp close pun
+Ready; T=0.01/0.01 14:16:01
+
+>> erase G2 module a
+File 'G2 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:16:06
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:16:09
+
+>> genmod G2 (from adsub to addat
+Ready; T=0.01/0.01 14:16:12
+
+>> listfile G2 module a (fo
+Filename Filetype Fm  Format
+G2       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:16:14
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:16:18
+
+>> disk dump G2 module a
+Ready; T=0.01/0.01 14:16:21
+
+>> cp close pun
+Ready; T=0.01/0.01 14:16:23
+
+>> erase G3 module a
+File 'G3 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:16:29
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:16:32
+
+>> genmod G3 (nomap
+Ready; T=0.01/0.01 14:16:34
+
+>> listfile G3 module a (fo
+Filename Filetype Fm  Format
+G3       MODULE   A1  V    80
+Ready; T=0.01/0.01 14:16:37
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:16:41
+
+>> disk dump G3 module a
+Ready; T=0.01/0.01 14:16:43
+
+>> cp close pun
+Ready; T=0.01/0.01 14:16:46
+
+>> erase G4 module a
+File 'G4 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:16:52
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:16:54
+
+>> genmod G4 (str
+Ready; T=0.01/0.01 14:16:57
+
+>> listfile G4 module a (fo
+Filename Filetype Fm  Format
+G4       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:17:00
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:17:03
+
+>> disk dump G4 module a
+Ready; T=0.01/0.01 14:17:06
+
+>> cp close pun
+Ready; T=0.01/0.01 14:17:09
+
+>> erase G5 module a
+File 'G5 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:17:14
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.01 14:17:17
+
+>> genmod G5 (nostr
+Ready; T=0.01/0.01 14:17:20
+
+>> listfile G5 module a (fo
+Filename Filetype Fm  Format
+G5       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:17:22
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:17:26
+
+>> disk dump G5 module a
+Ready; T=0.01/0.01 14:17:29
+
+>> cp close pun
+Ready; T=0.01/0.01 14:17:31
+
+>> erase G6 module a
+File 'G6 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:17:37
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.04 14:17:40
+
+>> genmod G6 (system
+Ready; T=0.01/0.01 14:17:42
+
+>> listfile G6 module a (fo
+Filename Filetype Fm  Format
+G6       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:17:45
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:17:49
+
+>> disk dump G6 module a
+Ready; T=0.01/0.01 14:17:51
+
+>> cp close pun
+Ready; T=0.01/0.01 14:17:54
+
+>> erase G7 module a
+File 'G7 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:18:00
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:18:02
+
+>> genmod G7 (all
+Ready; T=0.01/0.01 14:18:05
+
+>> listfile G7 module a (fo
+Filename Filetype Fm  Format
+G7       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:18:07
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:18:11
+
+>> disk dump G7 module a
+Ready; T=0.01/0.01 14:18:14
+
+>> cp close pun
+Ready; T=0.01/0.01 14:18:16
+
+>> erase G8 module a
+File 'G8 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:18:22
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:18:25
+
+>> genmod G8 (dos
+Ready; T=0.01/0.01 14:18:27
+
+>> listfile G8 module a (fo
+Filename Filetype Fm  Format
+G8       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:18:30
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:18:34
+
+>> disk dump G8 module a
+Ready; T=0.01/0.01 14:18:36
+
+>> cp close pun
+Ready; T=0.01/0.01 14:18:39
+
+>> erase G9 module a
+File 'G9 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:18:45
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:18:48
+
+>> genmod G9 (os
+Ready; T=0.01/0.01 14:18:50
+
+>> listfile G9 module a (fo
+Filename Filetype Fm  Format
+G9       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:18:53
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:18:56
+
+>> disk dump G9 module a
+Ready; T=0.01/0.01 14:18:59
+
+>> cp close pun
+Ready; T=0.01/0.01 14:19:02
+
+>> erase GA module a
+File 'GA MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:19:07
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:19:10
+
+>> genmod GA (from addat
+Ready; T=0.01/0.01 14:19:13
+
+>> listfile GA module a (fo
+Filename Filetype Fm  Format
+GA       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:19:15
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:19:19
+
+>> disk dump GA module a
+Ready; T=0.01/0.01 14:19:22
+
+>> cp close pun
+Ready; T=0.01/0.01 14:19:24
+
+>> erase GB module a
+File 'GB MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:19:30
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:19:33
+
+>> genmod GB (to addat
+Ready; T=0.01/0.01 14:19:35
+
+>> listfile GB module a (fo
+Filename Filetype Fm  Format
+GB       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:19:38
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:19:42
+
+>> disk dump GB module a
+Ready; T=0.01/0.01 14:19:44
+
+>> cp close pun
+Ready; T=0.01/0.01 14:19:47
+
+>> erase GC module a
+File 'GC MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:19:53
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:19:55
+
+>> genmod GC (from addat to addat
+INVALID USE OF FROM AND TO OPTIONS.
+Ready(00024); T=0.01/0.01 14:19:58
+
+>> listfile GC module a (fo
+File not found.
+Ready(00028); T=0.01/0.01 14:20:01
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:20:04
+
+>> disk dump GC module a
+FILE 'GC MODULE A' NOT FOUND.
+Ready(00028); T=0.01/0.01 14:20:07
+
+>> cp close pun
+Ready; T=0.01/0.01 14:20:10
+
+(no dump: CalledProcessError)
+>> erase GD module a
+File 'GD MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:20:15
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.04 14:20:18
+
+>> genmod GD (from addat to adsub
+INVALID USE OF FROM AND TO OPTIONS.
+Ready(00024); T=0.01/0.01 14:20:21
+
+>> listfile GD module a (fo
+File not found.
+Ready(00028); T=0.01/0.01 14:20:23
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:20:27
+
+>> disk dump GD module a
+FILE 'GD MODULE A' NOT FOUND.
+Ready(00028); T=0.01/0.01 14:20:30
+
+>> cp close pun
+Ready; T=0.01/0.01 14:20:32
+
+(no dump: CalledProcessError)
+>> erase GE module a
+File 'GE MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:20:38
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.01 14:20:41
+
+>> genmod GE (rldsave
+INVALID OPTION RLDSAVE.
+Ready(00024); T=0.01/0.01 14:20:43
+
+>> listfile GE module a (fo
+File not found.
+Ready(00028); T=0.01/0.01 14:20:46
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:20:50
+
+>> disk dump GE module a
+FILE 'GE MODULE A' NOT FOUND.
+Ready(00028); T=0.01/0.01 14:20:52
+
+>> cp close pun
+Ready; T=0.01/0.01 14:20:55
+
+(no dump: CalledProcessError)
+>> erase GF module a
+File 'GF MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:21:01
+
+>> load admain adsub (clear map
+Ready; T=0.01/0.02 14:21:03
+
+>> genmod GF (from nosuch
+ENTRY POINT NOSUCH NOT FOUND.
+Ready(00040); T=0.01/0.01 14:21:06
+
+>> listfile GF module a (fo
+File not found.
+Ready(00028); T=0.01/0.01 14:21:09
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:21:12
+
+>> disk dump GF module a
+FILE 'GF MODULE A' NOT FOUND.
+Ready(00028); T=0.01/0.01 14:21:15
+
+>> cp close pun
+Ready; T=0.01/0.01 14:21:17
+
+(no dump: CalledProcessError)

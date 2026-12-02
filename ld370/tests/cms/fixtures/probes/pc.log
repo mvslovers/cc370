@@ -1,0 +1,44 @@
+>> readcard pca text a (nohead
+RDR FILE 1215 HAS BEEN READ
+Ready; T=0.01/0.01 16:46:39
+>> readcard pcb text a (nohead
+RDR FILE 1216 HAS BEEN READ
+Ready; T=0.01/0.01 16:46:42
+>> readcard pcc text a (nohead
+RDR FILE 1217 HAS BEEN READ
+Ready; T=0.01/0.01 16:46:44
+>> readcard mid text a (nohead
+RDR FILE 1218 HAS BEEN READ
+Ready; T=0.01/0.01 16:46:47
+>> load pca pcb (clear map
+Ready; T=0.01/0.02 16:46:51
+>> genmod pcm1
+Ready; T=0.01/0.01 16:46:52
+>> type load map a
+.000004  SD 020000
+.000005  SD 020008
+Ready; T=0.01/0.01 16:46:52
+>> cp spool pun class a
+Ready; T=0.01/0.01 16:46:54
+>> disk dump pcm1 module a
+Ready; T=0.01/0.01 16:46:55
+>> cp close pun
+Ready; T=0.01/0.01 16:46:55
+>> load pca mid pcb pcc (clear map
+Ready; T=0.01/0.02 16:47:01
+>> genmod pcm2
+Ready; T=0.01/0.01 16:47:02
+>> type load map a
+.000006  SD 020000
+MID      SD 020008
+.000007  SD 020010
+.000008  SD 020018
+Ready; T=0.01/0.01 16:47:02
+>> cp spool pun class a
+Ready; T=0.01/0.01 16:47:04
+>> disk dump pcm2 module a
+Ready; T=0.01/0.01 16:47:05
+>> cp close pun
+Ready; T=0.01/0.01 16:47:05
+>> pcm2
+Ready(00012); T=0.01/0.01 16:47:11

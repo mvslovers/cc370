@@ -1,0 +1,32 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:00:59
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:01:02
+
+>> erase CENTRY text a
+File 'CENTRY TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:01:04
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:01:11
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:01:17
+
+>> readcard CENTRY text a
+Ready; T=0.01/0.01 14:01:23
+
+>> load e1 e3 centry (clear map
+Ready; T=0.01/0.05 14:01:25
+
+>> start
+Execution begins...
+Ready(00003); T=0.01/0.01 14:01:28
+
+>> load centry e1 e3 (clear map
+Ready; T=0.01/0.02 14:01:31
+
+>> start
+Execution begins...
+Ready(00003); T=0.01/0.01 14:01:33

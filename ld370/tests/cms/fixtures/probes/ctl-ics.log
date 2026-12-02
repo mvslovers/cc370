@@ -1,0 +1,24 @@
+>> erase CICS text a
+File 'CICS TEXT A' not found.
+Ready(00028); T=0.01/0.01 14:24:18
+
+>> readcard CICS text a
+Ready; T=0.01/0.01 14:24:24
+
+>> load cics (clear map
+Ready; T=0.01/0.04 14:24:27
+
+>> type load map a
+
+ RESV     SD 020000
+ RC12     SD 020010
+
+Ready; T=0.01/0.01 14:24:29
+
+>> start rc12
+Execution begins...
+Ready(00012); T=0.01/0.01 14:24:32
+
+>> start
+Execution begins...
+Ready(00012); T=0.01/0.01 14:24:35

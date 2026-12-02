@@ -72,7 +72,8 @@ fi
 
 #
 # macros/ and VERSION go with it when BASE has them. as370 finds cc370's own
-# prologue macros (PDPPRLG/PDPEPIL, #688) at <its directory>/../macros, so the
+# prologue macros (PDPPRLG/PDPEPIL, #688) at <its directory>/../macros (since
+# #970 in macros/mvs there), so the
 # baseline is built INTO $TMP/as370/ beside an exported $TMP/macros -- the same
 # layout as the tree. Built as $TMP/as370.base it found none and failed every
 # module that uses them, which reads as 750 modules "newly assembling". And

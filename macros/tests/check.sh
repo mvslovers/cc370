@@ -7,8 +7,8 @@
 # moves.  So every source under the ROOTs that uses the macros is assembled
 # twice with the SAME as370:
 #
-#   old  -I $LIBC370/maclib -I $LIBC370/sysmac           libc370's members
-#   new  -I macros -I $LIBC370/maclib -I $LIBC370/sysmac  cc370's members first
+#   old  -I $LIBC370/maclib -I $LIBC370/sysmac                libc370's members
+#   new  -I macros/mvs -I $LIBC370/maclib -I $LIBC370/sysmac  cc370's members first
 #
 # and the two decks must be identical.  A source that assembles on one side
 # only is reported on its own; one that assembles on neither is counted and
@@ -40,7 +40,7 @@ checked=0; same=0; moved=0; neither=0; oneside=0
 while IFS= read -r src; do
     checked=$((checked + 1))
     "$AS370" $MACINC -o "$TMP/old.obj" "$src" >/dev/null 2>&1; orc=$?
-    "$AS370" -I macros $MACINC -o "$TMP/new.obj" "$src" >/dev/null 2>&1; nrc=$?
+    "$AS370" -I macros/mvs $MACINC -o "$TMP/new.obj" "$src" >/dev/null 2>&1; nrc=$?
     if [ $orc -ge 8 ] && [ $nrc -ge 8 ]; then neither=$((neither + 1)); continue; fi
     if [ $orc -ge 8 ] || [ $nrc -ge 8 ]; then
         echo "macros: $src assembles on one side only (old rc $orc, new rc $nrc)"

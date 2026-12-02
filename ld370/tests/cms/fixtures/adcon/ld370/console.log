@@ -1,0 +1,25 @@
+### /erase ADMAIN module a   (wait: Ready)
+/(0009) erase ADMAIN module a
+RDR FILE 1211 HAS BEEN READ
+File 'ADMAIN MODULE A' not found.
+Ready(00028); T=0.01/0.01 16:20:02
+### /disk load   (wait: Ready)
+/(0009) disk load
+ADMAIN   MODULE   A1
+Ready; T=0.01/0.01 16:20:03
+### /listfile ADMAIN module a (fo   (wait: Ready)
+/(0009) listfile ADMAIN module a (fo
+Filename Filetype Fm  Format
+ADMAIN   MODULE   A1  V   100
+Ready; T=0.01/0.01 16:20:04
+### /modmap ADMAIN   (wait: Ready)
+/(0009) modmap ADMAIN
+ADSUB    020028
+ADDAT    020030
+ADMAIN   020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 16:20:04
+### /ADMAIN   (wait: Ready)
+/(0009) ADMAIN
+Ready(00007); T=0.01/0.01 16:20:05

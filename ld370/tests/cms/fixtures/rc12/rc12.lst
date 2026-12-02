@@ -1,0 +1,12 @@
+                                               EXTERNAL SYMBOL DICTIONARY                                      PAGE    1
+SYMBOL   TYPE  ID   ADDR  LENGTH LDID                                                         ASM370 0100 13.49 12/01/26
+RC12      SD  0001 000000 000006
+                                                                                                               PAGE    2
+  LOC  OBJECT CODE    ADDR1 ADDR2  STMT   SOURCE STATEMENT                                    ASM370 0100 13.49 12/01/26
+000000                                1 RC12     CSECT
+000000 41F0 000C      0000C           2          LA    15,12
+000004 07FE                           3          BR    14
+                                      4          END
+                                                  CROSS-REFERENCE                                              PAGE    3
+SYMBOL    LEN   VALUE   DEFN    REFERENCES                                                    ASM370 0100 13.49 12/01/26
+RC12     00001 00000000 00001

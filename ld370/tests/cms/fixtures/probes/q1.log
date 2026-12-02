@@ -1,0 +1,253 @@
+>> erase E1 text a
+Ready; T=0.01/0.01 14:31:13
+
+>> erase E2 text a
+Ready; T=0.01/0.01 14:31:16
+
+>> erase E3 text a
+Ready; T=0.01/0.01 14:31:18
+
+>> erase CPLAIN text a
+Ready; T=0.01/0.01 14:31:21
+
+>> erase CZZZ text a
+Ready; T=0.01/0.01 14:31:23
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 14:31:30
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 14:31:36
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 14:31:42
+
+>> readcard CPLAIN text a
+Ready; T=0.01/0.01 14:31:48
+
+>> readcard CZZZ text a
+Ready; T=0.01/0.01 14:31:54
+
+>> load e1 e2 e3 (clear map reset e3
+Ready; T=0.01/0.04 14:31:57
+
+>> genmod X3
+Ready; T=0.01/0.01 14:31:59
+
+>> modmap X3
+E2       020008
+E1       020000
+E3       020010
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 14:32:02
+
+>> load e1 e2 e3 (clear map reset e3
+Ready; T=0.01/0.03 14:32:04
+
+>> load cplain e1 (clear map
+Ready; T=0.01/0.02 14:32:07
+
+>> type load map a
+
+ INVALID CARD - ZZZ UNKNOWN CONTROL CARD
+ E1       SD 020000
+
+Ready; T=0.01/0.01 14:32:10
+
+>> load cplain e1 (clear map noinv
+Ready; T=0.01/0.05 14:32:12
+
+>> type load map a
+
+ E1       SD 020000
+
+Ready; T=0.01/0.01 14:32:15
+
+>> load czzz (clear map
+Ready; T=0.01/0.03 14:32:18
+
+>> type load map a
+
+ INVALID CARD -  ZZZ
+ RC12     SD 020000
+
+Ready; T=0.01/0.01 14:32:20
+
+>> listfile $DMSMOD * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSMOD  ASSEMBLE H1  F    80    728     73  12/01/26   13:40
+Ready; T=0.01/0.01 14:32:23
+
+>> listfile $DMSMDP * * (date
+File not found.
+Ready(00028); T=0.01/0.01 14:32:26
+
+>> listfile $DMSLDR * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSLDR  ASSEMBLE H1  F    80   2112    212  12/01/26   13:40
+Ready; T=0.01/0.01 14:32:28
+
+>> listfile $DMSLIO * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSLIO  ASSEMBLE H1  F    80    448     45  12/01/26   13:41
+Ready; T=0.01/0.01 14:32:31
+
+>> listfile $DMSLSB * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSLSB  ASSEMBLE H1  F    80    683     69  12/01/26   13:41
+Ready; T=0.01/0.01 14:32:33
+
+>> listfile $DMSLSY * * (date
+File not found.
+Ready(00028); T=0.01/0.01 14:32:36
+
+>> listfile $DMSLOA * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSLOA  ASSEMBLE H1  F    80    214     22  12/01/26   13:41
+Ready; T=0.01/0.01 14:32:39
+
+>> listfile $DMSDSK * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSDSK  ASSEMBLE H1  F    80    737     74  12/01/26   13:41
+Ready; T=0.01/0.01 14:32:41
+
+>> listfile $DMSLGT * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+$DMSLGT  ASSEMBLE H1  F    80    272     28  12/01/26   13:41
+Ready; T=0.01/0.01 14:32:44
+
+>> listfile NUCON * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+NUCON    AUXM60   E1  F    80      2      2  06/05/81    8:54
+NUCON    M10071DS E1  F    80      6      2  07/06/79   15:52
+NUCON    M12384DS E1  F    80      4      2  01/15/81   10:22
+NUCON    MACRO    H1  F    80    553     57  01/15/79   10:54
+NUCON    AUXHRC   K1  F    80     11      2  05/10/21   10:54
+NUCON    HRC009DS K1  F    80      2      1  02/10/06   10:15
+NUCON    HRC309DM K1  F    80      6      1  08/04/08   17:43
+NUCON    HRC400DS K1  F    80      3      1  07/11/20    6:10
+NUCON    HRC403DS K1  F    80      9      1  07/11/20   10:13
+NUCON    HRC404DS K1  F    80     25      3  08/11/20    6:56
+NUCON    HRC406DS K1  F    80      6      1  07/11/20   10:42
+NUCON    HRC414DS K1  F    80      9      1  02/27/21    7:08
+NUCON    HRC415DS K1  F    80      4      1  10/04/20   11:16
+NUCON    HRC417DS K1  F    80      2      1  01/14/21    6:20
+NUCON    HRC423DS K1  F    80      3      1  04/02/21    7:49
+NUCON    HRC426DS K1  F    80      3      1  05/10/21    9:57
+Ready; T=0.01/0.01 14:32:47
+
+>> listfile FSTB * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+FSTB     MACRO    H1  F    80     53      7  12/09/78    4:27
+Ready; T=0.01/0.01 14:32:49
+
+>> listfile FVS * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+FVS      MACRO    H1  F    80    132     15  12/09/78    4:27
+FVS      AUXHRC   K1  F    80      2      1  03/11/18   18:54
+FVS      HRC015DS K1  F    80      4      1  03/11/18   18:54
+FVS      HRC105DS K1  F    80      8      1  03/11/18   18:48
+Ready; T=0.01/0.01 14:32:52
+
+>> listfile LDRST * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+LDRST    AUXM60   E1  F    80      1      2  03/17/81   10:41
+LDRST    M11353DS E1  F    80      6      2  03/17/81   10:42
+LDRST    MACRO    H1  F    80    115     13  12/09/78    4:26
+LDRST    AUXHRC   K1  F    80      2      1  06/27/08   20:12
+LDRST    HRC006DS K1  F    80      2      1  07/22/05   20:05
+LDRST    HRC309DM K1  F    80      3      1  08/04/08   17:43
+Ready; T=0.01/0.01 14:32:55
+
+>> listfile DMSMOD * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+DMSMOD   AUXR60   E1  F    80      3      2  03/17/82   14:37
+DMSMOD   R09142DS E1  F    80      8      2  04/03/79    3:30
+DMSMOD   R13683DS E1  F    80      4      2  08/05/81    7:08
+DMSMOD   R14823DS E1  F    80      3      2  02/15/82    9:30
+DMSMOD   TEXT     E1  F    80     66      8  01/27/02   21:49
+DMSMOD   ASSEMBLE H1  F    80    725     74  12/12/78    8:31
+DMSMOD   UPDATES  H1  F    80      6      1  12/01/26   13:40
+DMSMOD   UPDLOG   H1  F    97     24      3  12/01/26   13:40
+DMSMOD   TEXT     K1  F    80     71      8  03/11/18   19:25
+Ready; T=0.01/0.01 14:32:57
+
+>> listfile DMSLDR * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+DMSLDR   AUXR60   E1  F    80     13      3  11/09/81    8:12
+DMSLDR   R08891DS E1  F    80      3      2  12/19/78   12:19
+DMSLDR   R09103DS E1  F    80      3      2  01/26/79    1:24
+DMSLDR   R09317DS E1  F    80      3      2  04/20/79    4:19
+DMSLDR   R09702DS E1  F    80      2      2  01/22/80    1:07
+DMSLDR   R09901DS E1  F    80      2      2  04/09/80    3:14
+DMSLDR   R10086DS E1  F    80     38      5  02/27/80    2:04
+DMSLDR   R10615DS E1  F    80      1      2  03/13/80    3:06
+DMSLDR   R11353DS E1  F    80     65      8  03/17/81   10:32
+DMSLDR   R11667DS E1  F    80      8      2  09/19/80    8:08
+DMSLDR   R11838DS E1  F    80      7      2  09/19/80    9:04
+DMSLDR   R12428DS E1  F    80     17      3  03/10/81    3:10
+DMSLDR   R13904DS E1  F    80     12      3  09/02/81   16:03
+DMSLDR   R14133DS E1  F    80      4      2  10/15/81   17:00
+DMSLDR   TEXT     E1  F    80    130     13  01/27/02   21:47
+DMSLDR   ASSEMBLE H1  F    80   1983    200  12/12/78    8:29
+DMSLDR   UPDATES  H1  F    80     30      3  12/01/26   13:40
+DMSLDR   UPDLOG   H1  F    97    273     34  12/01/26   13:40
+DMSLDR   AUXHRC   K1  F    80      2      1  07/03/08   15:49
+DMSLDR   HRC006DS K1  F    80     11      2  02/10/06    5:45
+
+DMSLDR   HRC309DS K1  F    80     43      5  11/02/08   21:48
+DMSLDR   TEXT     K1  F    80    148     15  06/04/10   11:13
+Ready; T=0.01/0.02 14:33:01
+
+>> listfile DMSDSK * * (date
+Filename Filetype Fm  Format    Recs Blocks     Date    Time
+DMSDSK   AUXR60   E1  F    80      1      2  01/22/80    1:22
+DMSDSK   R10475DS E1  F    80      3      2  01/22/80    1:22
+DMSDSK   TEXT     E1  F    80     58      7  01/27/02   21:41
+DMSDSK   ASSEMBLE H1  F    80    737     75  12/12/78    8:24
+DMSDSK   UPDATES  H1  F    80      2      1  12/01/26   13:41
+DMSDSK   UPDLOG   H1  F    97      6      1  12/01/26   13:41
+DMSDSK   TEXT     K1  F    80     59      6  03/11/18   19:24
+Ready; T=0.01/0.01 14:33:03
+
+>> query disk
+Label  CUU M  Stat  Cyl Type Blksize   Files  Blks Used-(%) Blks Left  Blk Total
+MNT191 191 A   R/W   30 3350  800         49        401-02      16699      17100
+MNT5E5 5E5 B/B R/O   30 3350  800         11        119-01      16981      17100
+MNT193 193 E   R/W   35 3350  800        615       2970-15      16980      19950
+MNT194 194 F   R/W   35 3350  800        245      10719-54       9231      19950
+MNT294 294 G   R/W   35 3350  800       1594       6177-31      13773      19950
+MNT393 393 H   R/W   85 3350  800        313      16645-34      31805      48450
+MNT394 394 I   R/W  110 3350  800        384      23381-37      39319      62700
+MNT191 291 J   R/W   35 3350  800         27        258-01      19692      19950
+MNT093 093 K   R/W   40 3350  800        681      12494-55      10306      22800
+MNT094 094 L   R/W   40 3350  800        827      15521-68       7279      22800
+CMSDSK 190 S   R/O   59 3350  800        172      19537-58      14093      33630
+MNT29D 19D U/S R/O   30 3350  800        407       6242-37      10858      17100
+MNT19E 19E Y/S R/O   70 3350  800        710      28263-71      11637      39900
+Ready; T=0.01/0.01 14:33:06
+
+>> query search
+MNT191  191  A    R/W
+MNT5E5  5E5  B    R/O
+MNT193  193  E    R/W
+MNT194  194  F    R/W
+MNT294  294  G    R/W
+MNT393  393  H    R/W
+MNT394  394  I    R/W
+MNT191  291  J    R/W
+MNT093  093  K    R/W
+MNT094  094  L    R/W
+CMSDSK  190  S    R/O
+MNT29D  19D  U/S  R/O
+MNT19E  19E  Y/S  R/O
+Ready; T=0.01/0.01 14:33:08
+
+>> query user
+005 USERS, 000 DIALED
+Ready; T=0.01/0.01 14:33:11
+
+>> query cmslevel
+VM/370 CMS Community Edition Version 1 Release 1.2
+Ready; T=0.01/0.01 14:33:14

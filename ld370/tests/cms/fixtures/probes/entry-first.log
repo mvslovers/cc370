@@ -1,0 +1,51 @@
+>> erase E1 text a
+File 'E1 TEXT A' not found.
+Ready(00028); T=0.01/0.01 13:59:35
+
+>> erase E2 text a
+File 'E2 TEXT A' not found.
+Ready(00028); T=0.01/0.01 13:59:38
+
+>> erase E3 text a
+File 'E3 TEXT A' not found.
+Ready(00028); T=0.01/0.01 13:59:41
+
+>> readcard E1 text a
+Ready; T=0.01/0.01 13:59:47
+
+>> readcard E2 text a
+Ready; T=0.01/0.01 13:59:53
+
+>> readcard E3 text a
+Ready; T=0.01/0.01 13:59:59
+
+>> load e1 e2 e3 (clear map
+Ready; T=0.01/0.03 14:00:01
+
+>> type load map a
+
+ E1       SD 020000
+ E2       SD 020008
+ E3       SD 020010
+
+Ready; T=0.01/0.01 14:00:04
+
+>> start
+Execution begins...
+Ready(00001); T=0.01/0.01 14:00:07
+
+>> start *
+Execution begins...
+Ready(00001); T=0.01/0.01 14:00:09
+
+>> start e2
+Execution begins...
+Ready(00002); T=0.01/0.01 14:00:12
+
+>> start e3
+Execution begins...
+Ready(00003); T=0.01/0.01 14:00:15
+
+>> modmap e1
+FILE E1 MODULE NOT FOUND.
+Ready(00028); T=0.01/0.01 14:00:17

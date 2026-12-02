@@ -69,7 +69,7 @@ case_ () {
     fi
     [ "$link" = 1 ] || { echo "$name: OK (emits $got)"; return; }
 
-    if ! "$AS370" -I "$SYSROOT/macros" -o "$WORK/$name.o" "$WORK/$name.s" >"$WORK/asm" 2>&1; then
+    if ! "$AS370" -I "$ROOT/macros/mvs" -I "$SYSROOT/macros" -o "$WORK/$name.o" "$WORK/$name.s" >"$WORK/asm" 2>&1; then
         echo "$name: FAIL (as370)"; sed 's/^/    /' "$WORK/asm" | head -5; fail=1; return
     fi
     # Entry at the probe itself: no startup object, so the only thing the

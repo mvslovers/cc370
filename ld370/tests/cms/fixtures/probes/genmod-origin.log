@@ -1,0 +1,35 @@
+>> erase ADMAIN text a
+Ready; T=0.01/0.01 14:21:23
+
+>> erase ADSUB text a
+Ready; T=0.01/0.01 14:21:26
+
+>> readcard ADMAIN text a
+Ready; T=0.01/0.01 14:21:32
+
+>> readcard ADSUB text a
+Ready; T=0.01/0.01 14:21:38
+
+>> erase H0 module a
+File 'H0 MODULE A' not found.
+Ready(00028); T=0.01/0.01 14:21:40
+
+>> load admain adsub (clear map origin 30000
+Ready; T=0.01/0.01 14:21:43
+
+>> genmod H0
+Ready; T=0.01/0.01 14:21:46
+
+>> listfile H0 module a (fo
+Filename Filetype Fm  Format
+H0       MODULE   A1  V   100
+Ready; T=0.01/0.01 14:21:48
+
+>> cp spool pun class p
+Ready; T=0.01/0.01 14:21:52
+
+>> disk dump H0 module a
+Ready; T=0.01/0.01 14:21:55
+
+>> cp close pun
+Ready; T=0.01/0.01 14:21:57
