@@ -67,15 +67,26 @@ Boston, MA 02111-1307, USA.  */
 #undef  LINK_GCC_C_SEQUENCE_SPEC
 #define LINK_GCC_C_SEQUENCE_SPEC "%G %{!mcms:%L %G}"
 #undef  LINK_SPEC
+/* -mcms has no xmit/iebcopy wrapper (ld370 --cms-module writes a CMS MODULE, and
+   -Wl,-vmarc a VMARC beside it), so a request for one is refused rather than
+   dropped.  Not a link (-c, -S, -E): nothing to refuse.  %e runs to the
+   newline.  The driver runs a command as soon as the spec reaches the next one,
+   so the refusal sits in the first spec of each kind of input: CC1_SPEC (a C
+   source or .S, ahead of cc1/cpp), ASM_SPEC (a .s, ahead of as370) and
+   LINK_SPEC (objects only, ahead of ld370).  */
+#define CMS_NO_TRANSPORT_SPEC "%{!c:%{!S:%{!E:%{flinker-output=xmit|flinker-output=iebcopy:%e-mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc to write a VMARC transport file\n}}}}"
 /* -flinker-output=TYPE picks the MVS transport wrapper ld370 ALSO emits beside the
    load-module member: xmit (TSO TRANSMIT/NETDATA) -> OUT.xmit, iebcopy (unloaded
    PDS) -> OUT.iebcopy.  Default (no flag) = just the member. */
-#define LINK_SPEC "%{!mcms:--entry @@CRT0 %{flinker-output=xmit:-xmit} %{flinker-output=iebcopy:-iebcopy}} %{mcms:--cms-module}"
+#define LINK_SPEC "%{!mcms:--entry @@CRT0 %{flinker-output=xmit:-xmit} %{flinker-output=iebcopy:-iebcopy}} %{mcms:" CMS_NO_TRANSPORT_SPEC "--cms-module}"
+
+#undef  CC1_SPEC
+#define CC1_SPEC "%{mcms:" CMS_NO_TRANSPORT_SPEC "}"
 
 /* -mcms (#973): as370 assembles for CMS, and the CMS macro directories it
    searches (#974) must exist; the driver says so before it runs as370.  */
 #undef  ASM_SPEC
-#define ASM_SPEC "%{mcms:-mcms %:cms-require(../macros/cms%s macros/cms) %:cms-require(../maclib370/cms/macros%s maclib370/cms/macros)}"
+#define ASM_SPEC "%{mcms:" CMS_NO_TRANSPORT_SPEC "-mcms %:cms-require(../macros/cms%s macros/cms) %:cms-require(../maclib370/cms/macros%s maclib370/cms/macros)}"
 
 /* Specify that we're using macro prolog/epilog.  */
 

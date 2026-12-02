@@ -135,9 +135,11 @@ F<libc.a> and no C startup. The companion library comes from
 F<I<sysroot>/cms/lib/libcc370rt.a>, by path. The C library is not linked
 for you: name GCCLIB's F<GCCLIB.txtlib> on the command line, after your objects.
 
-B<-flinker-output=xmit> and B<-flinker-output=iebcopy> have no effect under
-B<-mcms>: no transport file is written and no message says so. Use
-B<-Wl,-vmarc> (B<ld370(1)>). B<-print-libgcc-file-name> names the CMS runtime library under B<-mcms>, but
+B<-flinker-output=xmit> and B<-flinker-output=iebcopy> are refused under
+B<-mcms> when the command links: the driver prints a message naming both
+options, runs no tool and ends with return code 1. Use B<-Wl,-vmarc>
+(B<ld370(1)>) for the transport file. B<-c>, B<-S> and B<-E> do not refuse.
+B<-print-libgcc-file-name> names the CMS runtime library under B<-mcms>, but
 B<-print-file-name=libcc370rt.a> still names the MVS one.
 
 B<Return codes.> L<as370(1)> return code 8 is an error under B<-mcms> (as it

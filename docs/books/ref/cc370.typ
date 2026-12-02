@@ -117,7 +117,8 @@ them.
     the load module member: #cmd("xmit") a TSO TRANSMIT file,
     #cmd("iebcopy") an IEBCOPY unloaded data set. See @cc370-output. Any
     other #var("type") is an error, on every command, also one that does not
-    link.],
+    link. Under #cmd("-mcms") both types are refused on a command that
+    links.],
   [#cmd("-O")#var("level")], [selects the optimization level\; see
     @cc370-opt.],
   [#cmd("-std=")#var("standard")], [selects the C dialect\; see
@@ -748,9 +749,16 @@ after your objects\; ld370 reads it as a library. To write the module as a
 into the module, pass #cmd("-Wl,-vmarc"): ld370 writes the file
 #var("out")#cmd(".vmarc") beside the module.
 
-#cmd("-flinker-output=xmit") and #cmd("-flinker-output=iebcopy") have no
-effect under #cmd("-mcms"). No transport file is written, and no message
-says so. #cmd("-print-libgcc-file-name") names #cmd("cms/lib/libcc370rt.a") under
+#cmd("-flinker-output=xmit") and #cmd("-flinker-output=iebcopy") are refused
+under #cmd("-mcms"), for a command that links, before any tool runs. cc370 ends
+with return code 1 and writes no file:
+
+```
+cc370: -mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc to write a VMARC transport file
+```
+
+#cmd("-c"), #cmd("-S") and #cmd("-E") write no module, so they do not refuse.
+#cmd("-print-libgcc-file-name") names #cmd("cms/lib/libcc370rt.a") under
 #cmd("-mcms"), but #cmd("-print-file-name=libcc370rt.a") still names the
 library for MVS.
 

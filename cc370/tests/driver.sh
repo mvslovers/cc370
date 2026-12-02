@@ -209,4 +209,22 @@ if [ $rc -ne 0 ] && grep -q 'cc370: -mcms needs cms/lib/libcc370rt.a, and the sy
     ok "cms-link-norunt: a missing CMS runtime is named, rc $rc"
 else bad "cms-link-norunt: rc $rc: $(head -1 "$WORK/d")"; fi
 
+# -flinker-output=xmit|iebcopy has no meaning under -mcms: refused before any
+# tool runs, naming both options and -Wl,-vmarc, instead of dropped silently
+for t in xmit iebcopy; do
+    rm -f "$WORK/cx" "$WORK/cx.$t"
+    "$CC" -mcms -v -flinker-output=$t "$WORK/a.c" "$WORK/stk.o" -o "$WORK/cx" >"$WORK/d" 2>&1; rc=$?
+    if [ $rc -eq 1 ] && grep -q -- 'cc370: -mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc' "$WORK/d" \
+       && ! grep -q -e '/cc1 ' -e '/as ' -e '/ld ' "$WORK/d" && [ ! -e "$WORK/cx" ] && [ ! -e "$WORK/cx.$t" ]; then
+        ok "cms-flo-$t: refused before any tool, rc $rc, no file"
+    else bad "cms-flo-$t: rc $rc: $(grep -v '^Using\|^Target\|^Configured\|^Thread\|^gcc version\|^Reading' "$WORK/d" | head -2)"; fi
+done
+"$CC" -mcms -flinker-output=xmit "$WORK/a.o" "$WORK/stk.o" -o "$WORK/cx" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -eq 1 ] && grep -q -- '-Wl,-vmarc' "$WORK/d" && [ ! -e "$WORK/cx" ]; then
+    ok "cms-flo-link: refused on a link of objects alone, rc $rc"
+else bad "cms-flo-link: rc $rc: $(head -1 "$WORK/d")"; fi
+"$CC" -mcms -flinker-output=xmit -c "$WORK/a.c" -o "$WORK/cx.o" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -eq 0 ] && [ -s "$WORK/cx.o" ]; then ok "cms-flo-c: -c writes no module, so nothing to refuse"
+else bad "cms-flo-c: rc $rc: $(head -1 "$WORK/d")"; fi
+
 exit $fail
