@@ -16,14 +16,15 @@ observations and open questions only.
 
 ## 0. How the runs were made, and how to read the excerpts
 
-**System.** VM/370 Community Edition V1R1.2 (`q cmslevel` prints
+**System.** VM/370 Community Edition, CMS V1 R1.2 (`q cmslevel` prints
 `VM/370 CMS Community Edition Version 1 Release 1.2`; the logon banner reads
-`VM Community Edition V1 R1.2`). It was run under Hercules in a throw-away
+`VM Community Edition V1 R1.2`). Where this document says "CMS" without a
+level, it means this one. It was run under Hercules in a throw-away
 container made from the public image `rosspatterson/vm370`, tag `1.6.12`, and
 removed afterwards. All runs in sections 1 to 8 are from one day (2026-12-01).
 The user is `MAINTC`, a CMS user with a 50-cylinder 3350 minidisk at 191
-(filemode A, read/write). The image was used as it came; nothing on the system minidisks was
-changed.
+(filemode A, read/write). The image was used as it came; nothing on the
+system minidisks was changed.
 
 **Excerpts.** Every code block labelled *Run* is a trimmed copy of the
 console log.
@@ -262,9 +263,9 @@ What the run shows:
   found.
 - Return codes are visible in the ready message: `Ready(00028);` after a failed
   `state`, `Ready(00036);` after a write to a read-only or not-accessed disk.
-- A disk can be accessed under a second letter at the same time (`19D ALSO = U-DISK`,
-  then also `V-DISK`), and the one physical disk then shows up once per letter
-  in `q search`.
+- A disk can be accessed under a second letter at the same time
+  (`19D ALSO = U-DISK`, then also `V-DISK`), and the one physical disk then
+  shows up once per letter in `q search`.
 - `PROFILE EXEC` on the A disk is CMS's logon exit: its lines `CP SPOOL CONSOLE
   * START` and `ACCESS 19C T` ran before the first prompt. A second file on the
   A disk, `PROFILE EE`, holds `FTDEFAULTS ASSEMBLE F 80 M 72`-style lines
@@ -289,6 +290,10 @@ message it prints is `ASSEMBLER (XF) DONE`. The assembler is of the IFOX family:
 the system disk holds `IFOX00` to `IFOX62` modules, which `ASSEMBLE` runs; the
 listing pages are stamped `ASM 0201`, and the `END` card of the deck carries
 `15741SC103` and `0201` in its identification columns.
+
+The listing excerpt in the run below is the listing of our own test program,
+`hello.assemble`, and the lines of the `WRTERM` expansion in it come from the
+VM/370 macros, which are public domain.
 
 *Run*
 
@@ -353,8 +358,8 @@ address constants are the two relocation entries in the listing (`08` at `2D`,
 
 **The TEXT file is an OS/360 object deck.** To check, the `TEXT` file was
 fetched to the host (section 8, `punch`, with the emulated punch set to write
-raw bytes) and compared with the deck `as370` makes from the same program.
-`as370` has no CMS macro library, so the program was written out from the
+raw bytes, as the procedure there describes) and compared with the deck
+`as370` makes from the same program. `as370` has no CMS macro library, so the program was written out from the
 object code above:
 [`hellox.assemble`](measurements/tools/cms/hellox.assemble) has the same
 statements with the three macro calls replaced by the instructions the listing
@@ -647,7 +652,8 @@ X'20000'. `START` runs it. `genmod hello` writes the storage image as
 `HELLO MODULE A`; typing `hello` then loads and runs that image. A MODULE is
 **not relocatable**: it is generated at the address it was loaded at and begins
 execution there. Without `origin` that is X'20000'; section 7 loads a caller
-with `origin 30000` and generates it with `genmod` from that address (UG p. 242).
+with `origin 30000` and generates it with `genmod` from that address
+(UG p. 242).
 
 *Run: Hello World as a MODULE, including the load map.*
 
@@ -707,8 +713,8 @@ What the run shows:
   `FILEDEF MODULE S2`, `LISTFILE MODULE S2` and many more. Many CMS commands are
   MODULE files on the system disk.
 
-*Manual:* CMR `LOAD` pp. 120-128, `INCLUDE` p. 106, `START` p. 175, `GENMOD` p. 101,
-`LOADMOD` p. 129; UG pp. 239-243.
+*Manual:* CMR `LOAD` pp. 120-128, `INCLUDE` p. 106, `START` p. 175,
+`GENMOD` p. 101, `LOADMOD` p. 129; UG pp. 239-243.
 
 ## 6. FILEDEF
 
@@ -882,8 +888,8 @@ Ready(00028);
 
 What the run shows:
 
-- **R1** points to the PLIST of 8-byte tokens ending in `X'FF'`. `DEFGHIJKLMNOPQ`
-  arrived as `DEFGHIJK`, and the tokens are upper case.
+- **R1** points to the PLIST of 8-byte tokens ending in `X'FF'`.
+  `DEFGHIJKLMNOPQ` arrived as `DEFGHIJK`, and the tokens are upper case.
 - **R0** points to a second structure, the **EPLIST**. Reading the four words
   back, **W0** is the address of the command name, **W1** the start and **W2**
   the end of the argument text, and **W3** is zero. In the first run W2-W1 =
@@ -893,9 +899,9 @@ What the run shows:
   described in the manuals available for this work.
 - In the second run the program built both lists itself and CMS ran `PLSHOW`
   with them, so the EPLIST layout above is the one the callee reads.
-- `ERASE FDEMO COPY A` through `SVC 202` returned normally; the same call again
-  found the file gone and took the **error return**, with R15 = 28, the same code
-  `state` gave in section 2. The probe passes R15 on, and CMS printed
+- `ERASE FDEMO COPY A` through `SVC 202` returned normally; the same call
+  again found the file gone and took the **error return**, with R15 = 28, the
+  same code `state` gave in section 2. The probe passes R15 on, and CMS printed
   `Ready(00028);`.
 - The calling program is loaded with `origin 30000`. The called module
   (`PLSHOW`) is a MODULE that starts at X'20000', and a caller loaded at the
@@ -1017,12 +1023,62 @@ The file then arrived on the host as a text file: a separator page (location,
 user id, origin, distribution code, spool file name, creation date, spool file
 id and record count, with the user id in large block letters), a form feed, the
 `FILE:` heading and the listing. `SEP` in the `q` reply says separators are on.
-The punch behaved the same way: `cp start d class a` was needed from the
-operator, and the emulated punch has to be set to write raw bytes. A punch that
+The punch behaved the same way: the operator had to start it for the spool
+class of the file (`cp start d class a` in the first run, class P in the run
+below), and the emulated punch has to be set to write raw bytes. A punch that
 converts to ASCII destroys binary cards. The raw punch file for `HELLO TEXT`
 (`punch hello text a (noheader`) was 13 cards: four banner cards, a `USERID`
 card, the 7 cards of the deck, and a blank card; the 7 cards are the 560 bytes
 compared in section 3.
+
+*Run: a binary file from the guest to the host through the punch.* The punch
+00D is a Hercules device with a file behind it, and the image sets that file up
+to write ASCII text. For binary cards the device is bound to a new file with
+`EBCDIC`, again by `devinit` at the Hercules console. The procedure has five
+steps. Each capture gets a fresh file name; the name is relative to the working
+directory of the emulator in the container.
+
+1. As `OPERATOR`, start the punch for one spool class: `cp start d class p`.
+   After the IPL the punch is drained, with class P as its class.
+2. At the Hercules console, bind the punch to the capture file:
+   `devinit 00d io/hello.ebc ebcdic`.
+3. In the guest, spool the punch to the same class, punch the file, and close
+   the spool file: `cp spool pun class p`, `punch hello text a (noheader`,
+   `cp close pun`.
+4. At the Hercules console, bind the punch to another file:
+   `devinit 00d io/null.ebc ebcdic`. This ends the capture; nothing more is
+   written to the capture file.
+5. Copy the capture file out of the container (`docker cp`).
+
+```text
+> devinit 00d io/hello.ebc ebcdic
+HHCPN098I Device 0:000D initialized
+> cp spool pun class p
+> cp q 00d
+PUN  00D CL P  NOCONT NOHOLD COPY 01    READY
+00D FOR MAINTC   DIST MAINTC
+> punch hello text a (noheader
+> cp close pun
+> devinit 00d io/null.ebc ebcdic
+HHCPN098I Device 0:000D initialized
+```
+
+The first and the last command were typed at the Hercules console, the others
+at the guest's console. The capture file `io/hello.ebc` had 1040 bytes, 13
+cards of 80 bytes: four banner cards that carry the user id, the `USERID`
+card with the spool class and the file name, the `ESD`, four `TXT`, `RLD` and
+`END` cards of the `HELLO` deck, and a blank card. The cards are EBCDIC: the
+`ESD` card starts with `X'02C5E2C4'`. Further captures taken in the same way
+had the same size. In the first two the file already had all 1040 bytes before
+the second `devinit`; whether a longer deck needs that step to be complete on
+the host was not measured. The step stays in the procedure because it ends the
+capture.
+
+Two ways to get nothing useful were run. With the file spooled to class A while
+the punch was started for class P, the guest's `q pun all` kept listing the
+file (`HELLO TEXT`, 7 records) and no capture file was written. With the device
+bound by `devinit 00d io/asc.txt ascii`, the same file came out as 893 bytes
+of text, not as cards.
 
 *Run: a file from the host through the reader.* The reader (00C) is a socket
 device. As the image configures it (`SOCKDEV ASCII`) it takes ASCII text,
@@ -1064,12 +1120,12 @@ carry a binary deck. The option list of the device can be changed while the
 guest runs: `devinit` is a command of the Hercules console, not of CP, and
 here it binds the same device 000C again, with `EBCDIC` instead of `ASCII`. It
 is not a second reader and `hercules.conf` is not changed. The reader had been
-started before, as `OPERATOR` (`start c`; section 10 writes `start 00C`). The deck was made
-on the host: `hello.o`, from a C `hello` through `cc370 -mcms` and `as370`,
-640 bytes, 8 cards. In front of it went one `USERID` card for `MAINTC`, written
-in EBCDIC and padded with blanks to 80 bytes, because nothing is translated
-any more. There is no `:READ` card. The host side of the pipe ran inside the
-container, as above, and sent the cards in one connection:
+started before, as `OPERATOR` (`start c`; section 10 writes `start 00C`). The
+deck was made on the host: `hello.o`, from a C `hello` through `cc370 -mcms`
+and `as370`, 640 bytes, 8 cards. In front of it went one `USERID` card for
+`MAINTC`, written in EBCDIC and padded with blanks to 80 bytes, because
+nothing is translated any more. There is no `:READ` card. The host side of the
+pipe ran inside the container, as above, and sent the cards in one connection:
 
 ```text
 > devinit 00c localhost:3505 sockdev ebcdic eof
@@ -1219,8 +1275,8 @@ available.)
 | M6 (`log-m6`) | same Hyperion | both | Socket numbers are global to the emulator and survive LOGOFF, see finding 3 |
 
 The Hyperion banner of M2 to M6 reads
-`Hercules version 4.10.0.11783-SDL-DEV-ga7423980`. After the start, `facility query` reports
-both facilities as `Disabled for S/370`.
+`Hercules version 4.10.0.11783-SDL-DEV-ga7423980`. After the start,
+`facility query` reports both facilities as `Disabled for S/370`.
 
 The facility messages in M3 and M4 show the switch (M4):
 
@@ -1410,10 +1466,10 @@ What libc370 sees under CP that it does not see under MVS.
    (X'800000') untouched. The host shows a page-translation exception 0011
    at `INST=75006000` on `V:00800000` with `GR00=00000001 GR01=00000090`,
    so 0x90 bytes were still to copy: the instruction was interrupted after
-   the first segment and restarted. The data at +256 (`ED EE EF F0 ... FA 00 01`) and at +384
-   (`72 73 74 ...`) are correct, and R4 is 0x190 (400). This holds for this
-   build only. With libc370's cap of 256 bytes per call the restart does
-   not matter in practice.
+   the first segment and restarted. The data at +256
+   (`ED EE EF F0 ... FA 00 01`) and at +384 (`72 73 74 ...`) are correct,
+   and R4 is 0x190 (400). This holds for this build only. With libc370's
+   cap of 256 bytes per call the restart does not matter in practice.
 5. **Polling.** R4=-2 means "wait, try again". The probe waits in a busy
    loop on STCK. `STIMER` or `WAIT` on CMS was not tested. A real HTTPD has
    to settle this so that it does not burn the guest's CPU and CP's
@@ -1683,9 +1739,10 @@ is a network action and belongs to `mbt run`.
   (`vm370-target`), as `mvsce-target` does not belong to mbt. So does
   `hercules.conf`.
 - **Console scraping is fragile.** Lines can wrap (the 3215 writes 130
-  characters, a figure of the sketch, not measured), and Hercules messages (`HHC...`) mix with guest lines. The
-  helper does not filter `HHC` lines away but marks them with `#`. Test
-  patterns must be chosen to hit program output.
+  characters, a figure of the sketch, not measured), and Hercules messages
+  (`HHC...`) mix with guest lines. The helper does not filter `HHC` lines
+  away but marks them with `#`. Test patterns must be chosen to hit program
+  output.
 
 ### What does not work without a change in mbt
 
@@ -1791,5 +1848,7 @@ Observations from sections 1 to 8 only. No design decisions.
 7. Search order for a duplicate name across A, S and the `/S` extension disks
    was seen only in `listfile` output, not by running a `LOAD` or `ASSEMBLE`
    against a deliberately duplicated name.
-8. Licence and provenance of the CMS macro libraries. This document does not
-   assess them and quotes nothing from the macros.
+8. Provenance of the CMS macro libraries. Section 3 states that the VM/370
+   macros are public domain and quotes the listing lines of one macro, `WRTERM`,
+   from the listing of our test program. This document does not trace where
+   each macro in `CMSLIB` and `OSMACRO` came from.
