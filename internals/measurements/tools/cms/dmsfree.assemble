@@ -1,0 +1,49 @@
+DMSFREE  TITLE 'GET AND RETURN FREE STORAGE WITH DMSFREE AND DMSFRET'
+DMSFREE  CSECT
+         USING DMSFREE,12
+         SAVE  (14,12),,*
+         LR    12,15
+         LA    2,SAVEA
+         ST    13,4(,2)
+         ST    2,8(,13)
+         LR    13,2
+*
+         DMSFREE DWORDS=4,ERR=NOSTOR     R1 = ADDRESS OF 32 BYTES
+         LR    4,1
+         MVC   0(32,4),TEXT
+         MVC   BUF,0(4)
+         LR    5,4                  SHOW THE ADDRESS WE GOT
+         LA    6,LINE0+9
+         BAL   11,HEXOUT
+         WRTERM LINE0,LINE0L
+         WRTERM BUF,L'BUF
+         LR    1,4
+         DMSFRET DWORDS=4,LOC=(1)
+         WRTERM OKMSG,OKMSGL
+         SR    15,15
+         B     EXIT
+NOSTOR   WRTERM NOMSG,NOMSGL
+         LA    15,104
+EXIT     L     13,4(,13)
+         RETURN (14,12),RC=(15)
+*
+HEXOUT   ST    5,WORD
+         UNPK  HEXWK(9),WORD(5)
+         TR    HEXWK(8),HEXTAB-240
+         MVC   0(8,6),HEXWK
+         BR    11
+*
+SAVEA    DC    18F'0'
+WORD     DS    F
+HEXWK    DS    CL9
+HEXTAB   DC    C'0123456789ABCDEF'
+LINE0    DC    C'BLOCK AT XXXXXXXX'
+LINE0L   EQU   *-LINE0
+TEXT     DC    CL32'COPIED INTO A DMSFREE BLOCK'
+BUF      DS    CL32
+OKMSG    DC    C'DMSFRET RETURNED THE BLOCK'
+OKMSGL   EQU   *-OKMSG
+NOMSG    DC    C'DMSFREE FOUND NO STORAGE'
+NOMSGL   EQU   *-NOMSG
+         LTORG
+         END

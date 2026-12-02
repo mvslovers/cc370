@@ -23,7 +23,7 @@ step — no IFOX00, no IEWL, no IEBCOPY, no JCL round-trip.
 | **ld370** | object decks → MVS load module (replaces IEWL) + automatic library call + `-iebcopy`/`-xmit` host→MVS transport | `ld370/src/ld370.c` |
 | **ar370** | object decks → `.a` archive with an ESD symbol index | `ar370/src/ar370.c` |
 | **file370** | read-only inspector — identify + analyze any of the formats above (`file`/`objdump` for the toolchain) | `file370/src/file370.c` |
-| **xmit370** | host directory → TSO TRANSMIT file holding a source PDS (samplib, JCL, macros); also lists + extracts XMIT files | `xmit370/src/xmit370.c` |
+| **xmit370** | host directory → TSO TRANSMIT file holding a source PDS (samplib, JCL, macros) or an object library with aliases; also lists + extracts XMIT files | `xmit370/src/xmit370.c` |
 
 `cc370` is the single front-end; `as370`/`ld370`/`ar370` are ordinary binaries it
 drives (and which you can also run standalone); `file370` is a standalone
@@ -194,7 +194,7 @@ as370/   src/ include/ tests/   as370 — host-native MVS assembler  (as370/READ
 ld370/   src/ tests/            ld370 — host-native linker (replaces IEWL)
 ar370/   src/                   ar370 — .a archiver (ld370 autocalls against it)
 file370/ src/                   file370 — format inspector (file/objdump for the formats above)
-xmit370/ src/ tests/            xmit370 — TSO TRANSMIT for source PDSes (samplib, JCL, macros)
+xmit370/ src/ tests/            xmit370 — TSO TRANSMIT for source and object PDSes
 common/  src/ include/          format primitives shared by the tools (CP037, CKD, NETDATA)
 internals/                      maintainer notes: formats, measurements, roadmap, releasing
 Makefile                        make (whole toolchain) / make tools / make compiler
@@ -217,6 +217,9 @@ brought in as v2.0 because the upstream PRs to linas went unanswered — so the
 compiler is developed against the ecosystem's own requirements from here on. The
 earlier GCC 3.2.3-based generation is the frozen `mvslovers/c2asm370` repo
 (**v1.x**), kept as a fallback for projects still on the old name.
+
+[`THIRD-PARTY.md`](THIRD-PARTY.md) lists every piece of third-party content in
+the tree: origin, licence, path.
 
 What this snapshot carries over stock GCC 3.4.6:
 

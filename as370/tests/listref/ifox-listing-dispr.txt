@@ -1,0 +1,81 @@
+                                               EXTERNAL SYMBOL DICTIONARY                                      PAGE    1
+SYMBOL   TYPE  ID   ADDR  LENGTH LDID                                                            ASM 0201 20.47 12/01/26
+T         SD  0001 000000 000064
+                                                                                                               PAGE    2
+  LOC  OBJECT CODE    ADDR1 ADDR2  STMT   SOURCE STATEMENT                                       ASM 0201 20.47 12/01/26
+                                      1 * cc370#959: an absolute displacement outside 0..4095 (IFO208)
+                                      2 * Valid controls (4095) sit between the cases; nothing stores.
+000000                                3 T        CSECT
+                            00000     4          USING *,15
+000000 4120 0FFF      00FFF           5          LA    2,4095
+000004 0000 0000      01000           6          LA    2,4096
+         *** ERROR ***
+000008 0000 0000     FFFFFF           7          LA    2,-1
+         *** ERROR ***
+00000C 4123 0FFF      00FFF           8          LA    2,4095(3)
+000010 0000 0000     FFFFFF           9          LA    2,-1(3)
+         *** ERROR ***
+000014 0000 0000      01000          10          LA    2,4096(0,3)
+         *** ERROR ***
+000018 0000 0000      01000          11          L     2,4096(3)
+         *** ERROR ***
+00001C 0000 0000      01000          12          LM    2,3,4096(5)
+         *** ERROR ***
+000020 0000 0000     FFFFFF          13          LM    2,3,-1(5)
+         *** ERROR ***
+000024 8920 0FFF      00FFF          14          SLL   2,4095
+000028 0000 0000      01000          15          SLL   2,4096
+         *** ERROR ***
+00002C 0000 0000     FFFFFF          16          SLL   2,-1
+         *** ERROR ***
+000030 9500 5FFF      00FFF          17          CLI   4095(5),0
+000034 0000 0000      01000          18          CLI   4096(5),0
+         *** ERROR ***
+000038 0000 0000     FFFFFF          19          CLI   -1,0
+         *** ERROR ***
+00003C 0000 0000      01000          20          TS    4096(5)
+         *** ERROR ***
+000040 D501 5FFF 5000 00FFF 00000    21          CLC   4095(2,5),0(5)
+000046 0000 0000 0000 01000 00000    22          CLC   4096(2,5),0(5)
+         *** ERROR ***
+00004C 0000 0000 0000 00000FFFFFF    23          CLC   0(2,5),-1(5)
+         *** ERROR ***
+000052 4120 F060      00060          24          LA    2,W
+                            01000    25          USING 4096,9
+000056 4120 9388      01388          26          LA    2,5000
+00005A 0000 0000     FFFFFF          27          LA    2,-1
+         *** ERROR ***
+000060                               28 W        DS    F
+                                     29          END
+                                                  CROSS-REFERENCE                                              PAGE    3
+SYMBOL    LEN   VALUE   DEFN    REFERENCES                                                       ASM 0201 20.47 12/01/26
+T        00001 00000000 00003
+W        00004 00000060 00028  00024
+                                                  ASSEMBLER DIAGNOSTICS AND STATISTICS                         PAGE    4
+STMT  ERROR CODE   MESSAGE                                                                       ASM 0201 20.47 12/01/26
+    6  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+    7  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+    9  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   10  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   11  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   12  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   13  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   15  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   16  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   18  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   19  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   20  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   22  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   23  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+   27  IFO208      DISPLACEMENT GREATER THAN X'FFF'
+NUMBER OF STATEMENTS FLAGGED IN THIS ASSEMBLY =    15
+HIGHEST SEVERITY WAS    8
+OPTIONS FOR THIS ASSEMBLY
+  ALIGN, ALOGIC, BUFSIZE(STD), DECK, ESD, FLAG(0), LINECOUNT(55), LIST, NOMCALL, YFLAG, WORKSIZE(2097152)
+  NOMLOGIC, NONUMBER, NOOBJECT, RENT, RLD, NOSTMT, NOLIBMAC, NOTERMINAL, NOTEST, XREF
+  SYSPARM()
+WORK FILE BUFFER SIZE/NUMBER =32758/ 1
+TOTAL RECORDS READ FROM SYSTEM INPUT         29
+TOTAL RECORDS READ FROM SYSTEM LIBRARY        0
+TOTAL RECORDS PUNCHED                         4
+TOTAL RECORDS PRINTED                        81

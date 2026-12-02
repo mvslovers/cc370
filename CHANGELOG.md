@@ -20,7 +20,50 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Added
+- **`xmit370`: object libraries and aliases** (#954). `xmit370 create
+  --binary` takes every file as raw fixed-length records, without translation
+  — the shape of a library of object decks for the linkage editor's `SYSLIB`;
+  ISPF statistics default to off there. `--alias ALIAS=MEMBER` adds an alias
+  entry, and `--esd-aliases` makes every SD and LD name in a deck an alias of
+  its member, which is how the linkage editor's automatic call finds a routine
+  by an entry name. When names collide, an `--alias` beats an entry name, an
+  entry name that is already a member's name makes no alias, and an entry two
+  members define is an error until an `--alias` chooses. `extract --binary`
+  writes members back byte for byte.
+
+### Changed
+- **`xmit370 list` and `extract` recognise alias entries** in any
+  transmission, load libraries included (#954). `list` shows an alias as
+  `alias of MEMBER` instead of decoding its user data as ISPF statistics, and
+  `extract` no longer writes a second copy of a member under each alias name. Verified on MVS 3.8j: libraries received with `RECEIVE`, and the
+  linkage editor resolved calls through aliases alone.
+
 ### Fixed
+- **`cc370`: a `short` result is compared as a `short`** (#960). The code
+  generator keeps a `short` in a 32-bit register sign-extended and compares
+  the whole register, but an addition, subtraction, negation, absolute value or
+  decrement left the untruncated 32-bit result there, so
+  `(short)(a + b) < 0` for `a = b = 20000` (a sum of -25536 as a `short`)
+  came out false, at `-O0` as well as `-O1`. Each of these now re-extends its
+  result (8 bytes more per operation; 11 places in the C library). Negation and
+  absolute value also no longer overwrite their input register.
+- **`as370`: a displacement outside 0 to 4095 is diagnosed** (#959). An
+  absolute displacement was cut to twelve bits without a word, so `LA 2,-1`
+  assembled to `4120 0FFF` and `LA 2,4096` to `4120 0000` at return code 0.
+  It is now IFO208 at severity 8 with the instruction written as zeros, as
+  IFOX00 does, in every instruction format with a storage operand, and the
+  listing shows the value in six digits as IFOX00 prints it. In the same
+  change, a `USING` whose base is a self-defining term (`USING 4096,9`) now
+  covers absolute operands: `LA 2,5000` under it assembled with base 0 and a
+  truncated displacement instead of `4120 9388`.
+- **`as370`: a source longer than 131,072 statements is no longer cut off**
+  (#955). The statement arrays had a fixed size and every store into them
+  stopped at the limit without a word, so the rest of the source was dropped:
+  symbols defined past the cut came out undefined, or, with none there, the
+  assembly ended at return code 0 with a truncated object. The limit is now
+  1,048,576 statements, and a source or macro expansion past it is return
+  code 16 with a message.
 - **`cc370`: a test of an integer sum or difference keeps its `LTR`** (#951).
   At `-O1` the compiler reused the condition code of `A`, `S`, `LCR` or `LPR`
   for a following sign or zero test and dropped the `LTR`. On fixed-point
