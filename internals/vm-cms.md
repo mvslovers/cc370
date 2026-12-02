@@ -1852,5 +1852,5 @@ Observations from sections 1 to 8 only. No design decisions.
    one macro, `WRTERM`, from the listing of our test program, and names the
    `CMSLIB` of the Community Edition image as the source. This document does
    not state the terms of the CMS macro libraries and does not trace where each
-   macro in `CMSLIB` and `OSMACRO` came from. The terms are settled in
+   macro in `CMSLIB` and `OSMACRO` came from. The terms are clarified in
    mvslovers/maclib370#10.
