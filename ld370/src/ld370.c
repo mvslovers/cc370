@@ -1747,7 +1747,7 @@ static void xmit_ftime(unsigned char e[16])
 
     ld_clock(&c, "INMFTIME");
     /* the unsigned modulo is what gcc can bound through the struct (-Wformat-overflow=2) */
-    sprintf(a, "%04u%02u%02u%02u%02u%02u00", (unsigned)c.yy % 10000u, (unsigned)c.mo % 100u,
+    snprintf(a, sizeof a, "%04u%02u%02u%02u%02u%02u00", (unsigned)c.yy % 10000u, (unsigned)c.mo % 100u,
             (unsigned)c.dd % 100u, (unsigned)c.hh % 100u, (unsigned)c.mi % 100u, (unsigned)c.ss % 100u);
     for (i = 0; i < 16; i++) e[i] = mvs_a2e(a[i]);
 }

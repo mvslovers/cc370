@@ -42,11 +42,13 @@ The next member follows at once, with its own head.
 
 The records written are the same bytes that `ld370 --cms-module` writes to the MODULE: the 2-byte length plus the record, as `cms_put_rec` writes it. The archive member is therefore the MODULE's own stream (the 80-byte header record, the image in records of at most 65535 bytes, the loader table record) between the 38-byte head and the end marker; `ld370` writes the same bytes to both files, so the two cannot drift apart. The record sizes are those of `internals/cms-module-format.md` (the image split at 65535, §7).
 
-**Record limits.** A record is 1 to 65535 bytes. 65535 is the largest length two bytes hold. The guest does not archive an empty record: `VMARC PACK` of a file with one ends with `Unexpected error during output. RC=6.` and writes no archive (`fixtures/vmarc/emptyrec.log`). A zero length would also be the end marker, so the format cannot hold one either. Both writers refuse it.
+**Record limits.** A record is 1 to 65535 bytes. 65535 is the largest length two bytes hold. The guest does not archive an empty record: `VMARC PACK` of a file with one ends with `Unexpected error during output. RC=6.` and writes no archive (`fixtures/vmarc/emptyrec.log`). A zero length would also be the end marker, so the format cannot hold one either. The archive writers (`ld370 -vmarc` and the model writer in `vmarc.py`) refuse it. The records `ld370` builds for a MODULE are never empty (header 80 bytes, image chunks, table), so the MODULE path has no such check.
 
 ## 4. The date
 
 The six date bytes carry the time stamp of the **guest file** that was packed (minute resolution, so the seconds are `00`; the `listfile` lines in the fixtures' logs show the same minute). `VMARC UNPACK` gives the file it creates that date again, not the time of the unpacking (`fixtures/vmarc/roundtrip-rc12.log`: the archive was read in at 09:04, the unpacked `RC12 MODULE` is listed at 8:59, the minute of the member). `ld370` has no file to take it from and stamps the time of the link: the host clock, or `LDDATE` (`YYDDD`) and `LDTIME` (`HHMMSS`) when they are set, the same two variables and resolution as the transmission date of `-xmit` and the IDR (`ld_clock` in `ld370/src/ld370.c`; the year has no century, 2000 is the epoch). With both pinned an archive is reproducible, and the tests pin them to the guest's time to compare byte for byte. A year after 1999 is stored as two digits, as the guest does (`26`).
+
+The seconds are the one field the guest's own archives never fill (they carry `00`). `ld370` writes the real seconds of its clock, so this was measured separately: an archive stamped `26/12/02 09:05:23` (`LDDATE=26336 LDTIME=090523`, `fixtures/vmarc/seconds-23.vmarc`) and one stamped with the host clock of the run (not kept, the clock is not reproducible) were both read in with `DISK LOAD`, listed by `VMARC LIST` and unpacked by `VMARC UNPACK` without a message other than the byte counts; the unpacked `MODULE` is listed at the minute of the member (`9:05` for the first), the module runs and ends with `Ready(00012);` (`fixtures/vmarc/roundtrip-seconds.log`). The guest takes the field and drops the seconds.
 
 ## 5. The methods and what the reader does with them
 
@@ -86,7 +88,7 @@ A CMS file name is 1 to 8 characters. The set `ld370` accepts, **measured on the
 
 For each of `rc12`, `admain` (two decks, an A- and a V-constant), `big` (4008-byte image) and `huge` (70008-byte image, the image record split at 65535) the archive that `ld370` writes is **byte-identical** to the one the guest's `VMARC PACK` writes from the MODULE that the guest's `LOAD` and `GENMOD` wrote (`ld370/tests/cms/run.sh`). Eight further guest archives (F files of 1, 3, 21 and 200 records, V files of 2 and 3 records and the two card boundaries) and one two-member archive are matched by the independent model writer in `vmarc.py`, which is not `ld370` code.
 
-On the guest the round trip was done for all four: `DISK LOAD` of the archive that `ld370` wrote, `VMARC UNPACK`, `listfile` shows `V`, the records and the blocks, the MODULE is identical to the one `ld370` wrote, and `rc12` run by name ends with `Ready(00012);` (`fixtures/vmarc/roundtrip-*.log`).
+On the guest the round trip was done for all four: `DISK LOAD` of the archive that `ld370` wrote, `VMARC UNPACK`, `listfile` shows `V`, the records and the blocks, the MODULE is identical to the one `ld370` wrote, and `rc12` run by name ends with `Ready(00012);` (`fixtures/vmarc/roundtrip-*.log`). A member date with non-zero seconds, which is what `ld370` writes whenever `LDTIME` is not set, was round-tripped separately (section 4).
 
 ## 9. Procedure on the guest
 
@@ -113,6 +115,7 @@ All in `ld370/tests/cms/fixtures/vmarc/`, each name with up to four files: `NAME
 | `emptyrec` | the V file of three records (4, 0 and 4 bytes) and the guest's refusal to pack it (`RC=6`); no archive |
 | `names`, `names-use` | the measurement of section 6, `.log` only |
 | `roundtrip-NAME.log` | the guest round trip of the archive that `ld370` wrote |
+| `seconds-23.vmarc`, `roundtrip-seconds.log` | an archive that `ld370` wrote with the date `26/12/02 09:05:23`, and the guest log of its round trip and of one stamped with the host clock (section 4) |
 
 The reader and the model writer are `ld370/tests/cms/vmarc.py`; the tests are the `-vmarc` section of `ld370/tests/cms/run.sh`.
 
@@ -120,4 +123,3 @@ The reader and the model writer are `ld370/tests/cms/vmarc.py`; the tests are th
 
 - **LZW and S2** are not written, and not read (section 5). A reader for them would need the compression's definition, which is not measured.
 - **Several members from `ld370`** and **F files** (`--pack` with `FN.FT=FILE`) are not done; the next change is the packing of arbitrary files (the format above holds for them, the record boundaries of a file being its lines).
-- The seconds of the date: all guest archives show `00`; whether the guest's `VMARC UNPACK` takes a non-zero second (as `ld370` writes it) was not measured separately. The round trip of section 8 used archives from `ld370` with the seconds of the guest's minute.

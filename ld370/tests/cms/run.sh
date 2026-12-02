@@ -330,6 +330,15 @@ LDDATE=99365 LDTIME=235959 "$LD" --cms-module -vmarc -o "$TMP/dt.bin" "$R" || fa
 $VM list "$TMP/dt.bin.vmarc" | grep -q '^DT       MODULE   A1  V    80 .*99/12/31 23:59:59$' \
     && echo "ok   the member is DT MODULE A1, stamped LDDATE=99365 LDTIME=235959" \
     || { echo "FAIL member name or date: $($VM list "$TMP/dt.bin.vmarc")"; fails=$((fails + 1)); }
+# a member date with non-zero seconds (the guest's own archives all carry 00): the archive the
+# guest unpacked without complaint (fixtures/vmarc/roundtrip-seconds.log) is what ld370 writes
+LDDATE=26336 LDTIME=090523 "$LD" --cms-module -vmarc -o "$TMP/ldsec.lm" "$R" || fails=$((fails + 1))
+cmp -s "$TMP/ldsec.lm.vmarc" "$VA/seconds-23.vmarc" \
+    && echo "ok   LDTIME=090523: the archive is the one the guest unpacked (seconds 23)" \
+    || { echo "FAIL the seconds-23 archive differs from the guest-checked one"; fails=$((fails + 1)); }
+$VM list "$VA/seconds-23.vmarc" | grep -q '26/12/02 09:05:23$' \
+    && echo "ok   ... and the reader shows the seconds" \
+    || { echo "FAIL seconds in the member date"; fails=$((fails + 1)); }
 "$LD" --cms-module -vmarc --name hello_1 -o "$TMP/dt2.bin" "$R" || fails=$((fails + 1))
 $VM list "$TMP/dt2.bin.vmarc" | grep -q '^HELLO_1  MODULE   A1 ' \
     && echo "ok   --name HELLO_1 (folded to upper case)" \

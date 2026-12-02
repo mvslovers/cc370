@@ -104,7 +104,7 @@ packs it (`(APPEND` adds a member; `(LZW` and `(S2` compress, for the refusal fi
 `vmarc.py ldenv ARCHIVE` prints the `LDDATE` and `LDTIME` that make `ld370` stamp the date of
 that archive's member; `run.sh` uses it to compare `ld370 -vmarc` with each guest archive byte
 for byte, and the model writer in `vmarc.py` to compare the others. Logs of the round trip of
-the archives `ld370` wrote: `fixtures/vmarc/roundtrip-*.log` (`rc12` ends with `Ready(00012);`).
+the archives `ld370` wrote: `fixtures/vmarc/roundtrip-*.log` (`rc12` ends with `Ready(00012);`); `roundtrip-seconds.log` is the one with a non-zero seconds field in the member date.
 
 ## hello
 
