@@ -1,0 +1,43 @@
+>> erase WMAIN text a
+Ready; T=0.01/0.01 08:10:42
+
+/(0009) readcard WMAIN TEXT A
+RDR FILE 1262 HAS BEEN READ
+Ready; T=0.01/0.01 08:10:44
+
+>> global txtlib LIBW
+Ready; T=0.01/0.01 08:10:44
+
+>> erase W3 module a
+File 'W3 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:10:45
+
+>> load WMAIN (clear map libe
+Ready; T=0.01/0.01 08:10:46
+
+>> genmod w3
+Ready; T=0.01/0.01 08:10:46
+
+>> listfile W3 module a (fo
+Filename Filetype Fm  Format
+W3       MODULE   A1  V   100
+Ready; T=0.01/0.01 08:10:47
+
+>> disk dump W3 module a
+/(0009) disk dump W3 MODULE A
+Ready; T=0.01/0.01 08:10:49
+
+W3 MODULE A1  RECFM V LRECL 100  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1389  FSTYR 26  tail pad 590 bytes
+
+>> type load map a
+WMAIN    SD 020000
+Q        SD 020010
+Ready; T=0.01/0.01 08:10:52
+
+>> modmap W3
+01F488
+Q        020010
+WMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:10:52

@@ -1,0 +1,4 @@
+/(0009) type load map a
+QMAIN    SD 020000
+Q        SD 020010
+Ready; T=0.01/0.01 08:12:53

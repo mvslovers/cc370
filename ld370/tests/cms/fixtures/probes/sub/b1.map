@@ -1,0 +1,5 @@
+/(0009) type load map a
+S1       SD 020000
+EXT1     SD 020020
+EXT1B       020028
+Ready; T=0.01/0.01 08:19:35

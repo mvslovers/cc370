@@ -1,0 +1,10 @@
+/(0009) type load map a
+Q1       SD 020000
+Q2       SD 020018
+PSEUDO-REGISTERS
+NAME     VALUE LENGTH
+PRB        008   0010
+PRA        000   0004
+PRC        018   0005
+PR CUMULATIVE LENGTH -  001D
+Ready; T=0.01/0.01 08:19:09

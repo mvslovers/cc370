@@ -124,21 +124,18 @@ front of you, the second is nineteen-twentieths unattributable.
 ## CMS MODULE output (spike, mvslovers/cc370#957, 2026-12-01)
 
 `ld370 --cms-module` writes a VM/370 R6 CMS MODULE (rules: `internals/cms-module-format.md`
-§15; oracle fixtures and `ld370/tests/cms/run.sh`). `rc12`, `adcon`, two entry cases,
-`big`/`huge` and `hello` (with the GCCLIB runtime through `-l` and an `ar370` archive) are
-record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`, `adcon` and
-`hello` ran on the guest. Open:
+§15; oracle fixtures and `ld370/tests/cms/run.sh`). Every case in `run.sh` is
+record-for-record identical to what the guest's `LOAD` + `GENMOD` write (apart from the
+deviations of §17): `rc12`, `adcon`, entries, `big`/`huge`, `hello`, and, from #975,
+MAP/NOMAP/ALL/SYSTEM/DOS, the transient F form, CSECTs not at origin 0, duplicates, CM/PR/WX,
+Q-cons/CXD, subtracted adcons, several TXTLIBs, NOAUTO/LIBE/NOLIBE. Open:
 
-- **MAP / ALL / SYSTEM / NOMAP** variants of the header and table (`MODFLGS`, `FLAG1 X'01'`,
-  no table record).
-- **Transient / `SYSTEM` F form** (§12).
 - **TXTLIB writer, and the other TXTLIB variants**: `ar370` reads a TXTLIB (`t`, `x`) and
   `ld370 --cms-module` links against one (§18); a writer is not done. The reader refuses the
   variants measured on the image but not understood: directory flag `X'0000'`, comment
   records after a member, members of several decks, a file without the `DMSLIB` header.
-- **Library-phase order** beyond `hello` (restart at the first unresolved name is measured on
-  one link only), `REFLBT` on explicitly named members, CSECTs not assembled at origin 0.
-- Duplicate definitions, CM/PR/WX and Q/CXD constants: refused, not measured.
+- **`GENMOD FROM`/`TO`, `RLDSAVE`, overlays**, and the combinations listed in §16 #15.
+- **The CMS layer** (stage 3 of the epic): the libc370 seam, the CMS runtime, mbt-vm.
 
 ---
 

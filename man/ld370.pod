@@ -9,7 +9,8 @@ B<ld370> [B<-v>] B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>
 [B<--ac> I<n>] [B<--rent>|B<--norent>] [B<--reus>|B<--noreus>] [B<--refr>]
 [B<--sparse-text>] [B<--map> I<file> [B<--xref>]] I<obj>...
 
-B<ld370> B<--cms-module> [B<--load-address> I<hex>] [B<--entry> I<name>] [B<--allow-unresolved>]
+B<ld370> B<--cms-module> [B<--load-address> I<hex>|B<trans>] [B<--entry> I<name>] [B<--allow-unresolved>]
+[B<--genmod> I<list>] [B<--cms-load> I<list>]
 B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>] I<obj>...
 
 B<ld370> B<--pack> I<member> [I<member> ...] B<-o> I<out> [B<-xmit>] [B<-iebcopy>] [B<--dsn> I<ds>]
@@ -258,8 +259,10 @@ linked for the load address, and the loader table. It holds no relocation data:
 every address constant is final for the load address, because CMS R6 relocates
 at load time and stores the result.
 
-The sections are placed in command-line order, each on a doubleword, from
-C<X'20000'> (or B<--load-address>). The entry point is, in order: B<--entry>; the
+The sections are placed in ESD order, each on the next doubleword, from
+C<X'20000'> (or B<--load-address>); the common areas follow the sections, and
+pseudo-registers get their table entries and the running length in the header,
+as the CMS loader does. The entry point is, in order: B<--entry>; the
 address of the first C<END> card that carries one; the first text card of the
 load. To get the module onto a CMS disk, wrap it with
 F<ld370/tests/cms/diskdump.py>: it makes a card deck that the CMS command
@@ -271,20 +274,38 @@ leaves it. Private code is loaded like a section under a generated name
 (C<.NNNNNN>), as the CMS loader does. With B<-l>, members are pulled in the order
 the CMS library phase uses (the loader's search of its text libraries, TXTLIB,
 for the names still undefined: after each member, restart at the first
-unresolved name). What the
-writer does not carry is refused, never dropped: common, pseudo-registers, weak externals, Q-type and C<CXD> constants,
-subtracted address constants, a section or entry defined twice. The MVS-only
+unresolved name). A section or entry defined twice
+is kept once, the first definition: ld370 prints a warning and exits 0, where
+the CMS C<LOAD> gives message 202W and RC 4 (B<--cms-load> C<nodup> silences
+the warning). A weak external is never pulled from a library; unresolved, it
+leaves a zero table entry. The MVS-only
 options (B<--map>, B<--xref>, B<-xmit>, B<-iebcopy>, B<--alias>, B<--dsn>,
 B<--name>, B<--blocksize>, B<--ac>, B<--rent>, B<--norent>, B<--reus>,
 B<--noreus>, B<--refr>, B<--sparse-text>) and B<--pack> are refused with it (RC=2).
 The rules and what was measured: F<internals/cms-module-format.md>, "Writer
 rules".
 
-=item B<--load-address> I<hex>
+=item B<--genmod> I<list>, B<--cms-load> I<list>
+
+With B<--cms-module>: the options of the CMS commands that make the module,
+as a comma-separated list, recorded the way the commands record them.
+B<--genmod> takes C<map nomap str nostr system os dos all> (C<system> without
+C<str> gives the headerless F form for the transient area: one record whose
+length is that of the image; the container is the same, the C<RECFM F> is
+given outside, to F<diskdump.py --recfm F>). With C<nomap> there is no table
+record. B<--cms-load> takes C<nomap noauto nolibe type norep noinv nodup> and
+their C<no> opposites; C<clear> and C<noclear> are accepted and ignored (the
+gaps are zero). The library rule with several B<-l> follows the C<GLOBAL
+TXTLIB> order: a name is taken from the first library, in B<-l> order, that
+has it; C<noauto> and C<libe> change a flag only, C<nolibe> ends the search.
+
+=item B<--load-address> I<hex>|B<trans>
 
 With B<--cms-module>: the address the module is linked for, in hexadecimal, a
 multiple of 8, from C<20000> (the start of the area where CMS loads user
-programs) to C<FFFFFF>. Default C<20000>. A MODULE is not relocatable: it runs
+programs) to C<FFFFFF>. Default C<20000>. C<trans> is C<X'E000'>, the
+transient area (C<ORIGIN TRANS>); an image of more than C<X'2000'> bytes does
+not fit there and is refused. A MODULE is not relocatable: it runs
 only at the address it was linked for, so a module that CMS loads elsewhere is
 not the same module.
 

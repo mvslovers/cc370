@@ -14,12 +14,13 @@ one into the file's records and back again, byte for byte:
 Commands:
     diskdump.py decode DECK [-o RECS]      summary + records (.recs text)
     diskdump.py encode RECS -o DECK        records -> deck for DISK LOAD
-    diskdump.py encode --bin OUT [--fileid FN FT FM] -o DECK
+    diskdump.py encode --bin OUT [--fileid FN FT FM] [--recfm F] -o DECK
                                            a V-record stream (ld370 --cms-module
                                            output: 2-byte big-endian length +
                                            record, nothing else) -> deck
-    diskdump.py recs --bin OUT [--fileid FN FT FM]
-                                           the same stream as .recs text
+    diskdump.py recs --bin OUT [--fileid FN FT FM] [--recfm F]
+                                           the same stream as .recs text.  --recfm F: the
+                                           one record of a headerless transient module
     diskdump.py raw DECK -o FILE           the file's records, one after the other,
                                            as the bytes CMS holds (F records only)
     diskdump.py roundtrip DECK...          decode+encode, must be identical
@@ -251,9 +252,14 @@ def read_bin(path):
     return recs
 
 
-def from_bin(path, fileid=('MODULE', 'MODULE', 'A1')):
+def from_bin(path, fileid=('MODULE', 'MODULE', 'A1'), recfm='V'):
+    """recfm F: the one record of a headerless transient module (ld370 --genmod system,
+    transient, no str); its length is the LRECL of the file."""
     fn, ft, fm = fileid
-    return build(fn, ft, fm, read_bin(path), 'V')
+    recs = read_bin(path)
+    if recfm == 'F' and len(recs) != 1:
+        raise DumpError('%s: a recfm F module is one record, found %d' % (path, len(recs)))
+    return build(fn, ft, fm, recs, recfm)
 
 
 # ---- .recs text form: header lines '# key value', then one hex record/line
@@ -335,8 +341,10 @@ def main(argv):
     p = sub.add_parser('decode'); p.add_argument('deck'); p.add_argument('-o')
     p = sub.add_parser('encode'); p.add_argument('recs', nargs='?'); p.add_argument('-o', required=True)
     p.add_argument('--bin'); p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
+    p.add_argument('--recfm', choices=('V', 'F'), default='V')
     p = sub.add_parser('recs'); p.add_argument('--bin', required=True)
     p.add_argument('--fileid', nargs=3, metavar=('FN', 'FT', 'FM'))
+    p.add_argument('--recfm', choices=('V', 'F'), default='V')
     p = sub.add_parser('raw'); p.add_argument('deck'); p.add_argument('-o', required=True)
     p = sub.add_parser('roundtrip'); p.add_argument('deck', nargs='+')
     sub.add_parser('selftest')
@@ -352,10 +360,10 @@ def main(argv):
     elif a.cmd == 'encode':
         if bool(a.bin) == bool(a.recs):
             sys.exit('diskdump: encode takes RECS or --bin OUT')
-        dp = from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1')) if a.bin else from_recs(open(a.recs).read())
+        dp = from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1'), a.recfm) if a.bin else from_recs(open(a.recs).read())
         open(a.o, 'wb').write(encode(dp))
     elif a.cmd == 'recs':
-        sys.stdout.write(to_recs(from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1'))))
+        sys.stdout.write(to_recs(from_bin(a.bin, a.fileid or ('MODULE', 'MODULE', 'A1'), a.recfm)))
     elif a.cmd == 'raw':
         dp = decode(open(a.deck, 'rb').read())
         if dp.recfm != 'F':

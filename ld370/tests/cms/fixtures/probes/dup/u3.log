@@ -1,0 +1,60 @@
+>> erase DM text a
+Ready; T=0.01/0.01 08:17:52
+
+/(0009) readcard DM TEXT A
+RDR FILE 1316 HAS BEEN READ
+Ready; T=0.01/0.01 08:17:54
+
+>> erase D2 text a
+Ready; T=0.01/0.01 08:17:55
+
+/(0009) readcard D2 TEXT A
+RDR FILE 1317 HAS BEEN READ
+Ready; T=0.01/0.01 08:17:56
+
+>> erase D1 text a
+Ready; T=0.01/0.01 08:17:57
+
+/(0009) readcard D1 TEXT A
+RDR FILE 1318 HAS BEEN READ
+Ready; T=0.01/0.01 08:17:59
+
+>> global txtlib
+Ready; T=0.01/0.01 08:17:59
+
+>> erase U3 module a
+File 'U3 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:18:00
+
+>> load DM D2 D1 (clear map
+DUPLICATE IDENTIFIER 'DUP'.
+DUPLICATE IDENTIFIER 'DUPL'.
+Ready(00004); T=0.01/0.01 08:18:01
+
+>> genmod u3
+Ready; T=0.01/0.01 08:18:02
+
+>> listfile U3 module a (fo
+Filename Filetype Fm  Format
+U3       MODULE   A1  V   100
+Ready; T=0.01/0.01 08:18:02
+
+>> disk dump U3 module a
+/(0009) disk dump U3 MODULE A
+Ready; T=0.01/0.01 08:18:04
+
+U3 MODULE A1  RECFM V LRECL 100  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1481  FSTYR 26  tail pad 574 bytes
+
+>> type load map a
+DM       SD 020000
+DUP      SD 020010
+DUPL        020018
+Ready; T=0.01/0.01 08:18:06
+
+>> modmap U3
+DUPL     020018
+DUP      020010
+DM       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:18:07

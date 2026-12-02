@@ -27,13 +27,18 @@ neither number is mistaken for the other.
   cross-built on the host. `--load-address` sets the address the module is
   linked for (default `X'20000'`), `--entry` the entry point (otherwise the
   first END address, then the first TXT address); libraries are searched in
-  the order of the CMS loader. Constructs the CMS loader does not take (common
-  areas, pseudo registers, weak externals, subtracted address constants) are
-  refused, never dropped. The result is identical, record for record, to the
+  the order of the CMS loader. The result is identical, record for record, to the
   module the guest writes for the same decks (VM/370 Community Edition V1
   R1.2: `rc12`, `adcon`, entry-point cases, large images and a C `hello` with
-  the GCCLIB runtime), and the modules ran on the guest. Not covered:
-  `MAP`/`ALL`, overlays. Format and measurements:
+  the GCCLIB runtime), and the modules ran on the guest. Also written (#975):
+  common areas, pseudo-registers and `CXD`, Q-type constants, weak externals,
+  subtracted address constants, sections not assembled at origin 0, duplicate
+  definitions (a warning, as `LOAD` gives, the first definition kept), the
+  options of `GENMOD` and `LOAD` as `--genmod` and `--cms-load` (`map`, `nomap`,
+  `all`, `system`, `dos`, `noauto`, `nolibe`, ...), the transient area
+  (`--load-address trans`, the F form of a `SYSTEM` module) and the rule for
+  several libraries. Each case is checked against the guest's own module.
+  Not covered: `GENMOD FROM`/`TO`, overlays. Format and measurements:
   `internals/cms-module-format.md`.
 - **`ar370` and `ld370` read a CMS TXTLIB** (#976). `ar370 t LIB.txtlib` lists
   a TXTLIB's members and directory entries, and `ar370 x LIB.txtlib [-o DIR]

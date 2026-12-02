@@ -1,0 +1,5 @@
+/(0009) type load map a
+ADMAIN   SD 020000
+ADSUB    SD 020028
+ADDAT       020030
+Ready; T=0.01/0.01 08:05:07

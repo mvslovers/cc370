@@ -17,6 +17,9 @@ terms used here (minidisk, `fn ft fm`, `READCARD`, `GENMOD`, `DISK DUMP`, ...).
 | `fixtures/adcon/` | two decks with an A-constant and a V-constant across the boundary; console `Ready(00007);` |
 | `fixtures/hello/` | `hello.c` with 21 GCCLIB members: oracle MODULE, LOAD MAP, console log, and the `ld370` run (see its README) |
 | `fixtures/entry/`, `gap/`, `big/` | decks for the entry-point, gap and large-image probes |
+| `fixtures/{dup,cm,pr,sub,org,lib,trans}/` | decks of the #975 cases: duplicates, common, pseudo-registers/Q/CXD, subtraction, CSECTs not at origin 0, several TXTLIBs, transient area |
+| `fixtures/probes/{dup,cm,pr,sub,org,lib,genmod-flags,genmod-trans,genmod-opts}/` | the guest's MODULE (`*.module.recs`), LOAD MAP and log for each of those cases; `run.sh` compares `ld370` with them |
+| `guest.py`, `probe.py` | drive a throwaway guest (`vm370-target`): one command, `READCARD`, `DISK DUMP`; one LOAD/GENMOD probe with the oracle files kept |
 | `fixtures/probes/pc/` | CSECTs with unnamed PCs and the two MODULEs (PC table entries, symbol counter) |
 | `fixtures/probes/` | guest logs and DISK DUMP decks of the individual probes |
 
@@ -63,6 +66,9 @@ and "Build and test from the host"). The steps that belong to these fixtures:
                                          nothing else) to a DISK LOAD deck
     diskdump.py recs --bin OUT [--fileid FN FT FM]
                                          the same stream as .recs text
+    diskdump.py encode|recs --bin OUT --recfm F
+                                         a MODULE of the F form (transient area, `SYSTEM` without
+                                         `STR`): one record, `RECFM F`; V is the default
     diskdump.py raw DECK -o FILE         the records of an F file, one after the other (a TXTLIB)
     diskdump.py roundtrip DECK...        decode and encode, must be byte-identical
     diskdump.py selftest                 every *.dump under fixtures/ plus synthetic cases
@@ -93,3 +99,14 @@ unpacking it:
 and checks that the module is the oracle and the same bytes as the link above. The `ar370`
 side (`t`: 251 entries; `x`: the members `txtlib.py split` writes; refusals of damaged
 TXTLIBs) is in `ar370/tests/run.sh`.
+
+## The #975 cases in run.sh
+
+`ocase NAME ORACLE "opts" objs` links `objs` with `ld370 --cms-module` (always with
+`--allow-unresolved`, as `LOAD` does) and compares the records with `ORACLE`, the decoded
+MODULE the guest wrote. The value word of an unresolved table entry is a loader work-area
+address (`0001F4xx`); it depends on the `LOAD` options, `ld370` writes 0, and the comparison
+masks it on the oracle side (`internals/cms-module-format.md` §17). To make a new oracle,
+bring up `vm370-target`, run `probe.py`'s `run_probe` with the decks and options, and keep
+`NAME.module.recs`, `NAME.map` and `NAME.log` under `fixtures/probes/`; take the guest down
+afterwards.
