@@ -21,6 +21,11 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Added
+- **`as370 -mcms`** (#974): assemble for VM/370 CMS. The built-in macro path is
+  then `<exedir>/../macros/cms` and `<exedir>/../maclib370/cms/macros` only;
+  no MVS directory is searched, because CMS ships its own OS macros and one
+  taken from the MVS set would give a wrong deck without a message. `-I` and
+  `AS370_MACLIB` still come first.
 - **`xmit370`: object libraries and aliases** (#954). `xmit370 create
   --binary` takes every file as raw fixed-length records, without translation
   — the shape of a library of object decks for the linkage editor's `SYSLIB`;
@@ -33,6 +38,14 @@ neither number is mistaken for the other.
   writes members back byte for byte.
 
 ### Changed
+- **`as370` searches `<exedir>/../maclib370/mvs/macros`** (#974), the MVS
+  directory of maclib370 2.x, and then `<exedir>/../maclib370/macros`, the
+  1.x layout that maclib370 2.0.0 keeps as a transition copy. With a maclib370
+  1.x installation the second one is found: a fallback, not an error, and the
+  object deck is the same because the two sets are member for member
+  identical. `-v` marks the absent directory. The packages need maclib370
+  2.0.0 (`.deb`, `.rpm`, Homebrew), and `install.sh` refuses a maclib370
+  tarball without `mvs/macros/`.
 - **`xmit370 list` and `extract` recognise alias entries** in any
   transmission, load libraries included (#954). `list` shows an alias as
   `alias of MEMBER` instead of decoding its user data as ISPF statistics, and

@@ -98,6 +98,8 @@ tab-separated data files that describe the assembly for other programs (see
     #cmd("(absent)") when it does not exist), each macro and the file it
     came from, and the closing #cmd("Assembler Done") line, also after a
     clean assembly.#idx("as370", "-v option")],
+  [#cmd("-mcms")], [assembles for VM/370 CMS: the built-in macro libraries
+    are the CMS ones (@as370-maclib) and no MVS library is searched.],
   [#cmd("-h"), #cmd("--help")], [displays a summary of the options and
     ends.],
   [#cmd("-V"), #cmd("--version")], [displays the toolchain version and the
@@ -119,14 +121,27 @@ directories, highest priority first:
   separated by colons;#idx("AS370_MACLIB")
 + #cmd("../macros") relative to the directory that holds the as370 program;
 + #cmd("../libc370/macros") relative to the same directory;
-+ #cmd("../maclib370/macros") relative to the same directory: SYS1.MACLIB
-  and SYS1.AMODGEN of MVS 3.8j, installed as a package of their own.
++ #cmd("../maclib370/mvs/macros") relative to the same directory: SYS1.MACLIB
+  and SYS1.AMODGEN of MVS 3.8j, installed as a package of their own
+  (maclib370 2.x);
++ #cmd("../maclib370/macros") relative to the same directory: the same set
+  in the layout of maclib370 1.x, which maclib370 2.0.0 also installs as a
+  transition copy until 3.0.0.
 
-The last three are the macro libraries of the installed toolchain, so an
+The last four are the macro libraries of the installed toolchain, so an
 installed as370 assembles a program that uses the LIBC/370 and system macros
 with no #cmd("-I") and no environment variable. They are searched in this
 order, so a LIBC/370 macro and the CC/370 prologue macros win over an IBM
-original of the same name. A directory that does not exist is skipped.
+original of the same name. A directory that does not exist is skipped. With
+maclib370 1.x installed there is no #cmd("mvs") directory, and as370 reads the
+fifth: that is a fallback, not an error, because both sets hold the same members
+byte for byte. #cmd("-v") marks the absent directory.
+
+With #cmd("-mcms") the four built-in libraries are replaced by
+#cmd("../macros/cms") and #cmd("../maclib370/cms/macros"), relative to the
+same directory, and no MVS directory is searched: CMS ships its own OS
+macros, and one taken from the MVS set would give a wrong deck without a
+message. The CMS macros come with maclib370 2.x.#idx("-mcms")
 
 #cmd("-I") and #cmd("AS370_MACLIB") together name at most 16 directories. A
 directory beyond that is an error of the invocation: as370 names it, ends with

@@ -3613,7 +3613,7 @@ static void aif_split(const char *opnd, char *cond, int condsz, char *seq, int s
  * drop: it used to vanish, and the first sign was an undefined macro, or a
  * member resolved from the wrong library at rc 0 (#918). */
 #define MAXUSERLIB 16
-#define NDEFLIB    3          /* <exedir>/../macros, ../libc370/macros, ../maclib370/macros */
+#define NDEFLIB    4          /* <exedir>/../macros, ../libc370/macros, ../maclib370/mvs/macros, ../maclib370/macros */
 #define MAXMACLIB  (MAXUSERLIB + NDEFLIB)
 static char *maclib_dirs[MAXMACLIB]; static int nmaclib;
 static int add_user_maclib(char *dir, const char *from) {
@@ -3629,6 +3629,7 @@ static int add_user_maclib(char *dir, const char *from) {
  * stderr.  A wrong -I is the usual reason a macro goes undefined, and the path
  * actually taken is the one thing the diagnostic cannot show. */
 static int g_verbose;
+static int g_cms;     /* -mcms: built-in macro defaults are the CMS directories only */
 static void verbose_macro(const char *name, const char *path) {
     static char seen[512][9]; static int nseen;
     for (int k = 0; k < nseen; k++) if (!strncmp(seen[k], name, 8)) return;
@@ -9896,11 +9897,15 @@ static void usage(FILE *o) {
 "  -V, --version      print the toolchain version and the commit it was built from\n"
 "  -v                 verbose: the macro search path, each macro and where it came\n"
 "                     from, and the summary line even when nothing was flagged\n"
+"  -mcms              assemble for VM/370 CMS: the built-in macro defaults are\n"
+"                     <exedir>/../macros/cms and <exedir>/../maclib370/cms/macros\n"
+"                     instead of the MVS ones, with no fallback to them\n"
 "\n"
 "macro search order (highest first):  -I dirs ; $AS370_MACLIB ; <exedir>/../macros ;\n"
 "  <exedir>/../libc370/macros (a libc370 linked in as <sysroot>/libc370, #726) ;\n"
-"  <exedir>/../maclib370/macros (SYS1.MACLIB and SYS1.AMODGEN of MVS 3.8j)\n"
-"  the last three are built-in relocatable defaults -- the installed macro\n"
+"  <exedir>/../maclib370/mvs/macros (SYS1.MACLIB and SYS1.AMODGEN of MVS 3.8j) ;\n"
+"  <exedir>/../maclib370/macros (the same set in a maclib370 1.x installation)\n"
+"  the last four are built-in relocatable defaults -- the installed macro\n"
 "  libraries found from this executable's own path, so an installed as370\n"
 "  (<prefix>/<triple>/bin/as370) assembles with no -I and no environment.\n"
 "  AS370_MACLIB is a colon-separated override (the assembler C_INCLUDE_PATH).\n"
@@ -9972,6 +9977,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[ai], "--help") || !strcmp(argv[ai], "-h")) { usage(stdout); return 0; }
         else if (!strcmp(argv[ai], "-V") || !strcmp(argv[ai], "--version")) { printf("%s %s (%s)\n", AS370_NAME, CC370_VERSION, CC370_COMMIT); return 0; }
         else if (!strcmp(argv[ai], "-v")) g_verbose = 1;
+        else if (!strcmp(argv[ai], "-mcms")) g_cms = 1;   /* the CMS macro set: its own directories, never the MVS ones */
         else if (!strcmp(argv[ai], "-o") && ai + 1 < argc) objfn = argv[++ai];
         else if (!strncmp(argv[ai], "--sym=", 6) && argv[ai][6]) sym_fn = argv[ai] + 6;   /* the symbol table as data; -a's `s'/`x' remain the human cross-reference pages */
         else if (!strncmp(argv[ai], "--stmts=", 8) && argv[ai][8]) stmt_fn = argv[ai] + 8;   /* one record per generated statement (#411) */
@@ -10042,20 +10048,38 @@ int main(int argc, char **argv) {
     {   /* the reserved NDEFLIB slots: always room, whatever -I and the env took */
         char exedir[PATH_MAX]; char macdir[PATH_MAX + 32];
         self_exe_dir(argv[0], exedir, sizeof exedir);
-        snprintf(macdir, sizeof macdir, "%s/../macros", exedir);
-        maclib_dirs[nmaclib++] = strdup(macdir);
-        /* 4. <exedir>/../libc370/macros: a libc370 installed in its own tree
-         *    and linked into the sysroot as libc370/ (#726, the Homebrew
-         *    layout).  After the sysroot's own macros, so cc370's prologue
-         *    macros win over any copy. */
-        snprintf(macdir, sizeof macdir, "%s/../libc370/macros", exedir);
-        maclib_dirs[nmaclib++] = strdup(macdir);
-        /* 5. <exedir>/../maclib370/macros: SYS1.MACLIB and SYS1.AMODGEN of
-         *    MVS 3.8j as a package of their own (mvslovers/mbt#234).  Last,
-         *    so libc370's copies and cc370's prologue macros win over the
-         *    IBM originals of the same name. */
-        snprintf(macdir, sizeof macdir, "%s/../maclib370/macros", exedir);
-        maclib_dirs[nmaclib++] = strdup(macdir);
+        if (g_cms) {
+            /* -mcms: CMS ships its own OS macros (OSMACRO and the rest), so an
+             * MVS directory in this path would give a silently wrong deck --
+             * no MVS entry, and no fallback to one.  A CMS directory that is
+             * absent is the driver's report (cc370#973), not a silent default. */
+            snprintf(macdir, sizeof macdir, "%s/../macros/cms", exedir);
+            maclib_dirs[nmaclib++] = strdup(macdir);
+            snprintf(macdir, sizeof macdir, "%s/../maclib370/cms/macros", exedir);
+            maclib_dirs[nmaclib++] = strdup(macdir);
+        } else {
+            snprintf(macdir, sizeof macdir, "%s/../macros", exedir);
+            maclib_dirs[nmaclib++] = strdup(macdir);
+            /* 4. <exedir>/../libc370/macros: a libc370 installed in its own tree
+             *    and linked into the sysroot as libc370/ (#726, the Homebrew
+             *    layout).  After the sysroot's own macros, so cc370's prologue
+             *    macros win over any copy. */
+            snprintf(macdir, sizeof macdir, "%s/../libc370/macros", exedir);
+            maclib_dirs[nmaclib++] = strdup(macdir);
+            /* 5. <exedir>/../maclib370/mvs/macros: SYS1.MACLIB and SYS1.AMODGEN of
+             *    MVS 3.8j as a package of their own (maclib370 2.x, mvslovers/mbt#234).
+             *    Last, so libc370's copies and cc370's prologue macros win over the
+             *    IBM originals of the same name.
+             * 6. <exedir>/../maclib370/macros: the 1.x layout, and the transition
+             *    copy of 2.0.0.  A fallback, not an error: the 2.0.0 MVS set is
+             *    member for member identical to 1.0.0's, so either directory gives
+             *    the same bytes, and an absent one is skipped like any other
+             *    (-v shows it as absent). */
+            snprintf(macdir, sizeof macdir, "%s/../maclib370/mvs/macros", exedir);
+            maclib_dirs[nmaclib++] = strdup(macdir);
+            snprintf(macdir, sizeof macdir, "%s/../maclib370/macros", exedir);
+            maclib_dirs[nmaclib++] = strdup(macdir);
+        }
     }
     if (!src) { usage(stderr); return 16; }                /* options given but no input file */
     if (g_verbose) {
