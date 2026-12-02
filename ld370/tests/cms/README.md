@@ -28,8 +28,7 @@ listing (`.lst`) and `oracle/`: `*.module.dump` (DISK DUMP of the MODULE), `*.mo
 
 The container, the card reader (device 00C, `devinit` and the port) and the punch (device
 00D) are set up as `internals/vm-cms.md` describes ("Spool, reader, punch, printer, console"
-and "Build and test from the host"; the file is on branch `spike/vm-cms` until it lands,
-PR #962). The steps that belong to these fixtures:
+and "Build and test from the host"). The steps that belong to these fixtures:
 
 1. Send `ID MAINT`, then the 80-byte EBCDIC cards of the deck, to the reader; on the guest
    `READCARD fn TEXT A`.

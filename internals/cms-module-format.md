@@ -52,7 +52,7 @@
 | Terminal | 3270 scripted with `s3270` |
 | Container | removed after the measurements |
 
-A measurement run has four steps. The set-up of the devices (the container, the card reader 00C and the punch 00D, how a deck is sent) is described in `internals/vm-cms.md` (on branch `spike/vm-cms` until it lands, PR #962; "Spool, reader, punch, printer, console" and "Build and test from the host"). The commands of these runs are in `ld370/tests/cms/README.md`, "Procedure on the guest".
+A measurement run has four steps. The set-up of the devices (the container, the card reader 00C and the punch 00D, how a deck is sent) is described in `internals/vm-cms.md` ("Spool, reader, punch, printer, console" and "Build and test from the host"). The commands of these runs are in `ld370/tests/cms/README.md`, "Procedure on the guest".
 
 1. Cards in: the TEXT deck goes to the guest's card reader as 80-byte EBCDIC cards behind a header card (`ID MAINT`). On the guest, `READCARD fn TEXT A` stores it as a file.
 2. Run: `LOAD fn … (CLEAR MAP` (CMS options follow a `(`; `CLEAR` zeroes the user area before the load, so gaps stay zero, §6.3), `GENMOD name`, run the module by name (the console shows `Ready(rrrrr);`, the return code), `MODMAP name`.
