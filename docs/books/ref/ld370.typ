@@ -598,10 +598,10 @@ which lists the sections, entry points and unresolved references with their
 addresses (the CESD of the MODULE). #cmd("-o") is required in this form\;
 without it ld370 ends with return code 2, and there is no #cmd("a.out").
 The module holds no relocation data: every address constant is final for the
-address the module is linked for. To get the file onto a CMS disk, either
-write it with #cmd("-vmarc") (below) or wrap it with the card-deck tool
-#cmd("ld370/tests/cms/diskdump.py"), whose deck the CMS command
-#cmd("DISK LOAD") reads from the virtual card reader.
+address the module is linked for. To get the file onto a CMS disk, write it
+with #cmd("-vmarc") (below) and send the archive to the guest. A card deck is
+one way\; the section "Carrying the Program to CMS" in the chapter "Building
+Programs for CMS" of the _CC/370 User's Guide_ describes it.
 
 *Placement.* The sections are placed in the order of their ESD entries, each on
 the next doubleword, from #cmd("X'20000'"), the start of the area where CMS
