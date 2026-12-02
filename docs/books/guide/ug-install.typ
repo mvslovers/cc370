@@ -117,7 +117,7 @@ Build CC/370 first: LIBC/370 is compiled with it.
   the tree, for example:
   ```
   mkdir -p ~/.local/cc370/maclib370
-  tar -C ~/.local/cc370/maclib370 -xzf maclib370-1.0.0.tar.gz
+  tar -C ~/.local/cc370/maclib370 -xzf maclib370-2.0.0.tar.gz
   ```
 
 #fig(caption: [The end of #cmd("make install") for cc370. The installation
@@ -161,7 +161,7 @@ directory, #cmd("cc370").
     macros/                 the assembler macros
       mvs/                  the prologue macros of CC/370 for MVS
       cms/                  the same, for a CMS guest
-    maclib370/macros/       SYS1.MACLIB and SYS1.AMODGEN
+    maclib370/mvs/macros/   SYS1.MACLIB and SYS1.AMODGEN
   libexec/cc370/version/
     cc1                     the compiler proper
     as ld ar                links to ../../../cc370/bin
@@ -189,10 +189,12 @@ directory, #cmd("cc370").
     needs. as370 searches #cmd("macros/mvs") and then #cmd("macros") without
     #cmd("-I")\; #cmd("macros/cms") is for #cmd("-I").],
   [#cmd("cc370/maclib370")], [maclib370: the members of #cmd("SYS1.MACLIB")
-    and #cmd("SYS1.AMODGEN") of MVS 3.8j in #cmd("macros"), one file per
-    member. as370 searches #cmd("macros") without #cmd("-I"), after
+    and #cmd("SYS1.AMODGEN") of MVS 3.8j in #cmd("mvs/macros"), one file per
+    member. as370 searches #cmd("mvs/macros") without #cmd("-I"), after
     #cmd("cc370/macros/mvs") and #cmd("cc370/macros"), so a macro of LIBC/370 or
-    of CC/370 wins over the IBM original of the same name.],
+    of CC/370 wins over the IBM original of the same name. The directory
+    #cmd("macros") of the 1.x layout is searched after it, as a fallback: with
+    maclib370 1.x installed, as370 still finds the members there.],
   [#cmd("libexec/cc370")], [the compiler proper, #cmd("cc1"), which only the
     driver runs, and the links #cmd("as"), #cmd("ld") and #cmd("ar") by
     which the driver finds as370, ld370 and ar370. The directory is named

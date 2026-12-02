@@ -45,7 +45,9 @@ class Cc370 < Formula
     # stable opt path; a file a later libc370 adds is seen at once (#732).
     (prefix/"cc370").install_symlink Formula["mvslovers/tap/libc370"].opt_libexec => "libc370"
     # SYS1.MACLIB and SYS1.AMODGEN of MVS 3.8j, where as370 searches them:
-    # <sysroot>/maclib370/macros, after libc370's macros.
+    # <sysroot>/maclib370/mvs/macros, after libc370's macros.  The tap carries
+    # one maclib370 release, which has to be 2.0.0 or later (the layout per
+    # system), as the test below checks.
     (prefix/"cc370").install_symlink Formula["mvslovers/tap/maclib370"].opt_libexec => "maclib370"
   end
 
@@ -59,6 +61,7 @@ class Cc370 < Formula
     C
     system bin/"cc370", "-O1", "t.c", "-o", "t"
     assert_predicate testpath/"t", :exist?
+    assert_predicate prefix/"cc370/maclib370/mvs/macros", :directory?
     # TIME is a SYS1.MACLIB member only maclib370 carries: found with no -I
     # through the maclib370 link, rc 8 without it.
     (testpath/"t.s").write <<~ASM

@@ -157,9 +157,11 @@ cc370 hello.c -o hello -flinker-output=xmit  # no -I, no -L, no -lc needed
 ```
 
 The system macros come from maclib370: unpack its `maclib370-<v>.tar.gz` into
-`<prefix>/cc370/maclib370/`, and as370 searches its `macros/` after LIBC/370's
-(`<exedir>/../maclib370/macros`), so a LIBC/370 macro or a prologue macro wins
-over an IBM original of the same name.
+`<prefix>/cc370/maclib370/`, and as370 searches its `mvs/macros/` after LIBC/370's
+(`<exedir>/../maclib370/mvs/macros`), so a LIBC/370 macro or a prologue macro
+wins over an IBM original of the same name. With a maclib370 1.x tree it falls
+back to `<exedir>/../maclib370/macros`; there is no error and the members are
+the same.
 
 ## Optimization: `-O1`, and `-Os` as experimental
 
