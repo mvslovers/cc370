@@ -100,7 +100,9 @@ neither number is mistaken for the other.
   pulls in `<sysroot>/cms/lib/libcc370rt.a`, the 64-bit helpers GCCLIB lacks,
   as TEXT (`make install` builds and installs it; `-print-libgcc-file-name`
   names it). A missing macro directory or runtime library is reported by the
-  driver before any tool runs. `as370` return code 8 is an error; the
+  driver before any tool runs, and so is `-flinker-output=xmit` or `=iebcopy`
+  on a linking command (#1000): there is no such wrapper for CMS, use
+  `-Wl,-vmarc`. `as370` return code 8 is an error; the
   name-collision warning says "CMS name". `wchar_t` stays `int` under
   `-mcms`: a program that includes GCCLIB's `stddef.h` and uses `L"..."` gets a
   type conflict until stage 3. `hello` and `fileio` built this way run on a

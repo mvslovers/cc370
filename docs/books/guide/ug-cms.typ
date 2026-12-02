@@ -269,9 +269,9 @@ Three conditions are particular to CMS.
 Besides what the chapter has shown, a program for CMS differs from one for MVS
 in these ways:
 
-- #cmd("-flinker-output=xmit") and #cmd("-flinker-output=iebcopy") have no
-  effect under #cmd("-mcms"): no transport file is written, and no message
-  says so. Use #cmd("-Wl,-vmarc").
+- #cmd("-flinker-output=xmit") and #cmd("-flinker-output=iebcopy") are refused
+  under #cmd("-mcms"): cc370 prints a message that names both options, ends with
+  return code 1 and runs no tool. Use #cmd("-Wl,-vmarc") for the transport file.
 - A wide literal such as #cmd("L\"x\"") has the compiler's type #cmd("int"), as
   it does on MVS, and there is no override for CMS. The #cmd("stddef.h") of
   GCCLIB declares #cmd("wchar_t") as #cmd("char"), so

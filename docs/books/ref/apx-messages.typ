@@ -191,6 +191,15 @@ MVS, and those of the driver itself.
   would not link. Return code 1.
 ][Write #mc("-flinker-output=xmit") or #mc("-flinker-output=iebcopy").]
 
+#msg[#mc("cc370: -mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc to write a VMARC transport file")][
+  #mc("-mcms") was given with #mc("-flinker-output=xmit") or
+  #mc("-flinker-output=iebcopy") on a command that links. CMS has no such
+  transport wrapper, so the command is refused before any tool runs. Return code
+  1; nothing is written. #mc("-c"), #mc("-S"), #mc("-E"), #mc("-M") and
+  #mc("-MM") do not link and are not refused.
+][Leave out #mc("-flinker-output="), or pass #mc("-Wl,-vmarc") to have ld370
+  write a VMARC transport file beside the module.]
+
 #msg[#mc("cc370: -mcms needs macros/cms, and the sysroot has none") \
 #mc("cc370: -mcms needs maclib370/cms/macros, and the sysroot has none") \
 #mc("cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none")][
