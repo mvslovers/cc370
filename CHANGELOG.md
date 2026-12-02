@@ -29,11 +29,10 @@ neither number is mistaken for the other.
   first END address, then the first TXT address); libraries are searched in
   the order of the CMS loader. Constructs the CMS loader does not take (common
   areas, pseudo registers, weak externals, subtracted address constants) are
-  refused, never
-  dropped. The result is identical, record for record, to the module the guest
-  writes for the same decks (VM/370 Community Edition V1 R1.2: `rc12`,
-  `adcon`, entry-point cases, large images and a C `hello` with the GCCLIB
-  runtime), and the modules ran on the guest. Not covered: TXTLIB input,
+  refused, never dropped. The result is identical, record for record, to the
+  module the guest writes for the same decks (VM/370 Community Edition V1
+  R1.2: `rc12`, `adcon`, entry-point cases, large images and a C `hello` with
+  the GCCLIB runtime), and the modules ran on the guest. Not covered: TXTLIB input,
   `MAP`/`ALL`, overlays. Format and measurements:
   `internals/cms-module-format.md`.
 - **`xmit370`: object libraries and aliases** (#954). `xmit370 create
