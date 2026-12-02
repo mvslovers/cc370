@@ -21,19 +21,49 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Added
+- **`ld370 --cms-module -vmarc`: also write the MODULE as a VMARC archive**
+  (#969). `OUT.vmarc` holds the file `FN MODULE A1` as one VMARC member
+  (method STORE, no compression), a plain stream of 80-byte records that the
+  guest's `VMARC UNPACK` turns back into the MODULE, so a module built on the
+  host reaches a CMS disk without a card deck. `--name FN` sets the file name
+  (default: the output name up to the first period). The archive is
+  byte-identical to the one the guest's `VMARC PACK` writes for the same
+  MODULE (VM/370 Community Edition V1 R1.2: `rc12`, `adcon`, `big`, `huge`),
+  and the unpacked modules ran on the guest. The member date is the time of
+  the link, or `LDDATE`/`LDTIME`. File names are 1-8 letters, digits and
+  `$ + - : _`; `#` and `@` are refused although UNPACK takes them, because
+  the console cannot type them. Format, measurements and the fixtures:
+  `internals/vmarc-format.md`, `ld370/tests/cms/fixtures/vmarc/`.
+- **`ld370 --cms-module --pack -vmarc -o OUT FN.FT=FILE...`: pack files into a
+  VMARC archive** (#969). No link: each operand becomes one member `FN FT A1`
+  of `OUT.vmarc` (method STORE). `FT` is `MODULE` (a `--cms-module` output,
+  copied record by record) or `TEXT` (an F 80 file, its size a multiple of
+  80); any other type is refused, as is a file that is not what its type says.
+  All files are checked before the archive is opened, so a refused operand
+  leaves no archive. The archives are byte-identical to the guest's
+  `VMARC PACK ... (STORE` / `(APPEND` for a TEXT member, a TEXT and a MODULE
+  member, and the four MODULEs of `-vmarc` (VM/370 Community Edition V1
+  R1.2); the guest unpacked the archive and the TEXT and the MODULE ran. The
+  MVS side is unchanged: without `-vmarc`, `--pack` is still refused under
+  `--cms-module`.
 - **`ld370 --cms-module`: write a VM/370 CMS MODULE** (#957). The object decks
   that `ld370` links for MVS can now be linked into a CMS MODULE file instead,
   the file that `LOAD` and `GENMOD` write on VM/370, so a CMS program can be
   cross-built on the host. `--load-address` sets the address the module is
   linked for (default `X'20000'`), `--entry` the entry point (otherwise the
   first END address, then the first TXT address); libraries are searched in
-  the order of the CMS loader. Constructs the CMS loader does not take (common
-  areas, pseudo registers, weak externals, subtracted address constants) are
-  refused, never dropped. The result is identical, record for record, to the
+  the order of the CMS loader. The result is identical, record for record, to the
   module the guest writes for the same decks (VM/370 Community Edition V1
   R1.2: `rc12`, `adcon`, entry-point cases, large images and a C `hello` with
-  the GCCLIB runtime), and the modules ran on the guest. Not covered:
-  `MAP`/`ALL`, overlays. Format and measurements:
+  the GCCLIB runtime), and the modules ran on the guest. Also written (#975):
+  common areas, pseudo-registers and `CXD`, Q-type constants, weak externals,
+  subtracted address constants, sections not assembled at origin 0, duplicate
+  definitions (a warning, as `LOAD` gives, the first definition kept), the
+  options of `GENMOD` and `LOAD` as `--genmod` and `--cms-load` (`map`, `nomap`,
+  `all`, `system`, `dos`, `noauto`, `nolibe`, ...), the transient area
+  (`--load-address trans`, the F form of a `SYSTEM` module) and the rule for
+  several libraries. Each case is checked against the guest's own module.
+  Not covered: `GENMOD FROM`/`TO`, overlays. Format and measurements:
   `internals/cms-module-format.md`.
 - **`ar370` and `ld370` read a CMS TXTLIB** (#976). `ar370 t LIB.txtlib` lists
   a TXTLIB's members and directory entries, and `ar370 x LIB.txtlib [-o DIR]
@@ -60,6 +90,22 @@ neither number is mistaken for the other.
   no MVS directory is searched, because CMS ships its own OS macros and one
   taken from the MVS set would give a wrong deck without a message. `-I` and
   `AS370_MACLIB` still come first.
+- **`cc370 -mcms`: C to a CMS MODULE** (#973). The driver builds for VM/370 CMS
+  with no manual step: `cc370 -mcms hello.c GCCLIB.txtlib -o hello.module`.
+  `__CMS__` replaces `__MVS__` (and `#system(cms)` `#system(mvs)`); the code
+  generation is the same. The system headers come from `<sysroot>/cms/include`
+  (CMS-370-GCCLIB's) and not from `libc370/include`; `as370 -mcms` reads
+  `<sysroot>/macros/cms` and `<sysroot>/maclib370/cms/macros`; a link runs
+  `ld370 --cms-module` with no `--entry`, no `libc.a` and no C startup, and
+  pulls in `<sysroot>/cms/lib/libcc370rt.a`, the 64-bit helpers GCCLIB lacks,
+  as TEXT (`make install` builds and installs it; `-print-libgcc-file-name`
+  names it). A missing macro directory or runtime library is reported by the
+  driver before any tool runs. `as370` return code 8 is an error; the
+  name-collision warning says "CMS name". `wchar_t` stays `int` under
+  `-mcms`: a program that includes GCCLIB's `stddef.h` and uses `L"..."` gets a
+  type conflict until stage 3. `hello` and `fileio` built this way run on a
+  VM/370 Community Edition guest with return code 0. The MVS output of
+  `cc370` is byte-identical to before.
 - **`xmit370`: object libraries and aliases** (#954). `xmit370 create
   --binary` takes every file as raw fixed-length records, without translation
   — the shape of a library of object decks for the linkage editor's `SYSLIB`;
@@ -95,6 +141,11 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
+- **`ld370 --cms-module -vmarc` with an invalid `LDDATE` or `LDTIME`** (#969)
+  returned RC 2 but left an empty `OUT` and `OUT.vmarc` behind. The date is
+  now resolved before any output file is opened, so nothing is written.
+  `LDDATE=26366` (day 366 of a common year) is accepted and written as
+  `26/12/31`, the clamp `-xmit` applies too; this is documented now.
 - **`cc370`: a `short` result is compared as a `short`** (#960). The code
   generator keeps a `short` in a 32-bit register sign-extended and compares
   the whole register, but an addition, subtraction, negation, absolute value or

@@ -1,0 +1,46 @@
+>> erase WMAIN text a
+Ready; T=0.01/0.01 08:11:05
+
+/(0009) readcard WMAIN TEXT A
+RDR FILE 1266 HAS BEEN READ
+Ready; T=0.01/0.01 08:11:07
+
+>> global txtlib
+Ready; T=0.01/0.01 08:11:08
+
+>> erase W5 module a
+File 'W5 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:11:09
+
+>> load WMAIN (clear map
+THE FOLLOWING NAMES ARE UNDEFINED:
+Q
+Ready(00004); T=0.01/0.03 08:11:10
+
+>> genmod w5
+Ready; T=0.01/0.01 08:11:10
+
+>> listfile W5 module a (fo
+Filename Filetype Fm  Format
+W5       MODULE   A1  V   100
+Ready; T=0.01/0.01 08:11:11
+
+>> disk dump W5 module a
+/(0009) disk dump W5 MODULE A
+Ready; T=0.01/0.01 08:11:14
+
+W5 MODULE A1  RECFM V LRECL 100  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1394  FSTYR 26  tail pad 598 bytes
+
+>> type load map a
+WMAIN    SD 020000
+THE FOLLOWING NAMES ARE UNDEFINED:
+Q
+Ready; T=0.01/0.01 08:11:16
+
+>> modmap W5
+01F488
+01F490
+WMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:11:17

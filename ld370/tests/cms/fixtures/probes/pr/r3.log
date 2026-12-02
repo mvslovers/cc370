@@ -1,0 +1,59 @@
+>> erase Q2 text a
+Ready; T=0.01/0.01 08:19:10
+
+/(0009) readcard Q2 TEXT A
+RDR FILE 1333 HAS BEEN READ
+Ready; T=0.01/0.01 08:19:12
+
+>> erase Q1 text a
+Ready; T=0.01/0.01 08:19:13
+
+/(0009) readcard Q1 TEXT A
+RDR FILE 1334 HAS BEEN READ
+Ready; T=0.01/0.01 08:19:14
+
+>> global txtlib
+Ready; T=0.01/0.01 08:19:15
+
+>> erase R3 module a
+File 'R3 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:19:16
+
+>> load Q2 Q1 (clear map
+Ready; T=0.01/0.01 08:19:16
+
+>> genmod r3
+Ready; T=0.01/0.01 08:19:17
+
+>> listfile R3 module a (fo
+Filename Filetype Fm  Format
+R3       MODULE   A1  V   160
+Ready; T=0.01/0.01 08:19:18
+
+>> disk dump R3 module a
+/(0009) disk dump R3 MODULE A
+Ready; T=0.01/0.01 08:19:20
+
+R3 MODULE A1  RECFM V LRECL 160  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1530  FSTYR 26  tail pad 506 bytes
+
+>> type load map a
+Q2       SD 020000
+Q1       SD 020018
+PSEUDO-REGISTERS
+NAME     VALUE LENGTH
+PRB        000   0010
+PRA        010   0004
+PRC        008   0005
+PR CUMULATIVE LENGTH -  0014
+Ready; T=0.01/0.01 08:19:22
+
+>> modmap R3
+000010
+Q1       020018
+000014
+000008
+000000
+Q2       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:19:22

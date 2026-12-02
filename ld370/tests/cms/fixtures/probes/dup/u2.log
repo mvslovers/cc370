@@ -1,0 +1,58 @@
+>> erase DM text a
+Ready; T=0.01/0.01 08:17:37
+
+/(0009) readcard DM TEXT A
+RDR FILE 1312 HAS BEEN READ
+Ready; T=0.01/0.01 08:17:39
+
+>> erase D1 text a
+Ready; T=0.01/0.01 08:17:40
+
+/(0009) readcard D1 TEXT A
+RDR FILE 1313 HAS BEEN READ
+Ready; T=0.01/0.01 08:17:41
+
+>> erase D2 text a
+Ready; T=0.01/0.01 08:17:42
+
+/(0009) readcard D2 TEXT A
+RDR FILE 1314 HAS BEEN READ
+Ready; T=0.01/0.01 08:17:44
+
+>> global txtlib
+Ready; T=0.01/0.01 08:17:45
+
+>> erase U2 module a
+File 'U2 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:17:45
+
+>> load DM D1 D2 (clear map nodup
+Ready; T=0.01/0.01 08:17:46
+
+>> genmod u2
+Ready; T=0.01/0.01 08:17:46
+
+>> listfile U2 module a (fo
+Filename Filetype Fm  Format
+U2       MODULE   A1  V   100
+Ready; T=0.01/0.01 08:17:47
+
+>> disk dump U2 module a
+/(0009) disk dump U2 MODULE A
+Ready; T=0.01/0.01 08:17:49
+
+U2 MODULE A1  RECFM V LRECL 100  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1479  FSTYR 26  tail pad 574 bytes
+
+>> type load map a
+DM       SD 020000
+DUP      SD 020010
+DUPL        020018
+Ready; T=0.01/0.01 08:17:51
+
+>> modmap U2
+DUPL     020018
+DUP      020010
+DM       020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:17:52

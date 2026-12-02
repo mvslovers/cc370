@@ -1,0 +1,6 @@
+/(0009) type load map a
+WSTRONG  SD 020000
+WMAIN    SD 020010
+W        SD 020020
+Q        SD 020028
+Ready; T=0.01/0.01 08:29:44

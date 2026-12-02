@@ -124,23 +124,45 @@ front of you, the second is nineteen-twentieths unattributable.
 ## CMS MODULE output (spike, mvslovers/cc370#957, 2026-12-01)
 
 `ld370 --cms-module` writes a VM/370 R6 CMS MODULE (rules: `internals/cms-module-format.md`
-§15; oracle fixtures and `ld370/tests/cms/run.sh`). `rc12`, `adcon`, two entry cases,
-`big`/`huge` and `hello` (with the GCCLIB runtime through `-l` and an `ar370` archive) are
-record-for-record identical to what the guest's `LOAD` + `GENMOD` write; `rc12`, `adcon` and
-`hello` ran on the guest. Open:
+§15; oracle fixtures and `ld370/tests/cms/run.sh`). Every case in `run.sh` is
+record-for-record identical to what the guest's `LOAD` + `GENMOD` write (apart from the
+deviations of §17): `rc12`, `adcon`, entries, `big`/`huge`, `hello`, and, from #975,
+MAP/NOMAP/ALL/SYSTEM/DOS, the transient F form, CSECTs not at origin 0, duplicates, CM/PR/WX,
+Q-cons/CXD, subtracted adcons, several TXTLIBs, NOAUTO/LIBE/NOLIBE. Open:
 
-- **MAP / ALL / SYSTEM / NOMAP** variants of the header and table (`MODFLGS`, `FLAG1 X'01'`,
-  no table record).
-- **Transient / `SYSTEM` F form** (§12).
 - **The other TXTLIB variants**: `ar370` reads a TXTLIB (`t`, `x`), writes one (`rc LIB.txtlib`)
   and `ld370 --cms-module` links against one (§18). The reader refuses the
   variants measured on the image but not understood: directory flag `X'0000'`, comment
   records after a member, members of several decks, a file without the `DMSLIB` header.
   The writer refuses control cards (`NAME`, `ALIAS`, `ENTRY`, `SETSSI`, `REP`, ...) and the
   limits of `HELP TXTLIB` (1000 members, 255 names per member) are not exercised on the guest.
-- **Library-phase order** beyond `hello` (restart at the first unresolved name is measured on
-  one link only), `REFLBT` on explicitly named members, CSECTs not assembled at origin 0.
-- Duplicate definitions, CM/PR/WX and Q/CXD constants: refused, not measured.
+- **`GENMOD FROM`/`TO`, `RLDSAVE`, overlays**, and the combinations listed in §16 #15.
+- **The CMS layer** (stage 3 of the epic): the libc370 seam, the CMS runtime, mbt-vm.
+
+`cc370 -mcms` (#973) drives all of the above. Open there:
+
+- **`wchar_t`** stays `int` under `-mcms` (decision on #973): GCCLIB's `stddef.h`
+  with `L"..."` conflicts until stage 3.
+- **`-mcms -mno-cms`** ordering is not handled specially: the last one wins.
+- **The GCCLIB TXTLIB is named by the user** (`GCCLIB.txtlib` on the command line);
+  the driver has no `-l` for a TXTLIB (`-lNAME` finds only `libNAME.a`).
+- **MODULE record check against the guest** was by size (blocks) and by running;
+  the `-mcms` driver proof did not repeat the #957 record-for-record compare.
+
+### VMARC output (cc370#969, 2026-12-02)
+
+`ld370 --cms-module -vmarc` writes `OUT.vmarc`, the MODULE as a VMARC archive (STORE; format
+and measurements: `internals/vmarc-format.md`; fixtures `ld370/tests/cms/fixtures/vmarc/`, reader
+and model writer `ld370/tests/cms/vmarc.py`, tests in `ld370/tests/cms/run.sh`). Byte-identical
+to the guest's `VMARC PACK` for `rc12`, `admain`, `big`, `huge`; the four ran through UNPACK on
+the guest. Open:
+
+- **`--pack` with `FN.FT=FILE`** is done for `MODULE` and `TEXT` (F 80) members. Open: other file
+  types (EXEC, DATA, text with records of their own length): how a host file maps to records
+  (lines, empty lines the guest cannot pack) is not decided.
+- **File names**: `#` and `@` are refused although UNPACK takes them (the console cannot type
+  them); reversible if a use turns up.
+- **LZW and S2** members: not written, not read (the guest's own archives are fixtures for the refusal).
 
 ---
 

@@ -1,0 +1,5 @@
+/(0009) type load map a
+DM       SD 020000
+DUP      SD 020010
+DUPL        020018
+Ready; T=0.01/0.01 08:18:06

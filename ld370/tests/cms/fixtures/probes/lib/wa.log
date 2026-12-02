@@ -1,0 +1,54 @@
+>> erase WW text a
+Ready; T=0.01/0.01 08:29:20
+
+/(0009) readcard WW TEXT A
+RDR FILE 1346 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:21
+
+>> erase WMAIN text a
+Ready; T=0.01/0.01 08:29:22
+
+/(0009) readcard WMAIN TEXT A
+RDR FILE 1347 HAS BEEN READ
+Ready; T=0.01/0.01 08:29:24
+
+>> global txtlib
+Ready; T=0.01/0.01 08:29:24
+
+>> erase WA module a
+File 'WA MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:29:25
+
+>> load WW WMAIN (clear map
+THE FOLLOWING NAMES ARE UNDEFINED:
+Q
+Ready(00004); T=0.01/0.01 08:29:26
+
+>> genmod wa
+Ready; T=0.01/0.01 08:29:26
+
+>> listfile WA module a (fo
+Filename Filetype Fm  Format
+WA       MODULE   A1  V   100
+Ready; T=0.01/0.01 08:29:27
+
+>> disk dump WA module a
+/(0009) disk dump WA MODULE A
+Ready; T=0.01/0.01 08:29:29
+
+WA MODULE A1  RECFM V LRECL 100  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1544  FSTYR 26  tail pad 590 bytes
+
+>> type load map a
+W        SD 020000
+WMAIN    SD 020008
+THE FOLLOWING NAMES ARE UNDEFINED:
+Q
+Ready; T=0.01/0.01 08:29:31
+
+>> modmap WA
+01F490
+WMAIN    020008
+W        020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:29:32

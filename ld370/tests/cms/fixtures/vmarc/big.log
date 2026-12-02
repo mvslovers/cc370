@@ -1,0 +1,26 @@
+>> disk load
+RDR FILE 1243 HAS BEEN READ
+BIG      MODULE   A1
+Ready; T=0.01/0.01 09:02:10
+>> listfile BIG MODULE a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+BIG      MODULE   A1  V  4008      3      6  12/02/26    9:02  MNT191
+Ready; T=0.01/0.01 09:02:11
+>> vmarc pack BIG MODULE a BIG vmarc a (store
+BIG      MODULE   A1. Bytes in=    4148, bytes out=    4240 (   102%).
+Ready; T=0.01/0.01 09:02:11
+>> listfile BIG * a (label
+Filename Filetype Fm  Format    Recs Blocks     Date    Time   Label
+BIG      MODULE   A1  V  4008      3      6  12/02/26    9:02  MNT191
+BIG      VMARC    A1  F    80     53      6  12/02/26    9:02  MNT191
+Ready; T=0.01/0.01 09:02:12
+>> cp spool pun class p
+Ready; T=0.01/0.01 09:02:14
+>> disk dump BIG vmarc a
+>> disk dump BIG vmarc a
+Ready; T=0.01/0.01 09:02:15
+Ready; T=0.01/0.01 09:02:15
+>> cp close pun
+>> cp close pun
+Ready; T=0.01/0.01 09:02:15
+Ready; T=0.01/0.01 09:02:15

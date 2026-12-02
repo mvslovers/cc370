@@ -9,10 +9,13 @@ B<ld370> [B<-v>] B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>
 [B<--ac> I<n>] [B<--rent>|B<--norent>] [B<--reus>|B<--noreus>] [B<--refr>]
 [B<--sparse-text>] [B<--map> I<file> [B<--xref>]] I<obj>...
 
-B<ld370> B<--cms-module> [B<--load-address> I<hex>] [B<--entry> I<name>] [B<--allow-unresolved>]
+B<ld370> B<--cms-module> [B<--load-address> I<hex>|B<trans>] [B<--entry> I<name>] [B<--allow-unresolved>]
+[B<--genmod> I<list>] [B<--cms-load> I<list>] [B<-vmarc> [B<--name> I<fn>]]
 B<-o> I<out> [B<-L> I<dir> B<-l> I<name>] [B<--include> I<name>] I<obj>...
 
 B<ld370> B<--pack> I<member> [I<member> ...] B<-o> I<out> [B<-xmit>] [B<-iebcopy>] [B<--dsn> I<ds>]
+
+B<ld370> B<--cms-module> B<--pack> B<-vmarc> B<-o> I<out> I<fn>B<.>I<ft>B<=>I<file> [I<fn>B<.>I<ft>B<=>I<file> ...]
 
 =head1 DESCRIPTION
 
@@ -103,6 +106,8 @@ B<-xmit>, B<-iebcopy> or B<--map> -- it must be a valid MVS member name (1-8
 characters, a letter or C<@#$> first, then letters, digits or C<@#$>); anything
 else is refused with RC=2, never cut. A bare B<-o> member carries no name and is
 not held to it.
+With B<--cms-module -vmarc> it is the file name of the archive member instead (see
+B<-vmarc> for the characters allowed); B<--cms-module> without B<-vmarc> refuses it.
 
 =item B<--blocksize> I<n>
 
@@ -258,8 +263,10 @@ linked for the load address, and the loader table. It holds no relocation data:
 every address constant is final for the load address, because CMS R6 relocates
 at load time and stores the result.
 
-The sections are placed in command-line order, each on a doubleword, from
-C<X'20000'> (or B<--load-address>). The entry point is, in order: B<--entry>; the
+The sections are placed in ESD order, each on the next doubleword, from
+C<X'20000'> (or B<--load-address>); the common areas follow the sections, and
+pseudo-registers get their table entries and the running length in the header,
+as the CMS loader does. The entry point is, in order: B<--entry>; the
 address of the first C<END> card that carries one; the first text card of the
 load. To get the module onto a CMS disk, wrap it with
 F<ld370/tests/cms/diskdump.py>: it makes a card deck that the CMS command
@@ -271,20 +278,76 @@ leaves it. Private code is loaded like a section under a generated name
 (C<.NNNNNN>), as the CMS loader does. With B<-l>, members are pulled in the order
 the CMS library phase uses (the loader's search of its text libraries, TXTLIB,
 for the names still undefined: after each member, restart at the first
-unresolved name). What the
-writer does not carry is refused, never dropped: common, pseudo-registers, weak externals, Q-type and C<CXD> constants,
-subtracted address constants, a section or entry defined twice. The MVS-only
+unresolved name). A section or entry defined twice
+is kept once, the first definition: ld370 prints a warning and exits 0, where
+the CMS C<LOAD> gives message 202W and RC 4 (B<--cms-load> C<nodup> silences
+the warning). A weak external is never pulled from a library; unresolved, it
+leaves a zero table entry. The MVS-only
 options (B<--map>, B<--xref>, B<-xmit>, B<-iebcopy>, B<--alias>, B<--dsn>,
-B<--name>, B<--blocksize>, B<--ac>, B<--rent>, B<--norent>, B<--reus>,
-B<--noreus>, B<--refr>, B<--sparse-text>) and B<--pack> are refused with it (RC=2).
+B<--blocksize>, B<--ac>, B<--rent>, B<--norent>, B<--reus>,
+B<--noreus>, B<--refr>, B<--sparse-text>) are refused with it (RC=2), and so is
+B<--pack> unless B<-vmarc> is given (see below); B<--name> is refused unless
+B<-vmarc> is given.
 The rules and what was measured: F<internals/cms-module-format.md>, "Writer
 rules".
 
-=item B<--load-address> I<hex>
+=item B<--genmod> I<list>, B<--cms-load> I<list>
+
+With B<--cms-module>: the options of the CMS commands that make the module,
+as a comma-separated list, recorded the way the commands record them.
+B<--genmod> takes C<map nomap str nostr system os dos all> (C<system> without
+C<str> gives the headerless F form for the transient area: one record whose
+length is that of the image; the container is the same, the C<RECFM F> is
+given outside, to F<diskdump.py --recfm F>). With C<nomap> there is no table
+record. B<--cms-load> takes C<nomap noauto nolibe type norep noinv nodup> and
+their C<no> opposites; C<clear> and C<noclear> are accepted and ignored (the
+gaps are zero). The library rule with several B<-l> follows the C<GLOBAL
+TXTLIB> order: a name is taken from the first library, in B<-l> order, that
+has it; C<noauto> and C<libe> change a flag only, C<nolibe> ends the search.
+
+=item B<-vmarc>
+
+With B<--cms-module>: also write I<out>F<.vmarc>, the MODULE as a B<VMARC> archive,
+the archive format of CMS (the guest's C<VMARC> command packs and unpacks it).
+The archive holds one member, the file C<FN MODULE A1> (RECFM V), stored as it
+is (method C<STORE>, no compression), and is a plain byte stream of 80-byte
+records. Send it to the guest as the file C<FN VMARC>, and C<VMARC UNPACK FN
+VMARC A> makes the MODULE there. I<out> is written as without B<-vmarc>. The
+member is stamped with the time of the link (see B<LDDATE> and B<LDTIME>
+below). The file name I<FN> is the part of I<out> before the first period, in
+upper case, or the B<--name> given; it is 1 to 8 characters of letters, digits
+and C<$ + - : _>, else RC=2. B<-vmarc> without B<--cms-module> is refused (RC=2), and so is B<-vmarc> with the
+headerless F form of B<--genmod system> (add B<--genmod str>).
+The archive is byte-identical to what the guest's C<VMARC PACK> writes for the
+same MODULE: F<internals/vmarc-format.md>.
+
+With B<--cms-module --pack -vmarc>: pack existing files into I<out>F<.vmarc>
+without linking. Each operand is I<fn>B<.>I<ft>B<=>I<file>: the file I<file> becomes
+the member C<FN FT A1>. I<fn> and I<ft> are folded to upper case; I<fn> is
+as for B<--name>. I<ft> is C<MODULE> or C<TEXT>, any other file type is refused
+(RC=2). A C<MODULE> file is a B<--cms-module> output and is copied record by
+record; it is refused if it is not one (a record that runs past the end of
+the file, an empty record, a first record that is not 80 bytes, fewer than 2
+records: the 80-byte header and the image are the least a MODULE holds, as with
+B<--genmod nomap>). A C<TEXT> file is RECFM F, LRECL 80: its size must be a multiple of 80
+and not zero. The members are written in the order given; naming the same
+I<fn> and I<ft> twice is refused. Only I<out>F<.vmarc> is written, no MODULE
+(so B<-o> I<out> names the archive, not a file), the member date is the same
+for all members (B<LDDATE>, B<LDTIME>), and all files are checked before the
+archive is opened: a refused operand (RC=2) or a file that cannot be read
+(RC=1) leaves no archive behind. B<--name>, B<--entry>, B<--include>,
+B<--load-address>, B<--genmod>, B<--cms-load> and B<--allow-unresolved> are link options and are refused
+with it (RC=2); B<--pack> under B<--cms-module> without B<-vmarc> is refused
+(RC=2). With the files of a guest session the archive is the one the guest's
+C<VMARC PACK> (C<STORE>, then C<APPEND> for each further member) writes.
+
+=item B<--load-address> I<hex>|B<trans>
 
 With B<--cms-module>: the address the module is linked for, in hexadecimal, a
 multiple of 8, from C<20000> (the start of the area where CMS loads user
-programs) to C<FFFFFF>. Default C<20000>. A MODULE is not relocatable: it runs
+programs) to C<FFFFFF>. Default C<20000>. C<trans> is C<X'E000'>, the
+transient area (C<ORIGIN TRANS>); an image of more than C<X'2000'> bytes does
+not fit there and is refused. A MODULE is not relocatable: it runs
 only at the address it was linked for, so a module that CMS loads elsewhere is
 not the same module.
 
@@ -381,7 +444,10 @@ F<ld370/tests/run.sh> does:
 =item B<LDDATE>=I<YYDDD>
 
 The link date as a 5-digit Julian date: 2-digit year plus day-of-year 001..366.
-For example C<26223> is 2026-08-11. Rejected with RC=2 if malformed.
+For example C<26223> is 2026-08-11. Rejected with RC=2 if malformed. Day 366 of
+a common year (C<26366>) is accepted and is written as 12/31 of that year
+(C<26/12/31> in a B<-vmarc> member): a deliberate clamp, the same one B<-xmit>
+applies.
 
 =item B<LDTIME>=I<HHMMSS>
 
@@ -392,7 +458,8 @@ with RC=2 if malformed.
 
 Both are read independently: setting only one pins that field and leaves the
 other on the host clock. They set the transmission's C<INMFTIME> in a B<-xmit>
-file too, so an XMIT is reproducible as well. Its other INMR01 fields are fixed:
+file too, so an XMIT is reproducible as well, and the member date of a
+B<-vmarc> archive. Its other INMR01 fields are fixed:
 C<INMFNODE> C<ORIGNODE>, C<INMFUID> C<IBMUSER>, C<INMTNODE> C<IBMUSER> and
 C<INMTUID> C<DUMMY> -- the values of the TSO TRANSMIT the format was matched
 against (F<ld370/tests/fixtures/e2e.iewl.xmit>). RECEIVE and RECV370 install the

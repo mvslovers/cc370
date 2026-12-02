@@ -1,0 +1,47 @@
+>> erase ADMAIN text a
+Ready; T=0.01/0.01 08:04:53
+
+/(0009) readcard ADMAIN TEXT A
+RDR FILE 1216 HAS BEEN READ
+Ready; T=0.01/0.01 08:04:55
+
+>> erase ADSUB text a
+Ready; T=0.01/0.01 08:04:56
+
+/(0009) readcard ADSUB TEXT A
+RDR FILE 1217 HAS BEEN READ
+Ready; T=0.01/0.01 08:04:58
+
+>> global txtlib
+Ready; T=0.01/0.01 08:04:58
+
+>> erase N3 module a
+File 'N3 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:04:59
+
+>> load ADMAIN ADSUB (clear map
+Ready; T=0.01/0.03 08:05:00
+
+>> genmod n3 (system dos all nomap nostr
+Ready; T=0.01/0.01 08:05:01
+
+>> listfile N3 module a (fo
+Filename Filetype Fm  Format
+N3       MODULE   A1  V    80
+Ready; T=0.01/0.01 08:05:01
+
+>> disk dump N3 module a
+/(0009) disk dump N3 MODULE A
+Ready; T=0.01/0.01 08:05:04
+
+N3 MODULE A1  RECFM V LRECL 80  2 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1086  FSTYR 26  tail pad 660 bytes
+
+>> type load map a
+ADMAIN   SD 020000
+ADSUB    SD 020028
+ADDAT       020030
+Ready; T=0.01/0.01 08:05:07
+
+>> modmap N3
+NO LOAD MAP AVAILABLE.
+Ready(00040); T=0.01/0.01 08:05:08

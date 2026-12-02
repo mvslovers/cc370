@@ -58,12 +58,24 @@ Boston, MA 02111-1307, USA.  */
    carries (measured on #687).  */
 #define STARTFILE_SPEC ""
 #undef  LIBGCC_SPEC
-#define LIBGCC_SPEC "-lcc370rt"
+/* -mcms (#973): the CMS build of the runtime, <sysroot>/cms/lib/libcc370rt.a
+   (assembled with the CMS macros), by path -- a -l would also find the MVS
+   one in <sysroot>/lib.  A missing one is reported before ld370 runs.  */
+#define LIBGCC_SPEC "%{mcms:%:cms-require(../cms/lib/libcc370rt.a%s cms/lib/libcc370rt.a) ../cms/lib/libcc370rt.a%s;:-lcc370rt}"
+/* Under -mcms there is no libc370: the C library of a CMS program is the
+   TXTLIB the user names on the command line (GCCLIB.txtlib).  */
+#undef  LINK_GCC_C_SEQUENCE_SPEC
+#define LINK_GCC_C_SEQUENCE_SPEC "%G %{!mcms:%L %G}"
 #undef  LINK_SPEC
 /* -flinker-output=TYPE picks the MVS transport wrapper ld370 ALSO emits beside the
    load-module member: xmit (TSO TRANSMIT/NETDATA) -> OUT.xmit, iebcopy (unloaded
    PDS) -> OUT.iebcopy.  Default (no flag) = just the member. */
-#define LINK_SPEC "--entry @@CRT0 %{flinker-output=xmit:-xmit} %{flinker-output=iebcopy:-iebcopy}"
+#define LINK_SPEC "%{!mcms:--entry @@CRT0 %{flinker-output=xmit:-xmit} %{flinker-output=iebcopy:-iebcopy}} %{mcms:--cms-module}"
+
+/* -mcms (#973): as370 assembles for CMS, and the CMS macro directories it
+   searches (#974) must exist; the driver says so before it runs as370.  */
+#undef  ASM_SPEC
+#define ASM_SPEC "%{mcms:-mcms %:cms-require(../macros/cms%s macros/cms) %:cms-require(../maclib370/cms/macros%s maclib370/cms/macros)}"
 
 /* Specify that we're using macro prolog/epilog.  */
 
@@ -140,11 +152,17 @@ Boston, MA 02111-1307, USA.  */
 #define TARGET_OS_CPP_BUILTINS()               \
     do {                                       \
        builtin_define ("__GCC__");             \
-       builtin_define ("__MVS__");             \
+       if (TARGET_CMS)                         \
+         builtin_define ("__CMS__");           \
+       else                                    \
+         builtin_define ("__MVS__");           \
        /* __attribute__((weak)) on a reference is a WXTRN: a feature    \
           macro, so a library can switch from its inline-asm WXTRN       \
           without naming a version (libc370#10).  */                     \
        builtin_define ("__CC370_WEAK__");      \
-       builtin_assert ("system=mvs");          \
+       if (TARGET_CMS)                         \
+         builtin_assert ("system=cms");        \
+       else                                    \
+         builtin_assert ("system=mvs");        \
        CC370_CPP_VERSION_BUILTINS ();          \
     } while (0)

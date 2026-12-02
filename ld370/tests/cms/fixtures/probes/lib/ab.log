@@ -1,0 +1,113 @@
+>> erase LMAIN text a
+File 'LMAIN TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:37
+
+/(0009) readcard LMAIN TEXT A
+RDR FILE 1240 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:39
+
+>> erase LIBA txtlib a
+File 'LIBA TXTLIB A' not found.
+Ready(00028); T=0.01/0.01 08:08:39
+
+>> erase MQ text a
+File 'MQ TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:40
+
+/(0009) readcard MQ TEXT A
+RDR FILE 1241 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:42
+
+>> erase MR text a
+File 'MR TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:42
+
+/(0009) readcard MR TEXT A
+RDR FILE 1242 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:44
+
+>> erase XA text a
+File 'XA TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:45
+
+/(0009) readcard XA TEXT A
+RDR FILE 1243 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:47
+
+>> txtlib gen LIBA MQ MR XA
+Ready; T=0.01/0.01 08:08:47
+
+>> erase LIBB txtlib a
+File 'LIBB TXTLIB A' not found.
+Ready(00028); T=0.01/0.01 08:08:48
+
+>> erase MP text a
+File 'MP TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:49
+
+/(0009) readcard MP TEXT A
+RDR FILE 1244 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:51
+
+>> erase MS text a
+File 'MS TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:51
+
+/(0009) readcard MS TEXT A
+RDR FILE 1245 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:53
+
+>> erase XB text a
+File 'XB TEXT A' not found.
+Ready(00028); T=0.01/0.01 08:08:54
+
+/(0009) readcard XB TEXT A
+RDR FILE 1246 HAS BEEN READ
+Ready; T=0.01/0.01 08:08:55
+
+>> txtlib gen LIBB MP MS XB
+Ready; T=0.01/0.01 08:08:56
+
+>> global txtlib LIBA LIBB
+Ready; T=0.01/0.01 08:08:56
+
+>> erase AB module a
+File 'AB MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:08:57
+
+>> load LMAIN (clear map
+Ready; T=0.01/0.02 08:08:58
+
+>> genmod ab
+Ready; T=0.01/0.01 08:08:59
+
+>> listfile AB module a (fo
+Filename Filetype Fm  Format
+AB       MODULE   A1  V   160
+Ready; T=0.01/0.01 08:08:59
+
+>> disk dump AB module a
+/(0009) disk dump AB MODULE A
+Ready; T=0.01/0.01 08:09:01
+
+AB MODULE A1  RECFM V LRECL 160  3 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1336  FSTYR 26  tail pad 474 bytes
+
+>> type load map a
+LMAIN    SD 020000
+P        SD 020018
+Q        SD 020028
+X        SD 020038
+R        SD 020040
+S        SD 020048
+Ready; T=0.01/0.01 08:09:05
+
+>> modmap AB
+S        020048
+R        020040
+X        020038
+Q        020028
+P        020018
+LMAIN    020000
+SYSREF   000600
+NUCON    000000
+Ready; T=0.01/0.01 08:09:06

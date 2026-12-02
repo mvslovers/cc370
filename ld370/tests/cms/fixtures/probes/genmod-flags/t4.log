@@ -1,0 +1,38 @@
+>> erase RC12 text a
+Ready; T=0.01/0.01 08:05:22
+
+/(0009) readcard RC12 TEXT A
+RDR FILE 1222 HAS BEEN READ
+Ready; T=0.01/0.01 08:05:24
+
+>> global txtlib
+Ready; T=0.01/0.01 08:05:25
+
+>> erase T4 module a
+File 'T4 MODULE A' not found.
+Ready(00028); T=0.01/0.01 08:05:26
+
+>> load RC12 (clear map origin trans
+Ready; T=0.01/0.01 08:05:26
+
+>> genmod t4 (nomap
+Ready; T=0.01/0.01 08:05:27
+
+>> listfile T4 module a (fo
+Filename Filetype Fm  Format
+T4       MODULE   A1  V    80
+Ready; T=0.01/0.01 08:05:28
+
+>> disk dump T4 module a
+/(0009) disk dump T4 MODULE A
+Ready; T=0.01/0.01 08:05:30
+
+T4 MODULE A1  RECFM V LRECL 80  2 records  1 data blocks  16 data cards  FSTM P1  FSTFCL 1156  FSTYR 26  tail pad 708 bytes
+
+>> type load map a
+RC12     SD 00E000
+Ready; T=0.01/0.01 08:05:32
+
+>> modmap T4
+NO LOAD MAP AVAILABLE.
+Ready(00040); T=0.01/0.01 08:05:33

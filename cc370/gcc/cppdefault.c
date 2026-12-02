@@ -75,7 +75,7 @@ const struct default_include cpp_include_defaults[]
 #endif
 #ifdef TOOL_INCLUDE_DIR
     /* Another place the target system's headers might be.  */
-    { TOOL_INCLUDE_DIR, "BINUTILS", 0, 1, 0 },
+    { TOOL_INCLUDE_DIR, "BINUTILS", 0, 1, 0, 1 },
 #endif
 #ifdef CC370_LIBC370_INCLUDE_DIR
     /* cc370 (#726): a libc370 installed in its own tree and linked in as
@@ -84,7 +84,13 @@ const struct default_include cpp_include_defaults[]
        with the same prefix.  Its own macro rather than TOOL_INCLUDE_DIR
        "/../libc370/include": that path walks through <tooldir>/include,
        which a tree without a libc370 of its own does not have.  */
-    { CC370_LIBC370_INCLUDE_DIR, "BINUTILS", 0, 1, 0 },
+    { CC370_LIBC370_INCLUDE_DIR, "BINUTILS", 0, 1, 0, 1 },
+#endif
+#ifdef CC370_CMS_INCLUDE_DIR
+    /* cc370 (#973): under -mcms the system headers are the CMS runtime's,
+       <tooldir>/cms/include, and neither of the two above: a libc370 header
+       describes MVS.  Relocated like them.  */
+    { CC370_CMS_INCLUDE_DIR, "BINUTILS", 0, 1, 0, 2 },
 #endif
 #ifdef SYSTEM_INCLUDE_DIR
     /* Some systems have an extra dir of include files.  */
@@ -94,7 +100,7 @@ const struct default_include cpp_include_defaults[]
     /* /usr/include comes dead last.  */
     { STANDARD_INCLUDE_DIR, STANDARD_INCLUDE_COMPONENT, 0, 0, 1 },
 #endif
-    { 0, 0, 0, 0, 0 }
+    { 0, 0, 0, 0, 0, 0 }
   };
 #endif /* no INCLUDE_DEFAULTS */
 
@@ -105,6 +111,8 @@ const size_t cpp_GCC_INCLUDE_DIR_len = sizeof GCC_INCLUDE_DIR - 8;
 const char cpp_GCC_INCLUDE_DIR[] = "";
 const size_t cpp_GCC_INCLUDE_DIR_len = 0;
 #endif
+
+int cpp_default_cms;
 
 #ifdef TARGET_SYSTEM_ROOT
 const char *cpp_SYSROOT = TARGET_SYSTEM_ROOT;
