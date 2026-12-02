@@ -64,8 +64,9 @@ A deck must be one object deck of ESD, TXT and RLD cards only, with one END card
 with at least one SD or LD name (C<TXTLIB GEN> refuses a deck without; the other
 card types, a control card among them, were not measured) and at most 255 names;
 at most 1000 decks go into a library (the limits C<HELP TXTLIB> gives), and the
-members take at most 65534 records, because the directory addresses records by
-a halfword. Anything else is refused with the reason and RC=1, and nothing is written.
+header record and the members take at most 65534 records, because the header gives
+the record where the directory starts as a halfword. A deck may have no TXT card
+(C<TXTLIB GEN> takes one of ESD and END cards only). Anything else is refused with the reason and RC=1, and nothing is written.
 
 =item B<t> I<archive.a>
 

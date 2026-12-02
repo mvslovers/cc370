@@ -1192,8 +1192,9 @@ directory of a TXTLIB, and #mc("x") writes members as
       defines more names than TXTLIB GEN accepts for a member.],
     [#mv("n")#mc(" decks; a TXTLIB holds at most 1000 members")], [More than
       1000 decks were given.],
-    [#mc("the members take ")#mv("n")#mc(" records, and the directory addresses records by a halfword (at most 65535)")], [The decks
-      together are too long for a TXTLIB.],
+    [#mc("the header and the members take ")#mv("n")#mc(" records, and the header addresses the directory, which follows them, by a halfword (at most 65534)")], [The decks
+      together are too long for a TXTLIB: the header record and the members, each deck with its two
+      closing records, may take 65534 records, so that the directory starts at record 65535 at the latest.],
   )
 ] <apx-messages-txtlib-deck-tab>
 
