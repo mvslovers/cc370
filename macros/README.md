@@ -10,7 +10,7 @@ per target (#970):
 
 `make install` puts them into `<prefix>/cc370/macros/mvs` and
 `<prefix>/cc370/macros/cms`. as370 searches `macros/mvs` by default, so an MVS
-build needs no option. `macros/cms` is only for `-I`.
+build needs no option. `macros/cms` is for `-mcms` (the driver passes it).
 
 ## mvs/
 
@@ -42,7 +42,7 @@ say public domain):
 They are the CMS side of the same calling convention: `PDPPRLG` calls
 `@DSTAKIN` and `PDPEPIL` calls `@DSTAKOT` through a V-constant, so the library
 (GCCLIB's `dynstk.assemble`) does the stack handling. They use no CMS system
-macro (DMSFREE, FSREAD, ...). They are used with `as370 -I macros/cms`, which
-the driver is to pass under `-mcms` (#973); as `-I` comes first, they win over
-`macros/mvs`. Do not edit them: a change belongs upstream, and the checksums
+macro (DMSFREE, FSREAD, ...). `cc370 -mcms` runs `as370 -mcms`, which reads
+`<prefix>/cc370/macros/cms` (these) and `<prefix>/cc370/maclib370/cms/macros`
+(the CMS system macros, #974) and never `macros/mvs` (#973). Do not edit them: a change belongs upstream, and the checksums
 above say what was taken.

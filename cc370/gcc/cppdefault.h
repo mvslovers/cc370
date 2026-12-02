@@ -43,6 +43,8 @@ struct default_include
 				   C++.  */
   const char add_sysroot;	/* FNAME should be prefixed by
 				   cpp_SYSROOT.  */
+  const char target;		/* cc370 (#973): 0 = always, 1 = not under
+				   -mcms, 2 = only under -mcms.  */
 };
 
 extern const struct default_include cpp_include_defaults[];
@@ -50,5 +52,9 @@ extern const char cpp_GCC_INCLUDE_DIR[];
 extern const size_t cpp_GCC_INCLUDE_DIR_len;
 
 extern const char *cpp_SYSROOT;
+
+/* Nonzero for -mcms; set by c_common_post_options, read by
+   add_standard_paths.  */
+extern int cpp_default_cms;
 
 #endif /* ! GCC_CPPDEFAULT_H */

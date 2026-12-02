@@ -50,6 +50,22 @@ neither number is mistaken for the other.
   no MVS directory is searched, because CMS ships its own OS macros and one
   taken from the MVS set would give a wrong deck without a message. `-I` and
   `AS370_MACLIB` still come first.
+- **`cc370 -mcms`: C to a CMS MODULE** (#973). The driver builds for VM/370 CMS
+  with no manual step: `cc370 -mcms hello.c GCCLIB.txtlib -o hello.module`.
+  `__CMS__` replaces `__MVS__` (and `#system(cms)` `#system(mvs)`); the code
+  generation is the same. The system headers come from `<sysroot>/cms/include`
+  (CMS-370-GCCLIB's) and not from `libc370/include`; `as370 -mcms` reads
+  `<sysroot>/macros/cms` and `<sysroot>/maclib370/cms/macros`; a link runs
+  `ld370 --cms-module` with no `--entry`, no `libc.a` and no C startup, and
+  pulls in `<sysroot>/cms/lib/libcc370rt.a`, the 64-bit helpers GCCLIB lacks,
+  as TEXT (`make install` builds and installs it; `-print-libgcc-file-name`
+  names it). A missing macro directory or runtime library is reported by the
+  driver before any tool runs. `as370` return code 8 is an error; the
+  name-collision warning says "CMS name". `wchar_t` stays `int` under
+  `-mcms`: a program that includes GCCLIB's `stddef.h` and uses `L"..."` gets a
+  type conflict until stage 3. `hello` and `fileio` built this way run on a
+  VM/370 Community Edition guest with return code 0. The MVS output of
+  `cc370` is byte-identical to before.
 - **`xmit370`: object libraries and aliases** (#954). `xmit370 create
   --binary` takes every file as raw fixed-length records, without translation
   — the shape of a library of object decks for the linkage editor's `SYSLIB`;

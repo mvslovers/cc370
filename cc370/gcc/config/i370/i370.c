@@ -2975,7 +2975,8 @@ mvs_check_extname_collision (const char *name)
 	{
 	  if (strcmp (ep->real_name, name) != 0)
 	    warning ("external symbol `%s' collides with `%s': both map to "
-		     "the MVS name `%s'", name, ep->real_name, mvsname);
+		     "the %s name `%s'", name, ep->real_name,
+		     TARGET_CMS ? "CMS" : "MVS", mvsname);
 	  return;
 	}
     }
