@@ -16,8 +16,8 @@
 
 ## How it was built
 
-`hello.text` (the `macros/cms` headers belong to the CMS target of cc370 and are not on this
-branch, so the deck is checked in and not rebuilt by `run.sh`):
+`hello.text` (the deck is checked in and not rebuilt by `run.sh`: the rebuild needs the GCCLIB
+headers and `cc370 -mcms`, and `run.sh` requires only gcc and python3):
 
     cc370 -mcms -S -O1 -nostdinc -I<GCCLIB headers> hello.c -o hello.s
     as370 -I macros/cms hello.s -o hello.text
