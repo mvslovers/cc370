@@ -2264,6 +2264,43 @@ static int cms_pr_find(const unsigned char *name)
     return -1;
 }
 
+static void cms_pr_free(void)
+{
+    free(PRT);
+    PRT = NULL; prcap = 0; nPR = 0;
+    cxd_obj = -1; pr_cum = 0;
+}
+
+/* The place of the pseudo-register a Q-type constant names, or -1 after a message. */
+static long cms_qcon_place(const struct obj *o, int j, long modaddr)
+{
+    int R = o->rld[j].R;
+    int px = R >= 1 && R < MAXESD ? cms_pr_find(o->loc[R].name) : -1;
+    if (px >= 0) return PRT[px].off;
+    fprintf(stderr, "ld370: --cms-module: %s: the Q-type constant at %06lX (module offset %06lX) names a "
+                    "pseudo-register with no entry in the pseudo-register table; no module written\n",
+            o->src_path ? o->src_path : "an archive member", o->rld[j].addr, modaddr);
+    return -1;
+}
+
+/* Relocate a Q-type constant (the place of its pseudo-register in the area) or a CXD constant
+ * (the length of the area): 1 done, 0 the item is neither, -1 refused after a message. */
+static int cms_pr_reloc(const struct obj *o, int j, long loc, int len)
+{
+    int kind = (o->rld[j].flag >> 4) & 3;
+    long v;
+    if (!cms_module || kind < 2) return 0;
+    v = mvs_rdval(mod + loc, len);
+    if (kind == 2) {
+        long place = cms_qcon_place(o, j, loc);
+        if (place < 0) return -1;
+        v += place;
+    } else
+        v += pr_cum;
+    mvs_wrval(mod + loc, v, len);
+    return 1;
+}
+
 /* What the writer does not carry: a refusal here is loud, never a dropped item. */
 static int cms_refuse(void)
 {
@@ -2447,17 +2484,17 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
     int r;
 
     va.f = NULL; va.fill = 0;
-    if (modlen <= 0) { fprintf(stderr, "ld370: --cms-module: the link has no text\n"); return 1; }
+    if (modlen <= 0) { fprintf(stderr, "ld370: --cms-module: the link has no text\n"); goto done; }
     if (cms_load + modlen > MOD_ARCH_MAX) {
         fprintf(stderr, "ld370: --cms-module: %ld bytes at %lX exceed 24-bit addressing\n", modlen, cms_load);
-        return 1;
+        goto done;
     }
     if (cms_trans && modlen > 0x10000L - CMS_TRANS_AREA) {
         fprintf(stderr, "ld370: --cms-module: %ld bytes do not fit the transient area (X'E000' to X'FFFF', "
                         "%ld bytes); the CMS loader stops with DMSLIO109S\n", modlen, 0x10000L - CMS_TRANS_AREA);
-        return 1;
+        goto done;
     }
-    if (cms_entry_addr(entryname, entry_rel, &entry, &named)) return 1;
+    if (cms_entry_addr(entryname, entry_rel, &entry, &named)) goto done;
 
     /* the loader's table lists a name from the card that first mentions it; a PC
      * item has no name and gets the next generated one, ".000003" on a fresh system.
@@ -2505,16 +2542,23 @@ static int write_cms_module(const char *path, const char *entryname, long entry_
     }
     if (nn + 2 > 65535 / 20) {
         fprintf(stderr, "ld370: --cms-module: %ld loader table entries do not fit one record\n", nn + 2);
-        free(nm); return 1;
+        goto done;
     }
     tablen = (nn + 2) * 20;
     tab = calloc((size_t)(nn + 2), 20);
-    if (!tab) { fprintf(stderr, "ld370: out of memory\n"); free(nm); return 1; }
+    if (!tab) { fprintf(stderr, "ld370: out of memory\n"); goto done; }
     for (k = 0; k < nn; k++) {                   /* the file holds the table in reverse order */
         unsigned char *t = tab + (nn - 1 - k) * 20;
         int gi;
         if (nm[k].kind == TK_PR) {               /* name zero; REFINFO the length, value the place in the area */
-            const struct prent *pr = &PRT[cms_pr_find(nm[k].name)];
+            int px = cms_pr_find(nm[k].name);
+            const struct prent *pr;
+            if (px < 0) {
+                fprintf(stderr, "ld370: --cms-module: the pseudo-register '%s' has no entry in the "
+                                "pseudo-register table; no module written\n", mvs_nm(nm[k].name));
+                goto done;
+            }
+            pr = &PRT[px];
             mvs_put24(t + 9, pr->len);
             mvs_put32(t + 12, (unsigned long)pr->off);
             continue;
@@ -2623,6 +2667,7 @@ done:
     if (f) fclose(f);
     if (va.f) fclose(va.f);
     free(tab); free(nm);
+    cms_pr_free();
     return rc;
 }
 
@@ -3579,6 +3624,7 @@ int main(int argc, char **argv)
         if (cms_module) cms_pr_scan();
         if (cms_module && cms_refuse()) {
             fprintf(stderr, "ld370: --cms-module: no module written\n");
+            cms_pr_free();
             return 1;
         }
     }
@@ -3691,7 +3737,7 @@ int main(int argc, char **argv)
      * object that names one. */
     long entry_addr = 0; int entry_obj = -1;
     if (entryname) {
-        if (!find_symbol(entryname, &entry_addr)) { fprintf(stderr, "ld370: --entry symbol '%s' not found or unresolved\n", entryname); return 1; }
+        if (!find_symbol(entryname, &entry_addr)) { fprintf(stderr, "ld370: --entry symbol '%s' not found or unresolved\n", entryname); cms_pr_free(); return 1; }
         trace("  --entry %s -> %06lX", entryname, entry_addr);
     } else {
         for (i = 0; i < nO; i++)
@@ -3743,13 +3789,9 @@ int main(int argc, char **argv)
             int len = ((o->rld[j].flag >> 2) & 3) + 1;
             long base = -1;                           /* resolved final target address */
             if (rld_dropped(o, j)) continue;          /* located in a dropped duplicate: gone */
-            if (cms_module && ((o->rld[j].flag >> 4) & 3) >= 2) {
-                /* Q: the place of the pseudo-register in the area; CXD: the length of the area */
-                long v = mvs_rdval(mod + loc, len);
-                v += ((o->rld[j].flag >> 4) & 3) == 2 ? PRT[cms_pr_find(o->loc[R].name)].off : pr_cum;
-                mvs_wrval(mod + loc, v, len);
-                continue;
-            }
+            int prc = cms_pr_reloc(o, j, loc, len);
+            if (prc < 0) { cms_pr_free(); return 1; }
+            if (prc > 0) continue;
             /* Relative to a dropped duplicate, an adcon keeps its offset and is
              * relocated against the KEPT copy, as IEWL does (OC's A(QE) -> x10,
              * JOB01409).  At offset 0 that is the kept section's start; past it,
