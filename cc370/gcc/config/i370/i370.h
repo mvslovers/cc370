@@ -550,7 +550,7 @@ extern const unsigned char i370_ebcdic_to_ascii[256];
 
 #if defined(TARGET_PDPMAC)
 /* NOT R10 on MVS: R10 is the page-table register, and every function's own
-   prologue loads it (`L 10,=A(@@PGTn)') before the body can copy the chain
+   prologue loads it (`L 10,=A(@@PTn)') before the body can copy the chain
    out -- so a nested function read its parent's variables through the page
    table's address, silently (cc370#686).  PDPPRLG touches only R12, R13 and
    R15, the generated prologue then R11 and R10; R0 reaches the body intact,

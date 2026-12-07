@@ -40,6 +40,13 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
+- **`cc370`: page labels stay within eight characters past 999 pages**. The
+  page number counts across the whole file and names each page's labels;
+  `@@PGE`, `@@PGT` and `@@FEN` were five characters, so the thousandth page
+  or function made `@@PGE1000` or `@@FEN1000`, nine, which as370 and IFOX00
+  refuse (a compiler of 987 functions came to 1,022 pages). They are now
+  `@@PE`, `@@PT` and `@@FE`, four characters like `@@PG`, which leaves room to
+  9999. The labels are local equates, so object decks are unchanged.
 - **`cc370`: a `short` result is compared as a `short`** (#960). The code
   generator keeps a `short` in a 32-bit register sign-extended and compares
   the whole register, but an addition, subtraction, negation, absolute value or

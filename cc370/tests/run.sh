@@ -773,7 +773,7 @@ if [ $safail = 0 ]; then echo "strict-aliasing: OK (off at -O2/-Os: *i is reload
 
 # --- issue #686: nested functions -- the static chain and the trampoline ----
 # Three defects, one feature.  (1) The static chain arrived in R10, which every
-# prologue reloads with the page table (`L 10,=A(@@PGTn)') before the body
+# prologue reloads with the page table (`L 10,=A(@@PTn)') before the body
 # copies it out: a nested function read its parent's variables through the
 # wrong address, silently -- the chain is now R0.  (2) The trampoline label
 # was `@@LTRAMP0', nine characters; it is @@LTR0.  (3) Its template was
@@ -972,6 +972,25 @@ for o in -O0 -O1; do
     fi
 done
 [ $hifail = 0 ] && echo "himode-extend: OK (every short add/subtract/negate/abs/decrement re-extends, -O0 and -O1)" || fail=1
+
+# --- page labels: a name of eight characters past 999 pages ---------------
+# The page number counts across the whole file and names each page's labels.
+# @@PGE, @@PGT and @@FEN were five characters, so a file of more than 999
+# pages or functions made @@PGE1000, nine, which as370 and IFOX00 refuse
+# (a real compiler's 987 functions came to 1,022 pages).  Every prefix is now
+# four characters: 1,100 functions must give no name past eight, and assemble.
+i=0
+: > "$WORK/pages.c"
+while [ $i -lt 1100 ]; do echo "int pg$i(int x) { return x + $i; }" >> "$WORK/pages.c"; i=$((i + 1)); done
+compile pages "$WORK/pages.c"
+long=$(grep -o '@@[A-Z]*[0-9][0-9]*' "$WORK/pages.s" | awk 'length > 8' | sort -u | head -3 | tr '\n' ' ')
+if [ -n "$long" ]; then
+    echo "page-labels: FAIL (names past eight characters: $long)"; fail=1
+elif ! $ROOT/as370/as370 -I $ROOT/macros -o "$WORK/pages.o" "$WORK/pages.s" >"$WORK/pages.lst" 2>&1; then
+    echo "page-labels: FAIL (1,100 functions do not assemble)"; fail=1
+else
+    echo "page-labels: OK (1,100 functions, every page label eight characters or fewer, assembled)"
+fi
 
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail
