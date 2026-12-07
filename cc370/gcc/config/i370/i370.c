@@ -215,6 +215,13 @@ char *mvs_function_name = 0;
 size_t mvs_function_name_length = 0;
 
 /* Page number for multi-page functions.  */
+/* The page number is counted across the whole translation unit, and
+   it names the page's labels: @@PGn, @@PEn (the page's end), @@PTn
+   (the function's page table) and @@FEn (the end of its prologue).
+   Every prefix is four characters, so a number up to 9999 still makes
+   a name of MVS's eight; @@PGE, @@PGT and @@FEN were five, and a
+   file of more than 999 pages or functions made names IFOX00 and
+   as370 refuse.  */
 int mvs_page_num = 0;
 
 /* Label node list anchor.  */
@@ -1265,12 +1272,12 @@ mvs_check_page (FILE *file, int code, int lit)
          The mvs_case_code holds the size of the jump table.  */
       if (mvs_case_code == 0)
         {
-          fprintf (assembler_source, "\tB\t@@PGE%d\n", mvs_page_num);
+          fprintf (assembler_source, "\tB\t@@PE%d\n", mvs_page_num);
           fprintf (assembler_source, "\tDS\t0F\n");
           fprintf (assembler_source, "\tLTORG\n");
 
           fprintf (assembler_source, "\tDS\t0F\n");
-          fprintf (assembler_source, "@@PGE%d\tEQU\t*\n", mvs_page_num);
+          fprintf (assembler_source, "@@PE%d\tEQU\t*\n", mvs_page_num);
           fprintf (assembler_source, "\tDROP\t%d\n", BASE_REGISTER);
           mvs_page_num++;
           /* Safe to use BASR not BALR, since we are
@@ -1282,7 +1289,7 @@ mvs_check_page (FILE *file, int code, int lit)
       else
         {
           fprintf (assembler_source, "\tDS\t0F\n");
-          fprintf (assembler_source, "@@PGE%d\tEQU\t*\n", mvs_page_num);
+          fprintf (assembler_source, "@@PE%d\tEQU\t*\n", mvs_page_num);
           fprintf (assembler_source, "\tDROP\t%d\n", BASE_REGISTER);
           mvs_page_num++;
           fprintf (assembler_source, "@@PG%d\tEQU\t*\n", mvs_page_num);
@@ -2643,7 +2650,7 @@ i370_output_function_prologue (FILE *f, HOST_WIDE_INT l)
 	   STACK_FRAME_BASE + l + current_function_outgoing_args_size,
 	   BASE_REGISTER,
 	   mvs_need_entry ? "YES" : "NO");
-  fprintf (f, "\tB\t@@FEN%d\n", mvs_page_num);
+  fprintf (f, "\tB\t@@FE%d\n", mvs_page_num);
 #ifdef TARGET_DIGNUS
   fprintf (f, "@FRAMESIZE_%d DC F'%d'\n",
 	   mvs_page_num,
@@ -2652,7 +2659,7 @@ i370_output_function_prologue (FILE *f, HOST_WIDE_INT l)
 #ifdef TARGET_PDPMAC
   fprintf (f, "\tLTORG\n");
 #endif
-  fprintf (f, "@@FEN%d\tEQU\t*\n", mvs_page_num);
+  fprintf (f, "@@FE%d\tEQU\t*\n", mvs_page_num);
   fprintf (f, "\tDROP\t%d\n", BASE_REGISTER);
   fprintf (f, "\tBALR\t%d,0\n", BASE_REGISTER);
   fprintf (f, "\tUSING\t*,%d\n", BASE_REGISTER);
@@ -2821,7 +2828,7 @@ i370_output_function_prologue (FILE *f, HOST_WIDE_INT l)
 
   fprintf (f, "@@PG%d\tEQU\t*\n", mvs_page_num );
   fprintf (f, "\tLR\t11,1\n");
-  fprintf (f, "\tL\t%d,=A(@@PGT%d)\n", PAGE_REGISTER, mvs_page_num);
+  fprintf (f, "\tL\t%d,=A(@@PT%d)\n", PAGE_REGISTER, mvs_page_num);
   fprintf (f, "* Function %.*s code\n", nlen, mvs_function_name);
 
   mvs_free_label_list ();
@@ -3180,7 +3187,7 @@ i370_output_function_epilogue (FILE *file, HOST_WIDE_INT l ATTRIBUTE_UNUSED)
   fprintf (file, "\tLTORG\n");
   fprintf (file, "* Function %.*s page table\n", nlen, mvs_function_name);
   fprintf (file, "\tDS\t0F\n");
-  fprintf (file, "@@PGT%d\tEQU\t*\n", function_base_page);
+  fprintf (file, "@@PT%d\tEQU\t*\n", function_base_page);
 
   mvs_free_label_list();
   for (i = function_base_page; i < mvs_page_num; i++)
