@@ -40,7 +40,7 @@ neither number is mistaken for the other.
   linkage editor resolved calls through aliases alone.
 
 ### Fixed
-- **`cc370`: page labels stay within eight characters past 999 pages**. The
+- **`cc370`: page labels stay within eight characters past 999 pages** (#1012). The
   page number counts across the whole file and names each page's labels;
   `@@PGE`, `@@PGT` and `@@FEN` were five characters, so the thousandth page
   or function made `@@PGE1000` or `@@FEN1000`, nine, which as370 and IFOX00
