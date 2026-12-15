@@ -2466,207 +2466,336 @@ static int cms_entry_addr(const char *entryname, long entry_rel, long *addr, int
     return 1;
 }
 
-static int write_cms_module(const char *path, const char *entryname, long entry_rel, long modlen,
-                            const char *vmarc_path, const char *vmarc_fn, const struct ldclock *vclock)
-{
-    unsigned char hdr[80], *tab = NULL;
-    enum { TK_SYM, TK_PR, TK_CXD };
-    struct tent { unsigned char name[8]; int kind; int pcg; int weak; int dead; } *nm = NULL;   /* pcg: gsym of a PC item, else -1 */
-    long nmcap = 0, nn = 0, p, tablen;
-    long entry = 0;
-    int i, k, nunres = 0, rc = 1, named = 0, npc = 0;
-    int fform = cms_trans && gm_system && gm_str != 1;   /* transient SYSTEM module without STR: one F record, no header */
-    int with_table = !gm_nomap && !cms_trans;
-    FILE *f = NULL;
-    struct vmarc va;
-    struct cms_sink sk;
-    long lrecl;
-    int r;
+/* ---- the CMS MODULE writer: loader table, header, files ---- */
 
-    va.f = NULL; va.fill = 0;
-    if (modlen <= 0) { fprintf(stderr, "ld370: --cms-module: the link has no text\n"); goto done; }
+enum { TK_SYM, TK_PR, TK_CXD };
+struct tent { unsigned char name[8]; int kind; int pcg; int weak; int dead; };   /* pcg: gsym of a PC item, else -1 */
+struct tlist { struct tent *v; long n, cap; int npc; };   /* npc: the PC items named so far */
+
+#define CMS_HDR_LEN 80
+struct cms_mod {
+    unsigned char hdr[CMS_HDR_LEN], *tab;
+    long entry, modlen, tablen;
+    int named, nunres, fform, with_table;
+    const char *path, *vmarc_path, *vmarc_fn;       /* vmarc_path NULL: no archive */
+    const struct ldclock *vclock;
+};
+
+static void cms_cannot_write(const char *path)
+{
+    fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno));
+}
+
+/* 0, or 1 with the message printed: the image cannot be a MODULE */
+static int cms_module_precheck(long modlen)
+{
+    if (modlen <= 0) { fprintf(stderr, "ld370: --cms-module: the link has no text\n"); return 1; }
     if (cms_load + modlen > MOD_ARCH_MAX) {
         fprintf(stderr, "ld370: --cms-module: %ld bytes at %lX exceed 24-bit addressing\n", modlen, cms_load);
-        goto done;
+        return 1;
     }
     if (cms_trans && modlen > 0x10000L - CMS_TRANS_AREA) {
         fprintf(stderr, "ld370: --cms-module: %ld bytes do not fit the transient area (X'E000' to X'FFFF', "
                         "%ld bytes); the CMS loader stops with DMSLIO109S\n", modlen, 0x10000L - CMS_TRANS_AREA);
-        goto done;
+        return 1;
     }
-    if (cms_entry_addr(entryname, entry_rel, &entry, &named)) goto done;
+    return 0;
+}
 
-    /* the loader's table lists a name from the card that first mentions it; a PC
-     * item has no name and gets the next generated one, ".000003" on a fresh system.
-     * A pseudo-register is entered once, by its first ESD item; the CXD entry comes
-     * after the ESD items of the object whose RLD items first carry a CXD. */
+/* a new entry of the name list: no name, not a PC item, not weak, not dead */
+static struct tent *cms_tent_add(struct tlist *l, int kind)
+{
+    struct tent *e;
+    l->v = grow_arr(l->v, &l->cap, l->n + 1, sizeof *l->v);
+    e = &l->v[l->n++];
+    memset(e->name, 0, 8);
+    e->kind = kind; e->pcg = -1; e->weak = e->dead = 0;
+    return e;
+}
+
+/* the live entry of this kind that carries this name, else NULL */
+static struct tent *cms_tent_find(const struct tlist *l, int kind, const unsigned char *name)
+{
+    long x;
+    for (x = 0; x < l->n; x++) {
+        struct tent *t = &l->v[x];
+        if (t->kind == kind && t->pcg < 0 && !t->dead && !memcmp(t->name, name, 8)) return t;
+    }
+    return NULL;
+}
+
+/* a PC item has no name and gets the next generated one, ".000003" on a fresh system */
+static void cms_tent_pc(struct tlist *l, const struct obj *o, const struct esdit *e)
+{
+    char gn[16];
+    struct tent *t = cms_tent_add(l, TK_SYM);
+    snprintf(gn, sizeof gn, ".%06d", CMS_SYM_START + 1 + l->npc);
+    member_name(t->name, gn);
+    t->pcg = o->loc_g[e->id];
+    l->npc++;
+}
+
+/* a pseudo-register is entered once, by its first ESD item */
+static void cms_tent_pr(struct tlist *l, const struct esdit *e)
+{
+    if (cms_tent_find(l, TK_PR, e->name)) return;
+    memcpy(cms_tent_add(l, TK_PR)->name, e->name, 8);
+}
+
+static void cms_tent_sym(struct tlist *l, const struct esdit *e)
+{
+    struct tent *t = cms_tent_find(l, TK_SYM, e->name);
+    if (t) {
+        /* a strong reference to a name only a WX has entered voids the WX's entry
+         * (it stays, nameless, value 0) and gets an entry of its own here */
+        if (!(t->weak && e->type == T_ER)) return;
+        t->dead = 1;
+    }
+    t = cms_tent_add(l, TK_SYM);
+    memcpy(t->name, e->name, 8);
+    t->weak = e->type == T_WX;
+}
+
+/* the loader's table lists a name from the card that first mentions it.  The CXD
+ * entry comes after the ESD items of the object whose RLD items first carry a CXD. */
+static void cms_names_collect(struct tlist *l)
+{
+    int i, k;
     for (i = 0; i < nO; i++) {
         for (k = 0; k < O[i].nesq; k++) {
-            long x;
-            if (O[i].esq[k].type == T_PC) {
-                char gn[16];
-                nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
-                snprintf(gn, sizeof gn, ".%06d", CMS_SYM_START + 1 + npc);
-                member_name(nm[nn].name, gn);
-                nm[nn].kind = TK_SYM; nm[nn].weak = nm[nn].dead = 0;
-                nm[nn++].pcg = O[i].loc_g[O[i].esq[k].id];
-                npc++;
-                continue;
-            }
-            if (O[i].esq[k].type == 6) {
-                for (x = 0; x < nn; x++) if (nm[x].kind == TK_PR && !memcmp(nm[x].name, O[i].esq[k].name, 8)) break;
-                if (x < nn) continue;
-                nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
-                memcpy(nm[nn].name, O[i].esq[k].name, 8);
-                nm[nn].kind = TK_PR; nm[nn].weak = nm[nn].dead = 0; nm[nn++].pcg = -1;
-                continue;
-            }
-            for (x = 0; x < nn; x++)
-                if (nm[x].kind == TK_SYM && nm[x].pcg < 0 && !nm[x].dead && !memcmp(nm[x].name, O[i].esq[k].name, 8)) break;
-            if (x < nn) {
-                /* a strong reference to a name only a WX has entered voids the WX's entry
-                 * (it stays, nameless, value 0) and gets an entry of its own here */
-                if (!(nm[x].weak && O[i].esq[k].type == T_ER)) continue;
-                nm[x].dead = 1;
-            }
-            nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
-            memcpy(nm[nn].name, O[i].esq[k].name, 8);
-            nm[nn].kind = TK_SYM; nm[nn].pcg = -1; nm[nn].dead = 0;
-            nm[nn++].weak = O[i].esq[k].type == T_WX;
+            const struct esdit *e = &O[i].esq[k];
+            if (e->type == T_PC) cms_tent_pc(l, &O[i], e);
+            else if (e->type == 6) cms_tent_pr(l, e);
+            else cms_tent_sym(l, e);
         }
-        if (i == cxd_obj) {
-            nm = grow_arr(nm, &nmcap, nn + 1, sizeof *nm);
-            memset(nm[nn].name, 0, 8);
-            nm[nn].kind = TK_CXD; nm[nn].weak = nm[nn].dead = 0; nm[nn++].pcg = -1;
-        }
+        if (i == cxd_obj) cms_tent_add(l, TK_CXD);
     }
-    if (nn + 2 > 65535 / 20) {
-        fprintf(stderr, "ld370: --cms-module: %ld loader table entries do not fit one record\n", nn + 2);
-        goto done;
-    }
-    tablen = (nn + 2) * 20;
-    tab = calloc((size_t)(nn + 2), 20);
-    if (!tab) { fprintf(stderr, "ld370: out of memory\n"); goto done; }
-    for (k = 0; k < nn; k++) {                   /* the file holds the table in reverse order */
-        unsigned char *t = tab + (nn - 1 - k) * 20;
-        int gi;
-        if (nm[k].kind == TK_PR) {               /* name zero; REFINFO the length, value the place in the area */
-            int px = cms_pr_find(nm[k].name);
-            const struct prent *pr;
-            if (px < 0) {
-                fprintf(stderr, "ld370: --cms-module: the pseudo-register '%s' has no entry in the "
-                                "pseudo-register table; no module written\n", mvs_nm(nm[k].name));
-                goto done;
-            }
-            pr = &PRT[px];
-            mvs_put24(t + 9, pr->len);
-            mvs_put32(t + 12, (unsigned long)pr->off);
-            continue;
-        }
-        if (nm[k].kind == TK_CXD) {              /* name zero; the length of the whole area */
-            mvs_put32(t + 12, (unsigned long)pr_cum);
-            continue;
-        }
-        if (nm[k].dead) continue;
-        gi = nm[k].pcg >= 0 ? nm[k].pcg : g_find(nm[k].name);
-        if (gi >= 0 && G[gi].is_sect && (G[gi].type == T_SD || G[gi].type == T_PC)) {
-            long fac = (G[gi].org + cms_load) - G[gi].asm_addr;   /* relocation factor, signed */
-            memcpy(t, nm[k].name, 8);
-            mvs_put24(t + 9, (unsigned long)fac & 0xFFFFFFUL);
-            mvs_put32(t + 12, (unsigned long)(G[gi].org + cms_load));
-            t[16] = (unsigned char)(0x02 | (fac < 0 ? 0x01 : 0));       /* CSECT, REFNEG */
-        } else if (gi >= 0 && G[gi].is_sect && G[gi].type == T_CM) {
-            memcpy(t, nm[k].name, 8);
-            mvs_put24(t + 9, G[gi].len);
-            mvs_put32(t + 12, (unsigned long)(G[gi].org + cms_load));
-        } else if (gi >= 0 && G[gi].type == 0x03 && G[gi].owner >= 0 && G[G[gi].owner].is_sect) {
-            memcpy(t, nm[k].name, 8);
-            mvs_put32(t + 12, (unsigned long)(G[G[gi].owner].org + G[gi].in_addr + cms_load));
-        } else {
-            /* CMS writes an all-zero entry; only its value, a loader work-area address, varies.
-             * A weak external left unresolved is not an error: UNRES stays clear. */
-            if (!(gi >= 0 && G[gi].type == T_WX)) nunres++;
-            continue;
-        }
-        for (i = 0; i < nO; i++)                 /* the name a library search looked up: REFLBT */
-            if (O[i].autocalled && !memcmp(O[i].ac_name, nm[k].name, 8)) t[16] |= 0x04;
-    }
-    memcpy(tab + nn * 20, "\xE2\xE8\xE2\xD9\xC5\xC6\x40\x40", 8);      /* SYSREF */
-    mvs_put24(tab + nn * 20 + 9, 0x600); mvs_put32(tab + nn * 20 + 12, 0x600);
-    memcpy(tab + (nn + 1) * 20, "\xD5\xE4\xC3\xD6\xD5\x40\x40\x40", 8); /* NUCON */
+}
 
-    /* header: +0..+15 and the counts are computed; the rest is the stale loader
-     * state of this CMS build, which LOADMOD does not read */
-    memset(hdr, 0, sizeof hdr);
-    mvs_put32(hdr + 0, (unsigned long)entry);
+/* name zero; REFINFO the length, value the place in the area.  0, or 1 with the message printed. */
+static int cms_table_pr(unsigned char *t, const struct tent *e)
+{
+    int px = cms_pr_find(e->name);
+    const struct prent *pr;
+    if (px < 0) {
+        fprintf(stderr, "ld370: --cms-module: the pseudo-register '%s' has no entry in the "
+                        "pseudo-register table; no module written\n", mvs_nm(e->name));
+        return 1;
+    }
+    pr = &PRT[px];
+    mvs_put24(t + 9, pr->len);
+    mvs_put32(t + 12, (unsigned long)pr->off);
+    return 0;
+}
+
+/* The entry of a name the link defined: 1 when it was written, 0 when the name has no
+ * definition (the entry stays all zero). */
+static int cms_table_sym(unsigned char *t, const unsigned char *name, int gi, int *nunres)
+{
+    if (gi >= 0 && G[gi].is_sect && (G[gi].type == T_SD || G[gi].type == T_PC)) {
+        long fac = (G[gi].org + cms_load) - G[gi].asm_addr;   /* relocation factor, signed */
+        memcpy(t, name, 8);
+        mvs_put24(t + 9, (unsigned long)fac & 0xFFFFFFUL);
+        mvs_put32(t + 12, (unsigned long)(G[gi].org + cms_load));
+        t[16] = (unsigned char)(0x02 | (fac < 0 ? 0x01 : 0));       /* CSECT, REFNEG */
+        return 1;
+    }
+    if (gi >= 0 && G[gi].is_sect && G[gi].type == T_CM) {
+        memcpy(t, name, 8);
+        mvs_put24(t + 9, G[gi].len);
+        mvs_put32(t + 12, (unsigned long)(G[gi].org + cms_load));
+        return 1;
+    }
+    if (gi >= 0 && G[gi].type == 0x03 && G[gi].owner >= 0 && G[G[gi].owner].is_sect) {
+        memcpy(t, name, 8);
+        mvs_put32(t + 12, (unsigned long)(G[G[gi].owner].org + G[gi].in_addr + cms_load));
+        return 1;
+    }
+    /* CMS writes an all-zero entry; only its value, a loader work-area address, varies.
+     * A weak external left unresolved is not an error: UNRES stays clear. */
+    if (!(gi >= 0 && G[gi].type == T_WX)) (*nunres)++;
+    return 0;
+}
+
+/* One 20-byte entry of the loader table.  0, or 1 with the message printed. */
+static int cms_table_entry(unsigned char *t, const struct tent *e, int *nunres)
+{
+    int gi, i;
+    if (e->kind == TK_PR) return cms_table_pr(t, e);
+    if (e->kind == TK_CXD) {                     /* name zero; the length of the whole area */
+        mvs_put32(t + 12, (unsigned long)pr_cum);
+        return 0;
+    }
+    if (e->dead) return 0;
+    gi = e->pcg >= 0 ? e->pcg : g_find(e->name);
+    if (!cms_table_sym(t, e->name, gi, nunres)) return 0;
+    for (i = 0; i < nO; i++)                     /* the name a library search looked up: REFLBT */
+        if (O[i].autocalled && !memcmp(O[i].ac_name, e->name, 8)) t[16] |= 0x04;
+    return 0;
+}
+
+/* The table with SYSREF and NUCON behind it; tab holds l->n + 2 entries.  0, or 1 with the
+ * message printed. */
+static int cms_table_build(const struct tlist *l, unsigned char *tab, int *nunres)
+{
+    long k;
+    for (k = 0; k < l->n; k++)                   /* the file holds the table in reverse order */
+        if (cms_table_entry(tab + (l->n - 1 - k) * 20, &l->v[k], nunres)) return 1;
+    memcpy(tab + l->n * 20, "\xE2\xE8\xE2\xD9\xC5\xC6\x40\x40", 8);      /* SYSREF */
+    mvs_put24(tab + l->n * 20 + 9, 0x600); mvs_put32(tab + l->n * 20 + 12, 0x600);
+    memcpy(tab + (l->n + 1) * 20, "\xD5\xE4\xC3\xD6\xD5\x40\x40\x40", 8); /* NUCON */
+    return 0;
+}
+
+/* header: +0..+15 and the counts are computed; the rest is the stale loader
+ * state of this CMS build, which LOADMOD does not read */
+static void cms_header_build(struct cms_mod *m, const struct tlist *l)
+{
+    unsigned char *hdr = m->hdr;
+    char sym[16];
+    int cnt = CMS_SYM_START + l->npc;
+    memset(hdr, 0, CMS_HDR_LEN);
+    mvs_put32(hdr + 0, (unsigned long)m->entry);
     mvs_put32(hdr + 4, (unsigned long)cms_load);
-    mvs_put32(hdr + 8, (unsigned long)(cms_load + modlen));
-    mvs_put32(hdr + 12, (unsigned long)(cms_load + modlen));
+    mvs_put32(hdr + 8, (unsigned long)(cms_load + m->modlen));
+    mvs_put32(hdr + 12, (unsigned long)(cms_load + m->modlen));
     mvs_put32(hdr + 16, 0x00F82774UL);
     mvs_put32(hdr + 28, 0x00000161UL);
-    hdr[32] = (unsigned char)(0x44 | (named ? 0x08 : 0) | (gm_system ? 0x01 : 0));
+    hdr[32] = (unsigned char)(0x44 | (m->named ? 0x08 : 0) | (gm_system ? 0x01 : 0));
     hdr[33] = (unsigned char)(cms_load == CMS_USER_AREA ? 0x80 : 0x00);
     if (gm_str == 1) hdr[33] |= 0x80;
     if (gm_str == 2) hdr[33] &= 0x7F;
     hdr[33] |= (unsigned char)ld_flag2;
-    mvs_put16(hdr + 34, (int)(nn + 2));
+    mvs_put16(hdr + 34, (int)(l->n + 2));
     mvs_put16(hdr + 36, (int)pr_cum);
-    mvs_put16(hdr + 40, with_table ? (int)(nn + 2) : 0);
-    hdr[42] = nunres ? 0x80 : 0x00;
+    mvs_put16(hdr + 40, m->with_table ? (int)(l->n + 2) : 0);
+    hdr[42] = m->nunres ? 0x80 : 0x00;
     hdr[43] = (unsigned char)((gm_nomap ? 0x80 : 0) | (gm_dos ? 0x20 : 0) | (gm_all ? 0x10 : 0));
     mvs_put32(hdr + 44, 0x02C5E2C4UL);
-    {   /* the symbol generator state after npc generated names: DSYM, JSYM, NXTSYM */
-        char sym[16];
-        int cnt = CMS_SYM_START + npc;
-        mvs_put32(hdr + 52, (unsigned long)(cnt * 256 + 0x0C));
-        mvs_put32(hdr + 56, (unsigned long)(cnt * 10));
-        snprintf(sym, sizeof sym, "Z%06d", cnt);
-        member_name(hdr + 60, sym);
-    }
-    trace("  CMS MODULE: entry %06lX, image %06lX..%06lX, %ld loader table entries, %d undefined",
-          entry, cms_load, cms_load + modlen, nn + 2, nunres);
+    /* the symbol generator state after npc generated names: DSYM, JSYM, NXTSYM */
+    mvs_put32(hdr + 52, (unsigned long)(cnt * 256 + 0x0C));
+    mvs_put32(hdr + 56, (unsigned long)(cnt * 10));
+    snprintf(sym, sizeof sym, "Z%06d", cnt);
+    member_name(hdr + 60, sym);
+}
 
-    if (vmarc_path && !writable(vmarc_path)) goto done;        /* before the MODULE is touched */
-    f = fopen(path, "wb");
-    if (!f) { fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno)); goto done; }
-    sk.f = f; sk.va = NULL;
-    if (vmarc_path) {
-        va.f = fopen(vmarc_path, "wb");
-        if (!va.f) { fprintf(stderr, "ld370: cannot write %s: %s\n", vmarc_path, strerror(errno)); goto done; }
-        sk.va = &va;
-        lrecl = with_table && tablen > 80 ? tablen : 80;        /* the records: header, image chunks, table */
-        if (lrecl < (modlen > 65535 ? 65535 : modlen)) lrecl = modlen > 65535 ? 65535 : modlen;
-        if (vmarc_begin(&va, vmarc_fn, "MODULE", "A1", lrecl, 'V', vclock)) goto vwerr;
+/* The records: the transient SYSTEM module without STR is one F record, no header; else the
+ * header, the image in chunks, and the table.  0, or what cms_put_rec returns. */
+static int cms_put_all(struct cms_sink *sk, const struct cms_mod *m)
+{
+    long p;
+    int r;
+    if (m->fform) return cms_put_rec(sk, mod, m->modlen);
+    if ((r = cms_put_rec(sk, m->hdr, CMS_HDR_LEN))) return r;
+    for (p = 0; p < m->modlen; p += 65535)
+        if ((r = cms_put_rec(sk, mod + p, m->modlen - p > 65535 ? 65535 : m->modlen - p))) return r;
+    return m->with_table ? cms_put_rec(sk, m->tab, m->tablen) : 0;
+}
+
+/* open the archive and write the member head.  0, or 1 with the message printed
+ * (va->f is open when the head failed). */
+static int cms_vmarc_open(struct vmarc *va, const struct cms_mod *m)
+{
+    long lrecl;
+    va->f = fopen(m->vmarc_path, "wb");
+    if (!va->f) { cms_cannot_write(m->vmarc_path); return 1; }
+    lrecl = m->with_table && m->tablen > 80 ? m->tablen : 80;   /* the records: header, image chunks, table */
+    if (lrecl < (m->modlen > 65535 ? 65535 : m->modlen)) lrecl = m->modlen > 65535 ? 65535 : m->modlen;
+    if (vmarc_begin(va, m->vmarc_fn, "MODULE", "A1", lrecl, 'V', m->vclock)) {
+        cms_cannot_write(m->vmarc_path);
+        return 1;
     }
-    if (fform) {
-        if ((r = cms_put_rec(&sk, mod, modlen))) goto recerr;
-    } else {
-        if ((r = cms_put_rec(&sk, hdr, sizeof hdr))) goto recerr;
-        for (p = 0; p < modlen; p += 65535)
-            if ((r = cms_put_rec(&sk, mod + p, modlen - p > 65535 ? 65535 : modlen - p))) goto recerr;
-        if (with_table && (r = cms_put_rec(&sk, tab, tablen))) goto recerr;
+    return 0;
+}
+
+/* close the archive after the last record.  0, or 1 with the message printed. */
+static int cms_vmarc_close(struct vmarc *va, const struct cms_mod *m)
+{
+    if (vmarc_end(va)) { cms_cannot_write(m->vmarc_path); return 1; }
+    if (fclose(va->f)) { va->f = NULL; cms_cannot_write(m->vmarc_path); return 1; }
+    va->f = NULL;
+    return 0;
+}
+
+/* Everything after the files are opened: the archive head, the records, the close of both.
+ * *fp is set NULL once the MODULE file is closed.  0, or 1 with the message printed. */
+static int cms_write_run(FILE **fp, struct vmarc *va, const struct cms_mod *m)
+{
+    struct cms_sink sk;
+    int r;
+
+    sk.f = *fp; sk.va = NULL;
+    if (m->vmarc_path) {
+        if (cms_vmarc_open(va, m)) return 1;
+        sk.va = va;
     }
-    if (fclose(f)) { f = NULL; goto werr; }
-    f = NULL;
-    if (va.f) {
-        if (vmarc_end(&va)) goto vwerr;
-        if (fclose(va.f)) { va.f = NULL; goto vwerr; }
-        va.f = NULL;
-    }
-    rc = 0;
-    goto done;
-recerr:                                  /* cms_put_rec: 1 MODULE write, 2 refused, 3 archive write */
-    if (r == 2) goto done;
-    if (r == 3) goto vwerr;
-werr:
-    fprintf(stderr, "ld370: cannot write %s: %s\n", path, strerror(errno));
-    goto done;
-vwerr:
-    fprintf(stderr, "ld370: cannot write %s: %s\n", vmarc_path, strerror(errno));
-done:
+    r = cms_put_all(&sk, m);                                    /* 1 MODULE write, 2 refused, 3 archive write */
+    if (r == 2) return 1;
+    if (r) { cms_cannot_write(r == 1 ? m->path : m->vmarc_path); return 1; }
+    if (fclose(*fp)) { *fp = NULL; cms_cannot_write(m->path); return 1; }
+    *fp = NULL;
+    if (va->f && cms_vmarc_close(va, m)) return 1;
+    return 0;
+}
+
+/* The MODULE file, and the archive when vmarc_path is set.  0, or 1 with the message printed.
+ * Both files are closed on every way out; nothing is removed. */
+static int cms_write_files(const struct cms_mod *m)
+{
+    FILE *f;
+    struct vmarc va;
+    int rc;
+
+    va.f = NULL; va.fill = 0;
+    if (m->vmarc_path && !writable(m->vmarc_path)) return 1;    /* before the MODULE is touched */
+    f = fopen(m->path, "wb");
+    if (!f) { cms_cannot_write(m->path); return 1; }
+    rc = cms_write_run(&f, &va, m);
     if (f) fclose(f);
     if (va.f) fclose(va.f);
-    free(tab); free(nm);
+    return rc;
+}
+
+/* the table, the header and the files of one MODULE; l holds the names.  0, or 1 with the
+ * message printed. */
+static int cms_module_emit(struct cms_mod *m, const struct tlist *l)
+{
+    int rc = 1;
+    if (l->n + 2 > 65535 / 20) {
+        fprintf(stderr, "ld370: --cms-module: %ld loader table entries do not fit one record\n", l->n + 2);
+        return 1;
+    }
+    m->tablen = (l->n + 2) * 20;
+    m->tab = calloc((size_t)(l->n + 2), 20);
+    if (!m->tab) { fprintf(stderr, "ld370: out of memory\n"); return 1; }
+    if (!cms_table_build(l, m->tab, &m->nunres)) {
+        cms_header_build(m, l);
+        trace("  CMS MODULE: entry %06lX, image %06lX..%06lX, %ld loader table entries, %d undefined",
+              m->entry, cms_load, cms_load + m->modlen, l->n + 2, m->nunres);
+        rc = cms_write_files(m);
+    }
+    free(m->tab);
+    m->tab = NULL;
+    return rc;
+}
+
+static int write_cms_module(const char *path, const char *entryname, long entry_rel, long modlen,
+                            const char *vmarc_path, const char *vmarc_fn, const struct ldclock *vclock)
+{
+    struct cms_mod m;
+    struct tlist l = { NULL, 0, 0, 0 };
+    int rc = 1;
+
+    memset(&m, 0, sizeof m);
+    m.modlen = modlen;
+    m.path = path; m.vmarc_path = vmarc_path; m.vmarc_fn = vmarc_fn; m.vclock = vclock;
+    m.fform = cms_trans && gm_system && gm_str != 1;   /* transient SYSTEM module without STR: one F record, no header */
+    m.with_table = !gm_nomap && !cms_trans;
+    if (!cms_module_precheck(modlen) && !cms_entry_addr(entryname, entry_rel, &m.entry, &m.named)) {
+        cms_names_collect(&l);
+        rc = cms_module_emit(&m, &l);
+    }
+    free(l.v);
     cms_pr_free();
     return rc;
 }
