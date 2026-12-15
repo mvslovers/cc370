@@ -2470,14 +2470,27 @@ static int cms_entry_addr(const char *entryname, long entry_rel, long *addr, int
 
 enum { TK_SYM, TK_PR, TK_CXD };
 struct tent { unsigned char name[8]; int kind; int pcg; int weak; int dead; };   /* pcg: gsym of a PC item, else -1 */
-struct tlist { struct tent *v; long n, cap; int npc; };   /* npc: the PC items named so far */
+struct tlist {
+    struct tent *v;
+    long n;
+    long cap;
+    int npc;                                        /* the PC items named so far */
+};
 
 #define CMS_HDR_LEN 80
 struct cms_mod {
-    unsigned char hdr[CMS_HDR_LEN], *tab;
-    long entry, modlen, tablen;
-    int named, nunres, fform, with_table;
-    const char *path, *vmarc_path, *vmarc_fn;       /* vmarc_path NULL: no archive */
+    unsigned char hdr[CMS_HDR_LEN];
+    unsigned char *tab;
+    long entry;
+    long modlen;
+    long tablen;
+    int named;
+    int nunres;
+    int fform;
+    int with_table;
+    const char *path;
+    const char *vmarc_path;                         /* NULL: no archive */
+    const char *vmarc_fn;
     const struct ldclock *vclock;
 };
 
@@ -2509,15 +2522,17 @@ static struct tent *cms_tent_add(struct tlist *l, int kind)
     l->v = grow_arr(l->v, &l->cap, l->n + 1, sizeof *l->v);
     e = &l->v[l->n++];
     memset(e->name, 0, 8);
-    e->kind = kind; e->pcg = -1; e->weak = e->dead = 0;
+    e->kind = kind;
+    e->pcg = -1;
+    e->weak = 0;
+    e->dead = 0;
     return e;
 }
 
 /* the live entry of this kind that carries this name, else NULL */
 static struct tent *cms_tent_find(const struct tlist *l, int kind, const unsigned char *name)
 {
-    long x;
-    for (x = 0; x < l->n; x++) {
+    for (long x = 0; x < l->n; x++) {
         struct tent *t = &l->v[x];
         if (t->kind == kind && t->pcg < 0 && !t->dead && !memcmp(t->name, name, 8)) return t;
     }
@@ -2560,9 +2575,8 @@ static void cms_tent_sym(struct tlist *l, const struct esdit *e)
  * entry comes after the ESD items of the object whose RLD items first carry a CXD. */
 static void cms_names_collect(struct tlist *l)
 {
-    int i, k;
-    for (i = 0; i < nO; i++) {
-        for (k = 0; k < O[i].nesq; k++) {
+    for (int i = 0; i < nO; i++) {
+        for (int k = 0; k < O[i].nesq; k++) {
             const struct esdit *e = &O[i].esq[k];
             if (e->type == T_PC) cms_tent_pc(l, &O[i], e);
             else if (e->type == 6) cms_tent_pr(l, e);
@@ -2620,7 +2634,7 @@ static int cms_table_sym(unsigned char *t, const unsigned char *name, int gi, in
 /* One 20-byte entry of the loader table.  0, or 1 with the message printed. */
 static int cms_table_entry(unsigned char *t, const struct tent *e, int *nunres)
 {
-    int gi, i;
+    int gi;
     if (e->kind == TK_PR) return cms_table_pr(t, e);
     if (e->kind == TK_CXD) {                     /* name zero; the length of the whole area */
         mvs_put32(t + 12, (unsigned long)pr_cum);
@@ -2629,7 +2643,7 @@ static int cms_table_entry(unsigned char *t, const struct tent *e, int *nunres)
     if (e->dead) return 0;
     gi = e->pcg >= 0 ? e->pcg : g_find(e->name);
     if (!cms_table_sym(t, e->name, gi, nunres)) return 0;
-    for (i = 0; i < nO; i++)                     /* the name a library search looked up: REFLBT */
+    for (int i = 0; i < nO; i++)                 /* the name a library search looked up: REFLBT */
         if (O[i].autocalled && !memcmp(O[i].ac_name, e->name, 8)) t[16] |= 0x04;
     return 0;
 }
@@ -2638,8 +2652,7 @@ static int cms_table_entry(unsigned char *t, const struct tent *e, int *nunres)
  * message printed. */
 static int cms_table_build(const struct tlist *l, unsigned char *tab, int *nunres)
 {
-    long k;
-    for (k = 0; k < l->n; k++)                   /* the file holds the table in reverse order */
+    for (long k = 0; k < l->n; k++)              /* the file holds the table in reverse order */
         if (cms_table_entry(tab + (l->n - 1 - k) * 20, &l->v[k], nunres)) return 1;
     memcpy(tab + l->n * 20, "\xE2\xE8\xE2\xD9\xC5\xC6\x40\x40", 8);      /* SYSREF */
     mvs_put24(tab + l->n * 20 + 9, 0x600); mvs_put32(tab + l->n * 20 + 12, 0x600);
@@ -2683,11 +2696,10 @@ static void cms_header_build(struct cms_mod *m, const struct tlist *l)
  * header, the image in chunks, and the table.  0, or what cms_put_rec returns. */
 static int cms_put_all(struct cms_sink *sk, const struct cms_mod *m)
 {
-    long p;
     int r;
     if (m->fform) return cms_put_rec(sk, mod, m->modlen);
     if ((r = cms_put_rec(sk, m->hdr, CMS_HDR_LEN))) return r;
-    for (p = 0; p < m->modlen; p += 65535)
+    for (long p = 0; p < m->modlen; p += 65535)
         if ((r = cms_put_rec(sk, mod + p, m->modlen - p > 65535 ? 65535 : m->modlen - p))) return r;
     return m->with_table ? cms_put_rec(sk, m->tab, m->tablen) : 0;
 }
