@@ -137,15 +137,11 @@ Q-cons/CXD, subtracted adcons, several TXTLIBs, NOAUTO/LIBE/NOLIBE. Open:
   The writer refuses control cards (`NAME`, `ALIAS`, `ENTRY`, `SETSSI`, `REP`, ...) and the
   limits of `HELP TXTLIB` (1000 members, 255 names per member) are not exercised on the guest.
 - **`GENMOD FROM`/`TO`, `RLDSAVE`, overlays**, and the combinations listed in §16 #15.
-- **The CMS layer** (stage 3 of the epic): the libc370 seam, the CMS runtime, mbt-vm.
+- **The CMS layer** (stage 3 of the epic): libc370 3.0.0 builds the CMS C library (`cms/lib/libc.a`); what is left is mbt-vm.
 
 `cc370 -mcms` (#973) drives all of the above. Open there:
 
-- **`wchar_t`** stays `int` under `-mcms` (decision on #973): GCCLIB's `stddef.h`
-  with `L"..."` conflicts until stage 3.
 - **`-mcms -mno-cms`** ordering is not handled specially: the last one wins.
-- **The GCCLIB TXTLIB is named by the user** (`GCCLIB.txtlib` on the command line);
-  the driver has no `-l` for a TXTLIB (`-lNAME` finds only `libNAME.a`).
 - **MODULE record check against the guest** was by size (blocks) and by running;
   the `-mcms` driver proof did not repeat the #957 record-for-record compare.
 

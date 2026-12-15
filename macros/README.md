@@ -28,21 +28,19 @@ together with #689.
 
 ## cms/
 
-`macros/cms/` holds `pdptop.copy`, `pdpprlg.macro` and `pdpepil.macro` as
-CMS-370-GCCLIB ships them, byte for byte (Unlicense, the members themselves
-say public domain):
+`macros/cms/` holds the same three members for `cc370 -mcms` (#1017), so there is
+one calling convention for both targets and the code the compiler generates is
+the same: `PDPPRLG` takes its frame from the next available byte in `76(13)` and
+`PDPEPIL` gives it back, with no run-time stub. `pdpprlg.macro` and
+`pdpepil.macro` are the ones in `macros/mvs`, byte for byte; `pdptop.copy` is
+`macros/mvs/pdptop.copy` with `&OS SETC 'CMS'`. The C stack is one block the
+CMS start-up of libc370 gets with `DMSFREE`.
 
-    source   https://github.com/RossPatterson/CMS-370-GCCLIB
-    branch   develop
-    commit   8babe4674df8206e8666af3a991b8c0a166fe32a
-    sha256   f6ba5707b5d8d1674532515c68a56ecec78ddd6b2755e354e72eb084161efcf8  pdptop.copy
-             cd14dae792759cc34e3d54f4c2fcc4ea8510366394434280acfe5d2489f30311  pdpprlg.macro
-             5e5bcf3aa7ffa419a080980328c3463699b5eed68575121ed6af77c652294203  pdpepil.macro
+Before #1017 the members were the ones of CMS-370-GCCLIB, whose `PDPPRLG`
+called `@DSTAKIN` and `PDPEPIL` `@DSTAKOT` for a dynamic stack. They are gone;
+the GCCLIB runtime remains only as test fixtures (`ld370/tests/cms/fixtures/`).
 
-They are the CMS side of the same calling convention: `PDPPRLG` calls
-`@DSTAKIN` and `PDPEPIL` calls `@DSTAKOT` through a V-constant, so the library
-(GCCLIB's `dynstk.assemble`) does the stack handling. They use no CMS system
-macro (DMSFREE, FSREAD, ...). `cc370 -mcms` runs `as370 -mcms`, which reads
-`<prefix>/cc370/macros/cms` (these) and `<prefix>/cc370/maclib370/cms/macros`
-(the CMS system macros, #974) and never `macros/mvs` (#973). Do not edit them:
-a change belongs upstream, and the checksums above say what was taken.
+`cc370 -mcms` runs `as370 -mcms`, which reads `<prefix>/cc370/macros/cms` (these)
+and `<prefix>/cc370/maclib370/cms/macros` (the CMS system macros, #974) and never
+`macros/mvs` (#973). `macros/cms/tests/` holds two C programs that exercise the
+target (`hello.c`, `fileio.c`).
