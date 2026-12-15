@@ -20,6 +20,22 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Changed
+- **`cc370 -mcms` links libc370's CMS build and has one calling convention**
+  (#1017). `macros/cms/` holds cc370's own `PDPTOP`, `PDPPRLG` and `PDPEPIL`:
+  the members of `macros/mvs`, with `&OS SETC 'CMS'` in `PDPTOP`. `PDPPRLG`
+  takes its frame from the next available byte in `76(13)` and `PDPEPIL` gives
+  it back; there is no run-time stub and no dynamic stack. The compiler's
+  output is the same as before, the macros are what changed. The members of
+  CMS-370-GCCLIB that were there are gone. `libcc370rt.a` for CMS is
+  assembled with the new macros.
+  Under `-mcms` the link line is the MVS one, runtime, C library, runtime, with
+  `<sysroot>/cms/lib/libc.a` by path, and no `--entry`: `@@MAIN` is the entry
+  and pulls the start-up `@@CRT0` out of the library. A sysroot without
+  `cms/lib/libc.a` is refused before ld370 runs, naming the file. A program is
+  built with `cc370 -mcms -o hello hello.c -Wl,-vmarc`, no TXTLIB on the
+  command line.
+
 ### Added
 - **`ld370 --cms-module -vmarc`: also write the MODULE as a VMARC archive**
   (#969). `OUT.vmarc` holds the file `FN MODULE A1` as one VMARC member

@@ -62,10 +62,14 @@ Boston, MA 02111-1307, USA.  */
    (assembled with the CMS macros), by path -- a -l would also find the MVS
    one in <sysroot>/lib.  A missing one is reported before ld370 runs.  */
 #define LIBGCC_SPEC "%{mcms:%:cms-require(../cms/lib/libcc370rt.a%s cms/lib/libcc370rt.a) ../cms/lib/libcc370rt.a%s;:-lcc370rt}"
-/* Under -mcms there is no libc370: the C library of a CMS program is the
-   TXTLIB the user names on the command line (GCCLIB.txtlib).  */
+/* Under -mcms the C library is libc370's CMS build, <sysroot>/cms/lib/libc.a
+   (libc370 3.0.0, #1017), by path as the runtime is: a -lc would also find the
+   MVS libc.a in <sysroot>/lib.  The link line is the MVS one: the compiler's
+   runtime, libc, the runtime again.  @@MAIN stays the entry and pulls the
+   startup @@CRT0 out of the library by automatic library call.  A missing one
+   is reported before ld370 runs.  */
 #undef  LINK_GCC_C_SEQUENCE_SPEC
-#define LINK_GCC_C_SEQUENCE_SPEC "%G %{!mcms:%L %G}"
+#define LINK_GCC_C_SEQUENCE_SPEC "%G %{mcms:%:cms-require(../cms/lib/libc.a%s cms/lib/libc.a) ../cms/lib/libc.a%s %G;:%L %G}"
 #undef  LINK_SPEC
 /* -mcms has no xmit/iebcopy wrapper (ld370 --cms-module writes a CMS MODULE, and
    -Wl,-vmarc a VMARC beside it), so a request for one is refused rather than

@@ -17,7 +17,8 @@
 #   help-url   --help sends bug reports to the cc370 issue tracker
 #   cms-*      -mcms (#973): the sysroot's CMS parts are required before as370
 #              runs, as370's exit 8 still fails, the CMS headers replace libc370's,
-#              and the link is ld370 --cms-module with the CMS runtime
+#              and the link is ld370 --cms-module with the CMS runtime and the
+#              CMS libc.a (#1017)
 set -u
 P=$1
 CC="$P/bin/cc370"; AS="$P/cc370/bin/as370"; AR="$P/cc370/bin/ar370"
@@ -27,7 +28,9 @@ L="$P/cc370/libc370"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cc370driver.XXXXXX") || exit 2
 CMSI="$P/cc370/cms/include"; CMSM="$P/cc370/maclib370"
 { [ -e "$CMSI" ] || [ -e "$CMSM" ]; } && { echo "driver: $P has cms/include or maclib370 of its own -- the test needs a tree without them"; exit 2; }
-trap 'rm -rf "$WORK" "$L" "$CMSI" "$CMSM"' 0
+CMSL="$P/cc370/cms/lib/libc.a"
+[ -e "$CMSL" ] && { echo "driver: $P has a cms/lib/libc.a of its own -- the test needs a tree without libc370"; exit 2; }
+trap 'rm -rf "$WORK" "$L" "$CMSI" "$CMSM" "$CMSL"' 0
 fail=0
 ok()  { echo "driver: OK   $*"; }
 bad() { echo "driver: FAIL $*"; fail=1; }
@@ -184,42 +187,57 @@ printf '#include <whichh.h>\nint which = WHICH;\n' > "$WORK/wh.c"
 "$CC" -mcms -E -v "$WORK/wh.c" 2>&1 >/dev/null | grep -q 'libc370/include' \
     && bad "cms-include-path: libc370/include is on the -mcms path" || ok "cms-include-path: no libc370/include under -mcms"
 
-# link: ld370 --cms-module, the CMS runtime by path, no @@CRT0 entry, no -lc
-printf '@DSTAKIN CSECT\n         BR    14\n@DSTAKOT CSECT\n         BR    14\n         END\n' > "$WORK/stk.s"
-"$AS" -mcms -o "$WORK/stk.o" "$WORK/stk.s" || { echo "driver: cannot build the CMS stand-in"; exit 2; }
-"$CC" -mcms -v "$WORK/a.o" "$WORK/stk.o" -o "$WORK/cms.mod" >"$WORK/d" 2>&1; rc=$?
+# link: ld370 --cms-module, the CMS runtime and libc.a by path, no @@CRT0 entry, no -lc.
+# The stand-in libc.a has the start-up @@CRT0 and one function, as the MVS one above.
+"$AS" -mcms -o "$WORK/crt0c.o" "$WORK/crt0.s" && "$AS" -mcms -o "$WORK/fakefnc.o" "$WORK/fakefn.s" \
+    && "$AR" rc "$CMSL" "$WORK/crt0c.o" "$WORK/fakefnc.o" >/dev/null || { echo "driver: cannot build the CMS stand-in"; exit 2; }
+printf 'extern int fakefn(void);\nint g(void) { return fakefn(); }\n' > "$WORK/g.c"
+printf 'extern int nosuch(void);\nint h(void) { return nosuch(); }\n' > "$WORK/h.c"
+"$CC" -mcms -c "$WORK/g.c" -o "$WORK/g.o" && "$CC" -mcms -c "$WORK/h.c" -o "$WORK/h.o" || { echo "driver: cannot compile the CMS test programs"; exit 2; }
+"$CC" -mcms -v "$WORK/g.o" -o "$WORK/cms.mod" >"$WORK/d" 2>&1; rc=$?
 if [ $rc -eq 0 ] && [ -s "$WORK/cms.mod" ] && grep -q '/ld --cms-module ' "$WORK/d" \
    && ! grep -q -- '--entry' "$WORK/d" && ! grep -q -- ' -lc' "$WORK/d" \
-   && grep -q '/cms/lib/libcc370rt.a' "$WORK/d" && ! grep -q -- '-lcc370rt' "$WORK/d"; then
-    ok "cms-link: ld370 --cms-module, cms/lib/libcc370rt.a, no --entry, no -lc"
+   && grep -q '/cms/lib/libc.a' "$WORK/d" && grep -q '/cms/lib/libcc370rt.a' "$WORK/d" \
+   && ! grep -q -- '-lcc370rt' "$WORK/d"; then
+    ok "cms-link: ld370 --cms-module, cms/lib/libc.a and libcc370rt.a by path, no --entry, no -lc"
 else bad "cms-link: rc $rc: $(grep -- '/ld ' "$WORK/d" | head -1)"; fi
+# the order of the MVS link: runtime, libc, runtime
+if grep -- '/ld ' "$WORK/d" | grep -q 'libcc370rt.a .*libc.a .*libcc370rt.a'; then
+    ok "cms-link-order: runtime, libc.a, runtime"
+else bad "cms-link-order: $(grep -- '/ld ' "$WORK/d" | head -1)"; fi
 rm -f "$WORK/cms2.mod"
-"$CC" -mcms "$WORK/a.o" -o "$WORK/cms2.mod" >"$WORK/d" 2>&1; rc=$?
-if [ $rc -ne 0 ] && [ ! -e "$WORK/cms2.mod" ] && grep -q 'unresolved' "$WORK/d"; then
-    ok "cms-link-unresolved: the missing GCCLIB parts fail the link, rc $rc"
+"$CC" -mcms "$WORK/h.o" -o "$WORK/cms2.mod" >"$WORK/d" 2>&1; rc=$?
+if [ $rc -ne 0 ] && [ ! -e "$WORK/cms2.mod" ] && grep -q 'unresolved' "$WORK/d" && grep -q 'NOSUCH' "$WORK/d"; then
+    ok "cms-link-unresolved: what libc.a does not define fails the link, rc $rc"
 else bad "cms-link-unresolved: rc $rc: $(head -1 "$WORK/d")"; fi
 case $("$CC" -mcms -print-libgcc-file-name) in
     */cms/lib/libcc370rt.a) ok "cms-libgcc: -print-libgcc-file-name names the CMS runtime" ;;
     *) bad "cms-libgcc: $("$CC" -mcms -print-libgcc-file-name)" ;;
 esac
 mv "$P/cc370/cms/lib/libcc370rt.a" "$WORK/rt.a"
-"$CC" -mcms "$WORK/a.o" "$WORK/stk.o" -o "$WORK/cms3.mod" >"$WORK/d" 2>&1; rc=$?
+"$CC" -mcms "$WORK/g.o" -o "$WORK/cms3.mod" >"$WORK/d" 2>&1; rc=$?
 mv "$WORK/rt.a" "$P/cc370/cms/lib/libcc370rt.a"
 if [ $rc -ne 0 ] && grep -q 'cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none' "$WORK/d" && [ ! -e "$WORK/cms3.mod" ]; then
     ok "cms-link-norunt: a missing CMS runtime is named, rc $rc"
 else bad "cms-link-norunt: rc $rc: $(head -1 "$WORK/d")"; fi
+mv "$CMSL" "$WORK/libc.a"
+"$CC" -mcms "$WORK/g.o" -o "$WORK/cms4.mod" >"$WORK/d" 2>&1; rc=$?
+mv "$WORK/libc.a" "$CMSL"
+if [ $rc -ne 0 ] && grep -q 'cc370: -mcms needs cms/lib/libc.a, and the sysroot has none' "$WORK/d" && [ ! -e "$WORK/cms4.mod" ]; then
+    ok "cms-link-nolibc: a missing CMS libc.a is named before ld370 runs, rc $rc"
+else bad "cms-link-nolibc: rc $rc: $(head -1 "$WORK/d")"; fi
 
 # -flinker-output=xmit|iebcopy has no meaning under -mcms: refused before any
 # tool runs, naming both options and -Wl,-vmarc, instead of dropped silently
 for t in xmit iebcopy; do
     rm -f "$WORK/cx" "$WORK/cx.$t"
-    "$CC" -mcms -v -flinker-output=$t "$WORK/a.c" "$WORK/stk.o" -o "$WORK/cx" >"$WORK/d" 2>&1; rc=$?
+    "$CC" -mcms -v -flinker-output=$t "$WORK/a.c" -o "$WORK/cx" >"$WORK/d" 2>&1; rc=$?
     if [ $rc -eq 1 ] && grep -q -- 'cc370: -mcms does not support -flinker-output=xmit or -flinker-output=iebcopy, use -Wl,-vmarc' "$WORK/d" \
        && ! grep -q -e '/cc1 ' -e '/as ' -e '/ld ' "$WORK/d" && [ ! -e "$WORK/cx" ] && [ ! -e "$WORK/cx.$t" ]; then
         ok "cms-flo-$t: refused before any tool, rc $rc, no file"
     else bad "cms-flo-$t: rc $rc: $(grep -v '^Using\|^Target\|^Configured\|^Thread\|^gcc version\|^Reading' "$WORK/d" | head -2)"; fi
 done
-"$CC" -mcms -flinker-output=xmit "$WORK/a.o" "$WORK/stk.o" -o "$WORK/cx" >"$WORK/d" 2>&1; rc=$?
+"$CC" -mcms -flinker-output=xmit "$WORK/a.o" -o "$WORK/cx" >"$WORK/d" 2>&1; rc=$?
 if [ $rc -eq 1 ] && grep -q -- '-Wl,-vmarc' "$WORK/d" && [ ! -e "$WORK/cx" ]; then
     ok "cms-flo-link: refused on a link of objects alone, rc $rc"
 else bad "cms-flo-link: rc $rc: $(head -1 "$WORK/d")"; fi

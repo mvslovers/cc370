@@ -47,16 +47,6 @@ Two details a reader should know:
 The files of this section are added by the CMS changes; the entries stand
 first so that no file arrives without its entry.
 
-### CMS compiler macros
-
-| | |
-|---|---|
-| What | the CMS versions of `PDPTOP`, `PDPPRLG` and `PDPEPIL` |
-| Origin | CMS-370-GCCLIB, <https://github.com/RossPatterson/CMS-370-GCCLIB>, branch `develop`, commit `8babe4674df8206e8666af3a991b8c0a166fe32a`, byte for byte |
-| Licence | The Unlicense (the repository's `LICENSE`); each member also states "Released to the public domain" |
-| Path | `macros/cms/pdptop.copy`, `macros/cms/pdpprlg.macro`, `macros/cms/pdpepil.macro`; shipped by `make install` |
-| Checksums | [`macros/README.md`](macros/README.md) |
-
 ### GCCLIB member TEXT decks (test fixture)
 
 | | |
