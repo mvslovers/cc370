@@ -40,7 +40,7 @@ from a `cc370 -O1 -S` probe, 2026-09-28):
   prologue.
 - **Frame layout.** Save area 0–71, +76 the next-available address, 80–87
   scratch, arguments/locals from +88 (`STACK_FRAME_BASE`). `CINDEX`, the page
-  tables (`@@PGTn`) and base registers 10/12 are per function and independent
+  tables (`@@PTn`) and base registers 10/12 are per function and independent
   of any runtime.
 - **Helpers pulled in.** Only 64-bit `/` and `%` (`=V(@@DIVDI3)`,
   `=V(@@UMODDI)` in the probe). A 300-byte struct copy became `MVCL`, and the

@@ -1275,11 +1275,13 @@ mvs_check_page (FILE *file, int code, int lit)
           fprintf (assembler_source, "\tB\t@@PE%d\n", mvs_page_num);
           fprintf (assembler_source, "\tDS\t0F\n");
           fprintf (assembler_source, "\tLTORG\n");
-
-          fprintf (assembler_source, "\tDS\t0F\n");
-          fprintf (assembler_source, "@@PE%d\tEQU\t*\n", mvs_page_num);
-          fprintf (assembler_source, "\tDROP\t%d\n", BASE_REGISTER);
-          mvs_page_num++;
+        }
+      fprintf (assembler_source, "\tDS\t0F\n");
+      fprintf (assembler_source, "@@PE%d\tEQU\t*\n", mvs_page_num);
+      fprintf (assembler_source, "\tDROP\t%d\n", BASE_REGISTER);
+      mvs_page_num++;
+      if (mvs_case_code == 0)
+        {
           /* Safe to use BASR not BALR, since we are
              not switching addressing mode here.  */
           fprintf (assembler_source, "\tBASR\t%d,0\n", BASE_REGISTER);
@@ -1288,10 +1290,6 @@ mvs_check_page (FILE *file, int code, int lit)
         }
       else
         {
-          fprintf (assembler_source, "\tDS\t0F\n");
-          fprintf (assembler_source, "@@PE%d\tEQU\t*\n", mvs_page_num);
-          fprintf (assembler_source, "\tDROP\t%d\n", BASE_REGISTER);
-          mvs_page_num++;
           fprintf (assembler_source, "@@PG%d\tEQU\t*\n", mvs_page_num);
           fprintf (assembler_source, "\tUSING\t@@PG%d,%d\n",
                                      mvs_page_num, BASE_REGISTER);
