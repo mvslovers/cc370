@@ -18,7 +18,7 @@
          DC    X'15'
          DC    X'0'
          DS    0F
-         DC    C'CC370',AL1(1,4,0)
+         DC    C'CC370',AL1(1,6,4)
          EXTRN @@CRT0
          ENTRY @@MAIN
 @@MAIN   DS    0H
@@ -30,15 +30,15 @@
          LTORG
 * X-func main prologue
 MAIN     PDPPRLG CINDEX=0,FRAME=192,BASER=12,ENTRY=YES
-         B     @@FEN0
+         B     @@FE0
          LTORG
-@@FEN0   EQU   *
+@@FE0    EQU   *
          DROP  12
          BALR  12,0
          USING *,12
 @@PG0    EQU   *
          LR    11,1
-         L     10,=A(@@PGT0)
+         L     10,=A(@@PT0)
 * Function main code
          MVC   88(4,13),=A(@@LC0)
          MVC   92(4,13),=A(@@LC1)
@@ -137,6 +137,6 @@ MAIN     PDPPRLG CINDEX=0,FRAME=192,BASER=12,ENTRY=YES
          LTORG
 * Function main page table
          DS    0F
-@@PGT0   EQU   *
+@@PT0    EQU   *
          DC    A(@@PG0)
          END   @@MAIN
