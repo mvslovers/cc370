@@ -992,5 +992,68 @@ else
     echo "page-labels: OK (1,100 functions, every page label eight characters or fewer, assembled)"
 fi
 
+# --- issue #1019: a signed byte compare must leave its operands alone ------
+# cmpqi's signed path sign-extended both registers in place (SLL/SRA 24) and
+# then compared them.  Neither register is the compare's to write: in
+#   for (i = 0; i < n; i++) if (b[i] != (unsigned char)i) ...
+# the second operand is the loop counter, which never got past 127, so the
+# loop did not end for n > 128; and (signed char)x < 5 with x used afterwards
+# went on with the sign-extended x.  -O0 is affected as well (the constant
+# form), so every level is checked.  The compare now goes through the scratch
+# area -- STC/XI/CLI against a constant, STC/STC/XC/CLC for two registers --
+# and both registers keep their value.
+cat > "$WORK/cmpqi.c" <<'EOF'
+int loopu(unsigned char *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) if (b[i] != (unsigned char)i) bad++; return bad; }
+int loopv(unsigned char *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) { unsigned char c = (unsigned char)i; if (b[i] != c) bad++; } return bad; }
+int loops(signed char *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) if (b[i] != (signed char)i) bad++; return bad; }
+int looplt(signed char *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) if (b[i] < (signed char)i) bad++; return bad; }
+int loopgt(signed char *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) if (b[i] > (signed char)i) bad++; return bad; }
+int constlt(int x)        { int r = 0; if ((signed char)x < 5) r = 1; return r + x; }
+int constneg(int x)       { int r = 0; if ((signed char)x < -100) r = 1; return r + x; }
+int reglt(int x, int y)   { int r = 0; if ((signed char)x < (signed char)y) r = 1; return r + x + y; }
+int regeq(int x, int y)   { int r = 0; if ((signed char)x == (signed char)y) r = 1; return r + x + y; }
+int loophi(short *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) if (b[i] != (short)i) bad++; return bad; }
+int loophu(unsigned short *b, int n)
+{ int i, bad = 0; for (i = 0; i < n; i++) if (b[i] < (unsigned short)i) bad++; return bad; }
+EOF
+# The defect's signature: a register sign-extended in place and compared at
+# once -- SLL r,24 / SRA r,24 straight before a CR or C that reads r.
+inplace () {
+    awk '{ op2 = op1; a2 = a1; op1 = op; a1 = a; op = $1; a = $2
+           if ((op == "CR" || op == "C") && op2 == "SLL" && op1 == "SRA" && a2 == a1) {
+               split(a2, x, ",")
+               if (x[2] == "24" && (index(a, x[1] ",") == 1 || index(a, "," x[1]) > 0)) n++ } }
+         END { print n + 0 }' "$1"
+}
+# (1) positive control: the scanner must see the pre-fix sequence.
+printf '         IC    2,0(3,5)\n         SLL   2,24\n         SRA   2,24\n         SLL   3,24\n         SRA   3,24\n         CR    2,3\n' > "$WORK/cmpqi-bad.s"
+if [ "$(inplace "$WORK/cmpqi-bad.s")" = 1 ]; then
+    echo "cmpqi-inplace-control: OK (the scanner flags the pre-fix sequence)"
+else
+    echo "cmpqi-inplace-control: FAIL (scanner misses the canned bad sequence)"; fail=1
+fi
+# (2) at every level: no in-place extension before a compare, the two scratch-
+# area forms present (so the signed path was exercised, not avoided), and the
+# result assembles.
+for opt in -O0 -O1 -Os; do
+    compile cmpqi "$WORK/cmpqi.c" "$opt"
+    bad=$(inplace "$WORK/cmpqi.s")
+    xc=$(grep -c "XC    80(2,13),=X'8080'" "$WORK/cmpqi.s")
+    xi=$(grep -c "XI    80(13),X'80'" "$WORK/cmpqi.s")
+    if [ "$bad" != 0 ] || [ "$xc" = 0 ] || [ "$xi" = 0 ]; then
+        echo "cmpqi-inplace $opt: FAIL ($bad in-place extensions before a compare, $xc XC, $xi XI)"; fail=1
+    elif ! $ROOT/as370/as370 -I $ROOT/macros -o "$WORK/cmpqi.o" "$WORK/cmpqi.s" >"$WORK/cmpqi.lst" 2>&1; then
+        echo "cmpqi-inplace $opt: FAIL (does not assemble: $(head -1 "$WORK/cmpqi.lst"))"; fail=1
+    else
+        echo "cmpqi-inplace $opt: OK (no operand sign-extended in place, $xc XC and $xi XI through the scratch area, assembled)"
+    fi
+done
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail
