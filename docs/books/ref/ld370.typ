@@ -616,7 +616,7 @@ the library format of CMS, and is read as a library without being unpacked:
 the names in its directory are the symbols it resolves, and a member is
 named by its SD name, or by an LD name or a directory name for
 #cmd("--include"). Name it on the command line after the object modules, as
-in #cmd("ld370 --cms-module -o hello.mod hello.o GCCLIB.txtlib"). A TXTLIB
+in #cmd("ld370 --cms-module -o hello.mod hello.o mylib.txtlib"). A TXTLIB
 that does not have the layout of those the CMS command #cmd("TXTLIB") writes
 is refused with the reason, return code 1\; one named without #cmd("--cms-module")
 is refused with return code 2. #cmd("ar370") writes and lists TXTLIBs

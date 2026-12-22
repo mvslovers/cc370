@@ -35,6 +35,14 @@ neither number is mistaken for the other.
   `cms/lib/libc.a` is refused before ld370 runs, naming the file. A program is
   built with `cc370 -mcms -o hello hello.c -Wl,-vmarc`, no TXTLIB on the
   command line.
+- **The books and man pages for `-mcms` no longer name GCCLIB** (#1018). The
+  User's Guide (building for CMS, installation), the Command Reference (cc370,
+  ld370) and the man pages of cc370 and ar370 describe the headers in
+  `cms/include` and the library `cms/lib/libc.a` that libc370 installs with
+  `make install-cms`; nothing is copied from a CMS system. The examples are new
+  runs: the build, the library of one's own and the sessions on the guest. The
+  section in which CMS linked a TXTLIB of one's own is gone, since libc370's
+  CMS library is an archive and not a TXTLIB.
 
 ### Added
 - **`ld370 --cms-module -vmarc`: also write the MODULE as a VMARC archive**

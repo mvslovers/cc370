@@ -165,8 +165,8 @@ directory, #cmd("cc370").
       mvs/macros/           SYS1.MACLIB and SYS1.AMODGEN
       cms/macros/           the macros of the CMS MACLIBs
     cms/
-      lib/                  libcc370rt.a, the run-time library for CMS
-      include/              the headers of GCCLIB, for CMS (not installed)
+      lib/                  libc.a (LIBC/370), libcc370rt.a, for CMS
+      include/              the headers of LIBC/370, for CMS
   libexec/cc370/version/
     cc1                     the compiler proper
     as ld ar                links to ../../../cc370/bin
@@ -203,10 +203,10 @@ directory, #cmd("cc370").
     it with #cmd("-mcms"), after #cmd("cc370/macros/cms").],
   [#cmd("cc370/cms")], [what #cmd("cc370 -mcms") needs besides the above.
     #cmd("lib/libcc370rt.a") is the run-time support library for CMS, which
-    comes with cc370. #cmd("include") is searched in place of
-    #cmd("cc370/include") and holds the headers of GCCLIB, the C library of
-    a CMS guest. Nothing in the toolchain installs these headers\; you place
-    them there (@ug-cms-setup).],
+    comes with cc370. #cmd("lib/libc.a") is LIBC/370 built for CMS, and
+    #cmd("include") holds its headers\; the compiler searches it in place of
+    #cmd("cc370/include"). LIBC/370 puts both there when you run
+    #cmd("make install-cms") in its source tree (@ug-cms-setup).],
   [#cmd("libexec/cc370")], [the compiler proper, #cmd("cc1"), which only the
     driver runs, and the links #cmd("as"), #cmd("ld") and #cmd("ar") by
     which the driver finds as370, ld370 and ar370. The directory is named
