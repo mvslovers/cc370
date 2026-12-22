@@ -18,7 +18,9 @@
     Comments on this book may be addressed to the issue tracker of
     the mvslovers/cc370 repository on GitHub.
 
-    © Copyright Mike Großmann 2026. All rights reserved.
+    © Copyright Mike Großmann 2026. This book is part of CC/370. It may
+    be copied, changed and distributed under the same terms as CC/370:
+    the GNU General Public License in the file COPYING.
   ],
 )
 
