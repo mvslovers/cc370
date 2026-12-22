@@ -198,6 +198,35 @@ moved there from the C library.
   and #cmd("strpbrk(s, \"}\")") with a one-character literal searched for
   the ASCII value of the character, not its EBCDIC value. Rebuild a program
   that uses this pattern with 1.6.
+- *Three code generation errors.* Up to 1.6.3, the compiler generated
+  wrong code for three kinds of expression. Rebuild a program, or a library
+  of your own, that contains one of them with 1.6.4 or later.
+  - A compare of a byte wrote to its operands (cc370\#1019). A signed
+    compare of bytes, #cmd("!=") and #cmd("==") included, sign-extended its
+    operands in place before it compared them. When one side was a cast to
+    #cmd("signed char") or #cmd("unsigned char") of a wider variable, that
+    variable was changed for the rest of the function:
+    #cmd("for (i = 0; i < n; i++) if (b[i] != (unsigned char)i)") never
+    ended for #cmd("n") above 128, because #cmd("i") stopped at 127. This
+    happened in a loop like that one at #cmd("-O1"), #cmd("-O2") and
+    #cmd("-Os"), and in a compare with a constant, such as
+    #cmd("(signed char)x < 5") with #cmd("x") used afterwards, at every
+    level. Compares of #cmd("short") values were not affected.
+  - A #cmd("short") result was compared as an #cmd("int") (cc370\#960). The
+    sum, difference, negation, absolute value and decrement of #cmd("short")
+    values left the full 32-bit result in the register, and the compare read
+    all of it: #cmd("(short)(a + b) < 0") with #cmd("a") and #cmd("b") both
+    20000 was false, though the sum is -25536 as a #cmd("short"). This
+    happened at #cmd("-O0") and at #cmd("-O1").
+  - A test after an addition or subtraction was left out (cc370\#951). At
+    #cmd("-O1") and higher, the compiler used the condition code of the
+    addition, subtraction, negation or absolute value of integers for a
+    following test against zero and left out the #cmd("LTR") instruction.
+    When the arithmetic overflows, that condition code says nothing about the
+    wrapped result: #cmd("((a - b) & 0x80000000u) != 0") was false for
+    #cmd("a - b") equal to #cmd("0x80000000"), as were
+    #cmd("(int)(a - b) < 0") and, for a sum that wraps to zero,
+    #cmd("a + b == 0"). Floating-point arithmetic was not affected.
 
 == Notes for GCCMVS Users <ug-migrate-gccmvs>
 
