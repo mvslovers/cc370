@@ -1,9 +1,6 @@
-$ cc370 -mcms -O1 -o hello hello.c
+$ cc370 -mcms -O1 -o undef undef.c
 ld370: unresolved external reference(s):
-    @@CRT0
-    @DSTAKIN
-    PUTS
-    @DSTAKOT
-ld370: 4 unresolved external(s) -- the module would S0C4 at runtime (each is a NULL adcon); add the defining object/archive, or pass --allow-unresolved to override
+    MISSING
+ld370: 1 unresolved external(s) -- the module would S0C4 at runtime (each is a NULL adcon); add the defining object/archive, or pass --allow-unresolved to override
 $ echo $?
 1

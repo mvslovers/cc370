@@ -61,8 +61,8 @@ this chapter needs.
 ] <ug-cms-terms-tab>
 
 On a workstation, cc370 plays the part of the compiler, the assembler,
-#cmd("LOAD") and #cmd("GENMOD"): you give it the C source and the C library
-of CMS, and it writes the #cmd("MODULE") that #cmd("GENMOD") would have
+#cmd("LOAD") and #cmd("GENMOD"): you give it the C source, it links the C
+library of CMS, and it writes the #cmd("MODULE") that #cmd("GENMOD") would have
 written. CMS only has to unpack and run it.
 
 == What You Need <ug-cms-setup>
@@ -76,15 +76,21 @@ Besides the toolchain of @ug-install, building for CMS needs three things.
 - The run-time support library for CMS,
   #cmd("cc370/cms/lib/libcc370rt.a"). It comes with cc370, and
   @ug-install shows where it is installed.
-- GCCLIB, the C library of CMS: its headers and its text library
-  #cmd("GCCLIB.txtlib"). On MVS the C library is LIBC/370\; on CMS it is
-  GCCLIB, which is on the CMS system of VM/370 Community Edition. Nothing in
-  the toolchain installs it. Put the headers of GCCLIB, files such as #cmd("stdio.h"), into
-  #cmd("cc370/cms/include"), and keep a copy of the file #cmd("GCCLIB TXTLIB")
-  of the CMS system as #cmd("GCCLIB.txtlib") on the workstation.
+- LIBC/370 3.0.0 or later, built for CMS. On MVS the C library is LIBC/370,
+  and on CMS it is the same source, built a second time with
+  #cmd("cc370 -mcms"). The build installs its headers, files such as
+  #cmd("stdio.h"), into #cmd("cc370/cms/include") and its library into
+  #cmd("cc370/cms/lib/libc.a"). Install the toolchain as @ug-install
+  describes, and then run #cmd("make install-cms") in the source tree of
+  LIBC/370: it builds the CMS library with the #cmd("cc370") on your
+  #cmd("PATH") and installs it into the tree of that #cmd("cc370"). Nothing
+  is copied from a CMS system, and no file of one is needed on the
+  workstation.
 
 #cmd("cc370/cms/include") replaces #cmd("cc370/include"): under #cmd("-mcms")
-the compiler searches the one and not the other.
+the compiler searches the one and not the other. Likewise
+#cmd("cc370/macros/cms") replaces #cmd("cc370/macros/mvs"), and
+#cmd("cc370/cms/lib/libc.a") stands in for #cmd("cc370/lib/libc.a").
 
 == Building a Program for CMS <ug-cms-build>
 
@@ -99,20 +105,19 @@ The program is the same as on MVS, apart from its message\; create it as
 Build it with one command:
 
 ```
-cc370 -mcms -Wall -O1 -o hello hello.c GCCLIB.txtlib -Wl,-vmarc
+cc370 -mcms -Wall -O1 -o hello hello.c -Wl,-vmarc
 ```
 
 #deflist(width: 1.6in,
   [#cmd("-mcms")], [builds for CMS. The compiler predefines #cmd("__CMS__")
     in place of #cmd("__MVS__"), and #cmd("#if #system(cms)") is true. The
     headers come from #cmd("cc370/cms/include"), and as370 and ld370 are told
-    to work for CMS.],
+    to work for CMS. The link takes the C library from
+    #cmd("cc370/cms/lib/libc.a"), as it takes #cmd("cc370/lib/libc.a") for
+    MVS.],
   [#cmd("-o hello")], [names the output #cmd("hello"), which is a CMS
     #cmd("MODULE") and not a load module member. The name of the archive is
     made from it: #cmd("hello.vmarc"), whose member is #cmd("HELLO MODULE A1").],
-  [#cmd("GCCLIB.txtlib")], [is the C library. cc370 links no library of its own
-    under #cmd("-mcms"), so the text library has to be named. As with any
-    library, give it after the objects that need it.],
   [#cmd("-Wl,-vmarc")], [passes #cmd("-vmarc") to ld370, which then writes the
     VMARC archive #cmd("hello.vmarc") as well. The next section explains why.],
 )
@@ -129,16 +134,25 @@ is linked for a fixed address, which is the one CMS loads it at, and it holds
 no relocation information. The file #cmd("hello.vmarc") holds the same module
 in an archive, in the form in which CMS can receive it.
 
-Unlike a link for MVS, this link names no entry point: the entry point of the
-module is the address on the first #cmd("END") card that has one, or else the
-first text card. The start-up routine of the C program, #cmd("@@CRT0"), is a
-member of GCCLIB.
+The link line is the one for MVS: the run-time support library, the C library,
+and the run-time support library again, each by its path in
+#cmd("cc370/cms/lib"). Unlike a link for MVS, it names no entry point: the
+entry point of the module is the address on the first #cmd("END") card that has
+one, or else the first text card. The compiler writes that card into the
+object of #cmd("main"): it names #cmd("@@MAIN"), which branches to the
+start-up routine of the C program, #cmd("@@CRT0"). That routine is a member of
+#cmd("libc.a"), and the library search pulls it into the module.
 
-If you leave the C library out, the link fails, as @ug-cms-unres shows. ld370
-refuses to write a module that CMS would load with unresolved references,
-because the address of each would be zero.
+If a name is defined nowhere, the link fails, as @ug-cms-undef and @ug-cms-unres show for a
+function #cmd("missing") that the program calls. ld370 refuses to write a
+module that CMS would load with unresolved references, because the address of
+each would be zero.
 
-#fig(caption: [A link without GCCLIB.txtlib])[
+#fig(caption: [UNDEF, a program that calls a function that is defined nowhere])[
+  #code(read("../ex/ug-cms/undef.c"), numbers: true)
+] <ug-cms-undef>
+
+#fig(caption: [A link with an undefined name])[
   #screen(raw(read("../ex/ug-cms/unres.txt")))
 ] <ug-cms-unres>
 
@@ -175,7 +189,7 @@ file transfer program of your own. On the CMS system:
 #cmd("VMARC UNPACK") reports the file it made, #cmd("HELLO MODULE A1"), and the
 number of bytes it read and wrote. #cmd("LISTFILE") shows both files. A
 #cmd("MODULE") runs when you type its name, just as a command does. The line
-#cmd("Ready; T=0.01/0.01 19:47:48") ends each command: it is the prompt of
+#cmd("Ready; T=0.01/0.01 09:31:02") ends each command: it is the prompt of
 CMS, followed by the processor times of the command and the time of day.
 
 == Return Codes <ug-cms-rc>
@@ -227,41 +241,35 @@ and the prompt shows it.
   #screen(raw(read("../ex/ug-cms/guest-twice.txt")))
 ] <ug-cms-twice-session>
 
-You can also let CMS do the link. Send #cmd("mylib.txtlib") as
-#cmd("MYLIB TXTLIB") and the object module #cmd("main.o") as
-#cmd("MAIN TEXT"), name the libraries with #cmd("GLOBAL TXTLIB"), and
-#cmd("LOAD") the program, as @ug-cms-load-session shows. #cmd("GCCLIB") is the
-text library of the C library that is already on the CMS system. The option
-#cmd("START") runs the program as soon as it is loaded.
-
-#fig(caption: [A library of your own, linked by CMS])[
-  #screen(raw(read("../ex/ug-cms/guest-load.txt")))
-] <ug-cms-load-session>
-
-The #cmd("TXTLIB") that ar370 wrote is the one #cmd("LOAD") searched: the
-undefined name #cmd("TWICE") was resolved from it. That confirms the library is
-in the format CMS expects.
+The link takes place on the workstation, and the module that CMS receives is
+complete: it holds the members of the C library that it needs. The library of
+LIBC/370 for CMS is an archive of ar370 and not a #cmd("TXTLIB"), so the CMS
+command #cmd("LOAD") cannot search it. A #cmd("TXTLIB") that ar370 wrote is
+the form CMS can search\; ld370 reads it in a link on the workstation, as the
+one above.
 
 == When the Build Fails <ug-cms-diag>
 
 #idx("CMS", "messages")
 Three conditions are particular to CMS.
 
-- *The headers of GCCLIB are missing.* There is no #cmd("cc370/cms/include")
-  to search. The message is the preprocessor's, not the driver's.
+- *The headers of LIBC/370 for CMS are missing.* There is no
+  #cmd("cc370/cms/include") to search, because LIBC/370 was installed for MVS
+  only. The message is the preprocessor's, not the driver's.
 
   #screen(raw(read("../ex/ug-cms/noinc.txt")))
 - *A directory or a library of the toolchain is missing.* Here
-  #cmd("cc370/cms/lib/libcc370rt.a") is not installed. The driver stops before
+  #cmd("cc370/cms/lib/libc.a") is not installed. The driver stops before
   it starts any program, and returns 1. It makes the same check for
-  #cmd("cc370/macros/cms") and #cmd("cc370/maclib370/cms/macros"), and the
-  message names what is missing. The library is needed only for a link:
-  compiling with #cmd("-c") or #cmd("-S") does not ask for it.
+  #cmd("cc370/cms/lib/libcc370rt.a"), #cmd("cc370/macros/cms") and
+  #cmd("cc370/maclib370/cms/macros"), and the message names what is missing.
+  The libraries are needed only for a link: compiling with #cmd("-c") or
+  #cmd("-S") does not ask for them.
 
   #screen(raw(read("../ex/ug-cms/nolib.txt")))
-- *A name is undefined.* @ug-cms-unres showed it: a program that is linked
-  without the library of the C library has unresolved references, and no module
-  is written.
+- *A name is undefined.* @ug-cms-unres showed it: a program that calls a
+  function that no object and no library defines has an unresolved reference,
+  and no module is written.
 
 == Differences from MVS <ug-cms-diff>
 
@@ -273,12 +281,15 @@ in these ways:
   under #cmd("-mcms"): cc370 prints a message that names both options, ends with
   return code 1 and runs no tool. Use #cmd("-Wl,-vmarc") for the transport file.
 - A wide literal such as #cmd("L\"x\"") has the compiler's type #cmd("int"), as
-  it does on MVS, and there is no override for CMS. The #cmd("stddef.h") of
-  GCCLIB declares #cmd("wchar_t") as #cmd("char"), so
-  #cmd("const wchar_t *s = L\"ab\";") draws the warning "initialization from
-  incompatible pointer type".
-- There is no start-up object, no #cmd("libc.a") and no #cmd("crt0.o") in a link
-  for CMS.
+  it does on MVS, and so has #cmd("wchar_t") in the headers for CMS.
+- The link takes #cmd("cc370/cms/lib/libc.a") and not #cmd("cc370/lib/libc.a"),
+  and there is no #cmd("crt0.o"): the start-up routine #cmd("@@CRT0") is a member
+  of the library, as it is on MVS.
+- A file that the program opens with #cmd("fopen") is named by a CMS file
+  identifier: the file name, the file type and, optionally, the file mode, the
+  record format #cmd("F") or #cmd("V") and the record length, as in
+  #cmd("\"data text a1 f 80\""). The words are separated by blanks, and the
+  name #cmd("CONSOLE") is the terminal.
 - #cmd("as370") returns code 8 for an error under #cmd("-mcms"), as it does on
   MVS\; its message for a name that collides says "CMS name" where it says "MVS
   name" on MVS.

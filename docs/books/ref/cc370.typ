@@ -291,9 +291,9 @@ of its own, #cmd("cc370/") under the installation prefix:
   [#cmd("cc370/maclib370")], [the system macros of maclib370, in the
     subdirectories #cmd("mvs/macros") and #cmd("cms/macros").],
   [#cmd("cc370/cms")], [what only a CMS build uses: #cmd("lib/libcc370rt.a"),
-    the run-time support library for CMS, and #cmd("include"), where the
-    headers of GCCLIB are to be put. The toolchain installs the library and
-    not the headers\; see @cc370-cms.],
+    the run-time support library for CMS, which comes with cc370\;
+    #cmd("lib/libc.a"), the C library, and #cmd("include"), its headers, both
+    installed by LIBC/370 built for CMS\; see @cc370-cms.],
 )
 
 A C library that is kept in a tree of its own can be linked in as
@@ -715,10 +715,10 @@ the _CC/370 User's Guide_ builds a program and runs it on CMS\; this section
 lists what the driver does differently.
 
 *Headers.* The system headers are searched in #cmd("cms/include") under the
-sysroot and nowhere else\; #cmd("cc370/include") is not searched. The headers
-are those of CMS-370-GCCLIB. Nothing in the toolchain installs the directory:
-copy them there. When the directory is missing, the preprocessor and not the
-driver reports "no include path in which to search for stdio.h".
+sysroot and nowhere else\; #cmd("cc370/include") is not searched. The directory
+holds the headers of LIBC/370 built for CMS, which LIBC/370 installs there
+(#cmd("make install-cms")). When the directory is missing, the preprocessor and
+not the driver reports "no include path in which to search for stdio.h".
 
 *Macros.* as370 is run with #cmd("-mcms"). It then reads #cmd("macros/cms")
 and #cmd("maclib370/cms/macros") of the sysroot and not the MVS directories
@@ -732,19 +732,25 @@ cc370: -mcms needs maclib370/cms/macros, and the sysroot has none
 
 *Linking.* No load module is linked. With a link requested, the driver runs
 ld370 with #cmd("--cms-module") and writes a CMS MODULE, the executable file of
-CMS (see ld370). A link adds no #cmd("libc.a") and no C start-up: the entry
-point is that of #cmd("--entry") when you give one, else the address on the
-first #cmd("END") card that has one, else the first text card. The run-time
-support library, #cmd("cms/lib/libcc370rt.a"), is linked by its path. When it
-is missing, cc370 refuses with return code 1 and runs no tool\; #cmd("-c") and
-#cmd("-S") do not need it:
+CMS (see ld370). The link line is the one for MVS: the run-time support
+library, the C library and the run-time support library again. The two
+libraries are #cmd("cms/lib/libcc370rt.a") and #cmd("cms/lib/libc.a"), each
+linked by its path, because a #cmd("-lc") would also find the library for MVS
+in #cmd("lib"). The driver passes no #cmd("--entry"): the entry point is the
+address on the first #cmd("END") card that has one, else the first text card.
+The compiler writes that card into the object of #cmd("main"), and it names
+#cmd("@@MAIN"), which branches to the start-up routine #cmd("@@CRT0"). That
+routine is a member of #cmd("cms/lib/libc.a"), which the library search pulls
+in. When one of the two libraries is missing, cc370 refuses with return code 1
+and runs no tool\; #cmd("-c") and #cmd("-S") do not need them:
 
 ```
 cc370: -mcms needs cms/lib/libcc370rt.a, and the sysroot has none
+cc370: -mcms needs cms/lib/libc.a, and the sysroot has none
 ```
 
-The C library is not linked for you. Name the TXTLIB of GCCLIB, #cmd("GCCLIB.txtlib"),
-after your objects\; ld370 reads it as a library. To write the module as a
+A TXTLIB named on the command line, after your objects, is read as a library
+too (ld370 reads it without unpacking). To write the module as a
 #cmd("VMARC") file, an archive that the CMS command #cmd("VMARC UNPACK") turns
 into the module, pass #cmd("-Wl,-vmarc"): ld370 writes the file
 #var("out")#cmd(".vmarc") beside the module.
@@ -767,9 +773,7 @@ and cc370 ends with 1. A warning of as370 about two names that map to one
 name says "CMS name" where it says "MVS name" otherwise.
 
 *Wide characters.* A wide literal has the type #cmd("int") under #cmd("-mcms"),
-as for MVS. The #cmd("stddef.h") of GCCLIB declares #cmd("wchar_t") as
-#cmd("char"), so #cmd("const wchar_t *s = L\"ab\";") draws the warning
-"initialization from incompatible pointer type".
+as for MVS.
 
 == Passing Options to as370 and ld370 <cc370-passthru>
 
