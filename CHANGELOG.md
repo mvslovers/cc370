@@ -172,6 +172,18 @@ neither number is mistaken for the other.
   now resolved before any output file is opened, so nothing is written.
   `LDDATE=26366` (day 366 of a common year) is accepted and written as
   `26/12/31`, the clamp `-xmit` applies too; this is documented now.
+- **A signed byte compare no longer sign-extends its operands in place**
+  (#1019). `cmpqi`'s signed path did `SLL`/`SRA 24` on both registers before
+  the `CR` (or `C`), and neither register was the compare's to write: in
+  `for (i = 0; i < n; i++) if (b[i] != (unsigned char)i)` the second operand
+  was the loop counter, which never got past 127, so the loop did not end for
+  `n > 128`; `(signed char)x < 5` with `x` used afterwards went on with the
+  sign-extended `x`. Seen at `-O1`, `-O2` and `-Os` for the loop and at every
+  level for the constant form, on MVS and CMS alike. The compare now biases
+  both bytes by `X'80'` in the scratch area and compares them there
+  (`STC`/`XI`/`CLI` against a constant, `STC`/`STC`/`XC`/`CLC` for two
+  registers); both registers keep their value. Unsigned byte compares
+  (`CLI`, `CLM`, `CLC`) were never affected.
 - **`cc370`: page labels stay within eight characters past 999 pages** (#1012). The
   page number counts across the whole file and names each page's labels;
   `@@PGE`, `@@PGT` and `@@FEN` were five characters, so the thousandth page
