@@ -20,6 +20,8 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-22
+
 ### Added
 - **`xmit370`: object libraries and aliases** (#954). `xmit370 create
   --binary` takes every file as raw fixed-length records, without translation
