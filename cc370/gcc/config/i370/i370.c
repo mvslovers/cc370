@@ -1876,8 +1876,16 @@ i370_output_load_pair (rtx *operands)
    is unsigned.  INSN is the current instruction. We err on the side
    of assuming unsigned, so there are a lot of return 1. */
 
+/* The code of the jump that reads the CC INSN sets.  If that jump is EQ or
+   NE, either kind of compare will do for it, so the next jump says what the
+   compare must be.  With PRECISE, that search ends at the next insn that sets
+   the CC itself: any jump after that one belongs to that insn, and none of
+   them says anything about INSN.  Without PRECISE it goes on to the next jump
+   whatever lies between, as unsigned_jump_follows_p always did.  Where no
+   jump decides the matter the result is EQ.  */
+
 static enum rtx_code
-cc_jump_code (register rtx insn)
+cc_jump_code (register rtx insn, int precise)
 {
   rtx orig_insn = insn;
   while (1)
@@ -1920,6 +1928,10 @@ cc_jump_code (register rtx insn)
                  branch ahead */
               while (GET_CODE (insn) != JUMP_INSN)
               {
+                  if (precise && GET_CODE (insn) == INSN
+                      && GET_CODE (PATTERN (insn)) == SET
+                      && SET_DEST (PATTERN (insn)) == cc0_rtx)
+                    return (EQ);
                   if ((GET_CODE (insn) != CODE_LABEL)
                       && (GET_CODE (insn) != NOTE)
                       && (GET_CODE (insn) != INSN)
@@ -1949,7 +1961,7 @@ cc_jump_code (register rtx insn)
 int
 unsigned_jump_follows_p (register rtx insn)
 {
-  enum rtx_code coda = cc_jump_code (insn);
+  enum rtx_code coda = cc_jump_code (insn, 0);
 
   return coda != GE && coda != GT && coda != LE && coda != LT;
 }
@@ -1964,7 +1976,7 @@ unsigned_jump_follows_p (register rtx insn)
 int
 unsigned_order_jump_follows_p (register rtx insn)
 {
-  enum rtx_code coda = cc_jump_code (insn);
+  enum rtx_code coda = cc_jump_code (insn, 1);
 
   return coda == GTU || coda == GEU || coda == LTU || coda == LEU;
 }
