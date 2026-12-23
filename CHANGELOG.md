@@ -20,30 +20,6 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
-### Changed
-- **`cc370 -mcms` links libc370's CMS build and has one calling convention**
-  (#1017). `macros/cms/` holds cc370's own `PDPTOP`, `PDPPRLG` and `PDPEPIL`:
-  the members of `macros/mvs`, with `&OS SETC 'CMS'` in `PDPTOP`. `PDPPRLG`
-  takes its frame from the next available byte in `76(13)` and `PDPEPIL` gives
-  it back; there is no run-time stub and no dynamic stack. The compiler's
-  output is the same as before, the macros are what changed. The members of
-  CMS-370-GCCLIB that were there are gone. `libcc370rt.a` for CMS is
-  assembled with the new macros.
-  Under `-mcms` the link line is the MVS one, runtime, C library, runtime, with
-  `<sysroot>/cms/lib/libc.a` by path, and no `--entry`: `@@MAIN` is the entry
-  and pulls the start-up `@@CRT0` out of the library. A sysroot without
-  `cms/lib/libc.a` is refused before ld370 runs, naming the file. A program is
-  built with `cc370 -mcms -o hello hello.c -Wl,-vmarc`, no TXTLIB on the
-  command line.
-- **The books and man pages for `-mcms` no longer name GCCLIB** (#1018). The
-  User's Guide (building for CMS, installation), the Command Reference (cc370,
-  ld370) and the man pages of cc370 and ar370 describe the headers in
-  `cms/include` and the library `cms/lib/libc.a` that libc370 installs with
-  `make install-cms`; nothing is copied from a CMS system. The examples are new
-  runs: the build, the library of one's own and the sessions on the guest. The
-  section in which CMS linked a TXTLIB of one's own is gone, since libc370's
-  CMS library is an archive and not a TXTLIB.
-
 ### Added
 - **`ld370 --cms-module -vmarc`: also write the MODULE as a VMARC archive**
   (#969). `OUT.vmarc` holds the file `FN MODULE A1` as one VMARC member
@@ -132,18 +108,30 @@ neither number is mistaken for the other.
   type conflict until stage 3. `hello` and `fileio` built this way run on a
   VM/370 Community Edition guest with return code 0. The MVS output of
   `cc370` is byte-identical to before.
-- **`xmit370`: object libraries and aliases** (#954). `xmit370 create
-  --binary` takes every file as raw fixed-length records, without translation
-  — the shape of a library of object decks for the linkage editor's `SYSLIB`;
-  ISPF statistics default to off there. `--alias ALIAS=MEMBER` adds an alias
-  entry, and `--esd-aliases` makes every SD and LD name in a deck an alias of
-  its member, which is how the linkage editor's automatic call finds a routine
-  by an entry name. When names collide, an `--alias` beats an entry name, an
-  entry name that is already a member's name makes no alias, and an entry two
-  members define is an error until an `--alias` chooses. `extract --binary`
-  writes members back byte for byte.
 
 ### Changed
+- **`cc370 -mcms` links libc370's CMS build and has one calling convention**
+  (#1017). `macros/cms/` holds cc370's own `PDPTOP`, `PDPPRLG` and `PDPEPIL`:
+  the members of `macros/mvs`, with `&OS SETC 'CMS'` in `PDPTOP`. `PDPPRLG`
+  takes its frame from the next available byte in `76(13)` and `PDPEPIL` gives
+  it back; there is no run-time stub and no dynamic stack. The compiler's
+  output is the same as before, the macros are what changed. The members of
+  CMS-370-GCCLIB that were there are gone. `libcc370rt.a` for CMS is
+  assembled with the new macros.
+  Under `-mcms` the link line is the MVS one, runtime, C library, runtime, with
+  `<sysroot>/cms/lib/libc.a` by path, and no `--entry`: `@@MAIN` is the entry
+  and pulls the start-up `@@CRT0` out of the library. A sysroot without
+  `cms/lib/libc.a` is refused before ld370 runs, naming the file. A program is
+  built with `cc370 -mcms -o hello hello.c -Wl,-vmarc`, no TXTLIB on the
+  command line.
+- **The books and man pages for `-mcms` no longer name GCCLIB** (#1018). The
+  User's Guide (building for CMS, installation), the Command Reference (cc370,
+  ld370) and the man pages of cc370 and ar370 describe the headers in
+  `cms/include` and the library `cms/lib/libc.a` that libc370 installs with
+  `make install-cms`; nothing is copied from a CMS system. The examples are new
+  runs: the build, the library of one's own and the sessions on the guest. The
+  section in which CMS linked a TXTLIB of one's own is gone, since libc370's
+  CMS library is an archive and not a TXTLIB.
 - **The compiler macros are installed once per target** (#970).
   `PDPTOP`, `PDPPRLG` and `PDPEPIL` for MVS moved from `<sysroot>/macros` to
   `<sysroot>/macros/mvs`, unchanged byte for byte, and the CMS versions of the
@@ -160,11 +148,6 @@ neither number is mistaken for the other.
   identical. `-v` marks the absent directory. The packages need maclib370
   2.0.0 (`.deb`, `.rpm`, Homebrew), and `install.sh` refuses a maclib370
   tarball without `mvs/macros/`.
-- **`xmit370 list` and `extract` recognise alias entries** in any
-  transmission, load libraries included (#954). `list` shows an alias as
-  `alias of MEMBER` instead of decoding its user data as ISPF statistics, and
-  `extract` no longer writes a second copy of a member under each alias name. Verified on MVS 3.8j: libraries received with `RECEIVE`, and the
-  linkage editor resolved calls through aliases alone.
 
 ### Fixed
 - **A 64-bit compare against zero no longer branches on the sign** (#1031).
@@ -184,6 +167,29 @@ neither number is mistaken for the other.
   now resolved before any output file is opened, so nothing is written.
   `LDDATE=26366` (day 366 of a common year) is accepted and written as
   `26/12/31`, the clamp `-xmit` applies too; this is documented now.
+
+## [1.6.4] - 2026-12-22
+
+### Added
+- **`xmit370`: object libraries and aliases** (#954). `xmit370 create
+  --binary` takes every file as raw fixed-length records, without translation
+  — the shape of a library of object decks for the linkage editor's `SYSLIB`;
+  ISPF statistics default to off there. `--alias ALIAS=MEMBER` adds an alias
+  entry, and `--esd-aliases` makes every SD and LD name in a deck an alias of
+  its member, which is how the linkage editor's automatic call finds a routine
+  by an entry name. When names collide, an `--alias` beats an entry name, an
+  entry name that is already a member's name makes no alias, and an entry two
+  members define is an error until an `--alias` chooses. `extract --binary`
+  writes members back byte for byte.
+
+### Changed
+- **`xmit370 list` and `extract` recognise alias entries** in any
+  transmission, load libraries included (#954). `list` shows an alias as
+  `alias of MEMBER` instead of decoding its user data as ISPF statistics, and
+  `extract` no longer writes a second copy of a member under each alias name. Verified on MVS 3.8j: libraries received with `RECEIVE`, and the
+  linkage editor resolved calls through aliases alone.
+
+### Fixed
 - **A signed byte compare no longer sign-extends its operands in place**
   (#1019). `cmpqi`'s signed path did `SLL`/`SRA 24` on both registers before
   the `CR` (or `C`), and neither register was the compare's to write: in
