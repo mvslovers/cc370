@@ -1876,8 +1876,16 @@ i370_output_load_pair (rtx *operands)
    is unsigned.  INSN is the current instruction. We err on the side
    of assuming unsigned, so there are a lot of return 1. */
 
-int
-unsigned_jump_follows_p (register rtx insn)
+/* The code of the jump that reads the CC INSN sets.  If that jump is EQ or
+   NE, either kind of compare will do for it, so the next jump says what the
+   compare must be.  With PRECISE, that search ends at the next insn that sets
+   the CC itself: any jump after that one belongs to that insn, and none of
+   them says anything about INSN.  Without PRECISE it goes on to the next jump
+   whatever lies between, as unsigned_jump_follows_p always did.  Where no
+   jump decides the matter the result is EQ.  */
+
+static enum rtx_code
+cc_jump_code (register rtx insn, int precise)
 {
   rtx orig_insn = insn;
   while (1)
@@ -1911,7 +1919,7 @@ unsigned_jump_follows_p (register rtx insn)
       if ((coda == EQ) || (coda == NE))
         {
           insn = NEXT_INSN (insn);
-          if (!insn) return (1);
+          if (!insn) return (EQ);
 
           if (GET_CODE (insn) != JUMP_INSN)
           {
@@ -1920,31 +1928,57 @@ unsigned_jump_follows_p (register rtx insn)
                  branch ahead */
               while (GET_CODE (insn) != JUMP_INSN)
               {
+                  if (precise && GET_CODE (insn) == INSN
+                      && GET_CODE (PATTERN (insn)) == SET
+                      && SET_DEST (PATTERN (insn)) == cc0_rtx)
+                    return (EQ);
                   if ((GET_CODE (insn) != CODE_LABEL)
                       && (GET_CODE (insn) != NOTE)
                       && (GET_CODE (insn) != INSN)
-                      && (GET_CODE (insn) != JUMP_INSN)) return (1);
+                      && (GET_CODE (insn) != JUMP_INSN)) return (EQ);
                   insn = NEXT_INSN (insn);
-                  if (!insn) return (1);
+                  if (!insn) return (EQ);
               }
           }
 
           tmp_insn = PATTERN (insn);
           if (!tmp_insn) continue;
-          if (GET_CODE (tmp_insn) != SET) return (1);
+          if (GET_CODE (tmp_insn) != SET) return (EQ);
 
-          if (GET_CODE (XEXP (tmp_insn, 0)) != PC) return (1);
+          if (GET_CODE (XEXP (tmp_insn, 0)) != PC) return (EQ);
 
           tmp_insn = XEXP (tmp_insn, 1);
-          if (GET_CODE (tmp_insn) != IF_THEN_ELSE) return (1);
+          if (GET_CODE (tmp_insn) != IF_THEN_ELSE) return (EQ);
 
           tmp_insn = XEXP (tmp_insn, 0);
           coda = GET_CODE (tmp_insn);
         }
 
-      /* if we got to here, this instruction is a jump.  Is it signed? */
-      return coda != GE && coda != GT && coda != LE && coda != LT;
+      return coda;
     }
+}
+
+int
+unsigned_jump_follows_p (register rtx insn)
+{
+  enum rtx_code coda = cc_jump_code (insn, 0);
+
+  return coda != GE && coda != GT && coda != LE && coda != LT;
+}
+
+/* Is the next jump one that reads the order of an unsigned compare
+   (GTU, GEU, LTU, LEU)?  Unlike unsigned_jump_follows_p(), which also
+   answers yes when only EQ/NE follow (any compare will do there), this is
+   yes only when the order itself is read.  A test against zero (LTR, SRDA)
+   sets the CC by the sign and cannot stand in for it: BH after LTR
+   reads a value with its top bit set as low.  */
+
+int
+unsigned_order_jump_follows_p (register rtx insn)
+{
+  enum rtx_code coda = cc_jump_code (insn, 1);
+
+  return coda == GTU || coda == GEU || coda == LTU || coda == LEU;
 }
 
 /* ===================================================== */

@@ -1113,5 +1113,112 @@ for opt in -O0 -O1 -Os; do
     fi
 done
 
+# --- issue #1031: a high word tested against zero must not branch on its sign -
+# tstsi printed LTR r,r whatever jump followed.  LTR sets the CC by the sign, so
+# the unsigned branches that follow a 64-bit compare split into words -- BH for
+# "above", BNH, BL, BNL -- saw a high word with its top bit set as "low":
+#   x <= 0xFFFFFFFF   was true for every x >= 2^63,
+#   c >= INT32_MIN && c <= INT32_MAX   (-O1 folds it into one unsigned compare)
+# accepted every c below -2^31.  A test ahead of an unsigned order branch is
+# now a logical compare with zero (CL r,=F'0'); a test ahead of BE/BNE, or of a
+# signed branch, stays LTR.  The low word of a signed 64-bit compare is such an
+# unsigned compare as well: (long long) 0x80000000 > 0 was false.
+cat > "$WORK/tst-u.c" <<'EOF'
+int leu(unsigned long long x)    { return x <= 0xFFFFFFFFull; }
+int ltpow(unsigned long long x)  { return x < (1ULL << 32); }
+int gtz(unsigned long long x)    { return x > 0; }
+int lez(unsigned long long x)    { return x <= 0; }
+int geu(unsigned long long x)    { return x >= 0x100000000ull; }
+int gtu(unsigned long long x)    { return x > 0xFFFFFFFFull; }
+int leb(unsigned long long x)    { return x <= 0x7FFFFFFFull; }
+int bigu(unsigned long long x, unsigned long long y) { return x < y; }
+EOF
+cat > "$WORK/tst-r.c" <<'EOF'
+int inrange(long long c) { return c >= (-2147483647-1) && c <= 2147483647; }
+EOF
+cat > "$WORK/tst-s.c" <<'EOF'
+int gtzs(long long x) { return x > 0; }
+int lezs(long long x) { return x <= 0; }
+int ltzs(long long x) { return x < 0; }
+int gezs(long long x) { return x >= 0; }
+int gts(long long x)  { return x > 0x7FFFFFFFll; }
+EOF
+# The defect's signature: a CC set by the sign (LTR r,r or SRDA r,0) read by an
+# unsigned order branch (BH, BNH, BL, BNL) with nothing that sets the CC between.
+# Instructions that leave the CC alone, labels and EQUs do not break the chain.
+signtest () {
+    awk '{ op = ($0 ~ /^[ \t]/) ? $1 : $2
+           if (op == "LTR" || op == "SRDA") { st = 1; next }
+           if (op == "BH" || op == "BNH" || op == "BL" || op == "BNL") { if (st) n++; next }
+           if (op ~ /^B/ || op == "EQU" || op == "L" || op == "LR" || op == "LA" ||
+               op == "ST" || op == "STC" || op == "STH" || op == "IC" || op == "LH" ||
+               op == "LM" || op == "STM" || op == "") next
+           st = 0 }
+         END { print n + 0 }' "$1"
+}
+# (1) positive control: the scanner must see the pre-fix sequences.
+printf '         LTR   2,2\n         BH    @@L6\n         BNE   @@L7\n' > "$WORK/tst-bad.s"
+printf '         SRDA  2,0\n         BNH   @@L6\n' > "$WORK/tst-bad2.s"
+printf '         LTR   2,2\n         BE    @@L6\n         BNE   @@L7\n' > "$WORK/tst-ok.s"
+if [ "$(signtest "$WORK/tst-bad.s")" = 1 ] && [ "$(signtest "$WORK/tst-bad2.s")" = 1 ] \
+   && [ "$(signtest "$WORK/tst-ok.s")" = 0 ]; then
+    echo "tst-unsigned-control: OK (the scanner flags the pre-fix sequences, not a sign test ahead of BE/BNE)"
+else
+    echo "tst-unsigned-control: FAIL (scanner: $(signtest "$WORK/tst-bad.s") $(signtest "$WORK/tst-bad2.s") $(signtest "$WORK/tst-ok.s"), want 1 1 0)"; fail=1
+fi
+# (2) every level: no sign test ahead of an unsigned branch, a logical compare
+# with zero present (so the case was exercised, not avoided), and it assembles.
+# -O0 does not fold inrange into one unsigned compare, so it is a -O1/-Os case.
+for opt in -O0 -O1 -Os; do
+    cp "$WORK/tst-u.c" "$WORK/tst-all.c"
+    if [ "$opt" != -O0 ]; then cat "$WORK/tst-r.c" >> "$WORK/tst-all.c"; fi
+    src="$WORK/tst-all.c"
+    compile tstu "$src" "$opt"
+    bad=$(signtest "$WORK/tstu.s")
+    cl=$(grep -c "CL    [0-9]*,=F'0'" "$WORK/tstu.s")
+    if [ "$bad" != 0 ] || [ "$cl" = 0 ]; then
+        echo "tst-unsigned $opt: FAIL ($bad sign tests ahead of an unsigned branch, $cl CL against zero)"; fail=1
+    elif ! $ROOT/as370/as370 -I $ROOT/macros -o "$WORK/tstu.o" "$WORK/tstu.s" >"$WORK/tstu.lst" 2>&1; then
+        echo "tst-unsigned $opt: FAIL (does not assemble: $(head -1 "$WORK/tstu.lst"))"; fail=1
+    else
+        echo "tst-unsigned $opt: OK (no sign test ahead of an unsigned branch, $cl CL against zero, assembled)"
+    fi
+done
+# (3) the signed compare against zero as the other way round.  The high word
+# is a signed value: its LTR stays, and BH after it is right.  The low word of
+# the same compare is an unsigned value whatever the type is (x > 0 with a high
+# word of zero is lo > 0 unsigned), and before the fix it went through LTR as
+# well: (long long) 0x80000000 > 0 came out false.  So: LTR ahead of a BH-class
+# branch present (not turned into a logical test), and a CL against zero too.
+for opt in -O0 -O1 -Os; do
+    compile tsts "$WORK/tst-s.c" "$opt"
+    lt=$(signtest "$WORK/tsts.s")
+    cl=$(grep -c "CL    [0-9]*,=F'0'" "$WORK/tsts.s")
+    if [ "$lt" = 0 ] || [ "$cl" = 0 ]; then
+        echo "tst-signed $opt: FAIL ($lt LTR ahead of a signed branch, $cl CL against zero; want both)"; fail=1
+    else
+        echo "tst-signed $opt: OK ($lt high-word LTR kept ahead of a signed branch, $cl low-word CL against zero)"
+    fi
+done
+
+# (4) a test ahead of BE/BNE only stays LTR (2 bytes), also when an unsigned
+# compare of something else follows later: that BH belongs to its own CLR.
+cat > "$WORK/tst-e.c" <<'EOF'
+int keep(unsigned n, unsigned a, unsigned b)
+{ int r = 0; if (n) r = 1; if (a > b) r += 2; return r; }
+int keep2(unsigned n, unsigned a, unsigned b)
+{ int r = 0; if (n == 0) r = 1; else r = 4; if (a <= b) r += 2; return r; }
+EOF
+for opt in -O0 -O1 -Os; do
+    compile tste "$WORK/tst-e.c" "$opt"
+    lt=$(grep -c "LTR   [0-9]*,[0-9]*" "$WORK/tste.s")
+    cl=$(grep -c "CL    [0-9]*,=F'0'" "$WORK/tste.s")
+    if [ "$lt" = 0 ] || [ "$cl" != 0 ]; then
+        echo "tst-equal $opt: FAIL ($lt LTR, $cl CL against zero; a test read by BE/BNE only must stay LTR)"; fail=1
+    else
+        echo "tst-equal $opt: OK ($lt LTR, no CL against zero)"
+    fi
+done
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail
