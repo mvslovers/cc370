@@ -20,6 +20,20 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Fixed
+- **A 64-bit compare against zero no longer branches on the sign** (#1031).
+  `tstsi` printed `LTR r,r` whatever jump followed, and `LTR` sets the
+  condition code by the sign of the word. A `long long` compare that GCC
+  splits into word compares reads a high word with `BH`/`BNH`/`BL`/`BNL`,
+  the unsigned order masks, and for a word with its top bit set they came
+  out wrong: `x <= 0xFFFFFFFF` was true for every `unsigned long long x >=
+  2^63`, and at `-O1`, where GCC folds `c >= INT32_MIN && c <= INT32_MAX`
+  into one unsigned compare, every `c` below -2^31 passed. The low word of a
+  signed compare is read the same way: `(long long) 0x80000000 > 0` was
+  false. A test ahead of an unsigned order branch is now `CL r,=F'0'`; ahead
+  of `BE`/`BNE` and of the signed branches it stays `LTR`. Present in 1.6.3
+  and 1.6.4 at `-O0`, `-O1` and `-Os`.
+
 ## [1.6.4] - 2026-12-22
 
 ### Added
