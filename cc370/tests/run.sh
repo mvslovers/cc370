@@ -1201,5 +1201,24 @@ for opt in -O0 -O1 -Os; do
     fi
 done
 
+# (4) a test ahead of BE/BNE only stays LTR (2 bytes), also when an unsigned
+# compare of something else follows later: that BH belongs to its own CLR.
+cat > "$WORK/tst-e.c" <<'EOF'
+int keep(unsigned n, unsigned a, unsigned b)
+{ int r = 0; if (n) r = 1; if (a > b) r += 2; return r; }
+int keep2(unsigned n, unsigned a, unsigned b)
+{ int r = 0; if (n == 0) r = 1; else r = 4; if (a <= b) r += 2; return r; }
+EOF
+for opt in -O0 -O1 -Os; do
+    compile tste "$WORK/tst-e.c" "$opt"
+    lt=$(grep -c "LTR   [0-9]*,[0-9]*" "$WORK/tste.s")
+    cl=$(grep -c "CL    [0-9]*,=F'0'" "$WORK/tste.s")
+    if [ "$lt" = 0 ] || [ "$cl" != 0 ]; then
+        echo "tst-equal $opt: FAIL ($lt LTR, $cl CL against zero; a test read by BE/BNE only must stay LTR)"; fail=1
+    else
+        echo "tst-equal $opt: OK ($lt LTR, no CL against zero)"
+    fi
+done
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail
