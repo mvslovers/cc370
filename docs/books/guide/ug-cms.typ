@@ -242,11 +242,28 @@ and the prompt shows it.
 ] <ug-cms-twice-session>
 
 The link takes place on the workstation, and the module that CMS receives is
-complete: it holds the members of the C library that it needs. The library of
-LIBC/370 for CMS is an archive of ar370 and not a #cmd("TXTLIB"), so the CMS
-command #cmd("LOAD") cannot search it. A #cmd("TXTLIB") that ar370 wrote is
-the form CMS can search\; ld370 reads it in a link on the workstation, as the
-one above.
+complete: it holds the members of the C library that it needs. That link needs
+no #cmd("TXTLIB"). ld370 reads #cmd("cc370/cms/lib/libc.a"), an archive of
+ar370, and a #cmd("TXTLIB") such as #cmd("mylib.txtlib") above alike.
+
+#idx("TXTLIB", "LIBC/370")
+LIBC/370 for CMS installs its library a second time, as a #cmd("TXTLIB"):
+#cmd("cc370/cms/lib/libc.txtlib"), which is #cmd("LIBC TXTLIB") on the guest.
+The CMS commands #cmd("LOAD") and #cmd("RESLIB LOAD") search it when
+#cmd("GLOBAL TXTLIB") names it, and #cmd("GENMOD") then writes the
+#cmd("MODULE") from what #cmd("LOAD") resolved. So a program that you link on
+the CMS system, from a #cmd("TEXT") deck, needs no copy of the C library in its
+deck.
+
+The run-time support library is not in it, because its members belong to cc370
+and not to LIBC/370. cc370 installs #cmd("cc370/cms/lib/libcc370rt.a") only as
+an archive. A build of cc370 from source leaves the object decks of its members in
+#cmd("build/runtime-cms"), and a #cmd("TXTLIB") of them is written by
+#cmd("ar370 rc cc370rt.txtlib build/runtime-cms/*.o"). Carry that file to the
+guest beside #cmd("LIBC TXTLIB"). The linking on the guest, from the
+#cmd("GLOBAL TXTLIB") to the #cmd("MODULE"), is described in the section
+"Linking on the CMS System" of the chapter "Programs for CMS" of the
+_LIBC/370 Programmer's Guide_.
 
 == When the Build Fails <ug-cms-diag>
 
