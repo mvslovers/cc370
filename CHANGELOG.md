@@ -20,6 +20,8 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-23
+
 ### Fixed
 - **A 64-bit compare against zero no longer branches on the sign** (#1031).
   `tstsi` printed `LTR r,r` whatever jump followed, and `LTR` sets the
