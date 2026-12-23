@@ -34,6 +34,7 @@ extern int s_operand (rtx, enum machine_mode);
 extern int r_or_s_operand (rtx, enum machine_mode);
 extern const char *i370_output_load_pair (rtx *);
 extern int unsigned_jump_follows_p (rtx);
+extern int unsigned_order_jump_follows_p (rtx);
 extern void i370_print_operand (FILE *, rtx, int );
 extern void i370_print_operand_address (FILE *, rtx);
 #endif /* RTX_CODE */
