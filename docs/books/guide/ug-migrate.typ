@@ -198,9 +198,10 @@ moved there from the C library.
   and #cmd("strpbrk(s, \"}\")") with a one-character literal searched for
   the ASCII value of the character, not its EBCDIC value. Rebuild a program
   that uses this pattern with 1.6.
-- *Three code generation errors.* Up to 1.6.3, the compiler generated
-  wrong code for three kinds of expression. Rebuild a program, or a library
-  of your own, that contains one of them with 1.6.4 or later.
+- *Four code generation errors.* Up to 1.6.4, the compiler generated
+  wrong code for four kinds of expression. The first three are fixed in
+  1.6.4, the fourth in 1.6.5. Rebuild a program, or a library of your own,
+  that contains one of them with 1.6.5 or later.
   - A compare of a byte wrote to its operands (cc370\#1019). A signed
     compare of bytes, #cmd("!=") and #cmd("==") included, sign-extended its
     operands in place before it compared them. When one side was a cast to
@@ -227,6 +228,23 @@ moved there from the C library.
     #cmd("a - b") equal to #cmd("0x80000000"), as were
     #cmd("(int)(a - b) < 0") and, for a sum that wraps to zero,
     #cmd("a + b == 0"). Floating-point arithmetic was not affected.
+  - A compare of a word with zero read the sign (cc370\#1031). GCC splits a
+    compare of #cmd("long long") or #cmd("unsigned long long") values into
+    compares of their words, and a word compared with the constant zero was
+    tested with #cmd("LTR"), which sets the condition code by the sign of the
+    word. The unsigned branches that follow, #cmd("BH"), #cmd("BNH"),
+    #cmd("BL") and #cmd("BNL"), then read a word with its top bit set as low.
+    #cmd("x <= 0xFFFFFFFF") was true for every #cmd("unsigned long long x")
+    from 2^63 up\; at #cmd("-O1"), where GCC folds
+    #cmd("c >= INT32_MIN && c <= INT32_MAX") into one unsigned compare, every
+    #cmd("long long c") below -2^31 passed the range check\; and
+    #cmd("(long long)0x80000000 > 0") was false, because the low word of a
+    signed compare is read the same way. This happened in 1.6.3 and 1.6.4 at
+    #cmd("-O0"), #cmd("-O1") and #cmd("-Os"). Since 1.6.5, a word compared
+    with zero ahead of an unsigned branch is tested with #cmd("CL") against
+    zero\; ahead of #cmd("BE"), #cmd("BNE") and the signed branches it is
+    still tested with #cmd("LTR"), so an ordinary #cmd("if (x)") is
+    unchanged.
 
 == Notes for GCCMVS Users <ug-migrate-gccmvs>
 
