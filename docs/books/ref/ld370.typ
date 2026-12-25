@@ -195,9 +195,7 @@ When two object modules define the same name, the first definition is kept:
 - A control section defined a second time is dropped, together with its
   text and its address constants, and the sections after it in the same
   object module move up to close the gap. IEWL does the same, without a
-  message\; ld370 writes a note, #cmd("ld370: note: CSECT ADD1 defined
-  again in add1b.o; the first definition is kept and this one dropped, as
-  IEWL does"), and the link ends with return code 0.
+  message\; ld370 writes a note, #cmd("ld370: note: CSECT ADD1 defined again") #cmd("in add1b.o; the first definition is kept") #cmd("and this one dropped, as IEWL does"), and the link ends with return code 0.
 
 #idx("unresolved reference")
 An external reference that nothing defines ends the link with return code 1.
@@ -342,7 +340,7 @@ ld370 warns.
 A load library has a block size, and no record of a module may be longer
 than the block size of the library it is stored in. #cmd("--blocksize")
 #var("bytes") names that block size\; the value must be between 1024 and
-32740. It decides:
+32740\. It decides:
 
 - the length of the text records. ld370 splits the text into records no
   longer than the largest of the IEWL text record lengths 18432, 13312,
