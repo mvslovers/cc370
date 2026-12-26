@@ -675,6 +675,21 @@ file.]
   The module would be longer than 16 megabytes. Return code 1.
 ][Divide the program.]
 
+#msg[#mc("ld370: no text: every control section is empty or common; no module written")][
+  No control section of the link has text. IEWL reports
+  #mc("IEW0143 NO TEXT") for such a link. Return code 1; no module is
+  written.
+][Name the object module that holds the program.]
+
+#msg[#mc("ld370: internal error: ")#mv("n")#mc(" of ")#mv("m")#mc(" byte(s) of section '")#mv("name")#mc("' at ")#mv("addr")#mc(" are in no text record; no module written") \
+#mc("ld370: internal error: the text at ")#mv("addr")#mc(" is in two records; no module written") \
+#mc("ld370: internal error: text record of length ")#mv("n")#mc(" at ")#mv("addr")#mc(" in a module of length ")#mv("len")#mc("; no module written")][
+  The check that ld370 makes of its own text records failed: the module
+  would have been incomplete or damaged. This is a defect in ld370. Return
+  code 1; no module is written.
+][Report it to the issue tracker of the mvslovers/cc370 repository, with the
+  command and the object modules.]
+
 #msg[#mc("usage: ld370 ...")][
   No object module and no #mc("--include") was named. The usage text is
   written. Return code 2.

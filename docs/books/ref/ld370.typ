@@ -183,6 +183,16 @@ modules taken by the automatic library call. Within an object module the
 sections keep the positions the assembler gave them. The module length is
 rounded up to a multiple of eight. A module longer than 16 MB is refused.
 
+#idx("no text", "in ld370")
+A module needs text. When every control section is empty or common, ld370
+writes no module and ends with return code 1, where IEWL reports
+#cmd("IEW0143 NO TEXT"). Before anything is written, ld370 also checks its
+own text records: every section that has a length must be completely in
+them, no text may be in two records, and no record may have length 0. A
+failed check ends the link with return code 1 (see @apx-messages-ld370).
+Common sections have no text, and the records that #cmd("--sparse-text")
+leaves out are not missing.
+
 Each address constant is then relocated to the final address of the symbol
 it names, and an entry in the relocation dictionary is written for it, so
 that program fetch can relocate it again when the module is loaded.
@@ -587,7 +597,8 @@ failed. Messages are written to standard error and begin with
       #cmd("-l") or #cmd("--include") not found, an unresolved external
       reference, an entry point not defined (with #cmd("--pack"): not found,
       or found twice, in the CESD of a member file), a packed member with a
-      record longer than the block size, an output file that cannot be
+      record longer than the block size, a module with no text, text records
+      that fail the check of ld370 (see @ld370-layout), an output file that cannot be
       written. A load map or transport file that cannot be written is found
       before the member is written, so no member file is left behind.],
     [2], [The command line is wrong, and nothing was written: an unknown
