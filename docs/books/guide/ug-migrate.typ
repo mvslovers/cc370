@@ -253,7 +253,11 @@ moved there from the C library.
   a module can end with S106-0F when it is loaded, or the program abends with
   S0C1 or works with wrong data when it first uses the missing section.
   *Link every module again that was linked with 1.6.5 or older.* A module
-  that did not have one of these faults is written as before, byte for byte.
+  that did not have one of these faults is written as before, byte for byte,
+  with one exception. With #cmd("--sparse-text"), 1.6.5 could record the text
+  of a CSECT under the ID of the empty section. ld370 now records it under
+  the CSECT, so the new module differs although the text of the old one was
+  complete.
 - *Missing text is an error.* Since 1.6.6, ld370 checks its text records
   before it writes anything. It ends with return code 1 and writes no module
   when a section is not completely in them, when text is in two records or
