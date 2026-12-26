@@ -96,8 +96,8 @@ section (PC, length 0) at that CSECT's origin. Measured with
   IEWL does.
 - The text records have the same origin and length in both.
 
-A module in which every section is empty is an error for both: IEWL ends with
-`IEW0143 NO TEXT` (RC 12), ld370 with RC 1 and no module.
+A module in which every section is empty or common is an error for both: IEWL
+ends with `IEW0143 NO TEXT` (RC 12), ld370 with RC 1 and no module.
 
 The empty section used to move the end of a text block back and so cut the
 CSECT in front of it out of the module (#1052). Since then ld370 checks its
@@ -106,7 +106,8 @@ own text records before it writes.
 One oddity is left alone: an empty section at the very end of the text has the
 origin of the first common section, which can then sort among the text
 sections and appear in the last ID/length list, with a length that is not in
-the text record.
+the text record. This happens only when the common fits the block; one that
+does not ends the list in front of it.
 
 ## Reviewed and sound — no action
 

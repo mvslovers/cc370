@@ -1897,9 +1897,6 @@ static const char *with_suffix(char *buf, size_t n, const char *base, const char
     return buf;
 }
 
-/* The module address of a defined external -- a section (SD/PC) or an LD entry
- * inside one.  Shared by --entry and --alias, so an alias resolves a name
- * exactly the way the entry point does.  Returns 1 and sets *addr when found. */
 /* The self-check on the text records (#1052): ld370 once left whole CSECTs
  * out of a module and ended rc 0.  Each control record is read back from the
  * output -- load address and length, as program fetch takes them -- and marked
@@ -1977,6 +1974,9 @@ static int aliases_ok(const char *member, const char *const *al, int nal)
     }
     return 1;
 }
+/* The module address of a defined external -- a section (SD/PC) or an LD entry
+ * inside one.  Shared by --entry and --alias, so an alias resolves a name
+ * exactly the way the entry point does.  Returns 1 and sets *addr when found. */
 static int find_symbol(const char *name, long *addr)
 {
     unsigned char en[8]; int gi;
@@ -2944,8 +2944,9 @@ int main(int argc, char **argv)
         int lastfull = 0;                              /* position of the last one that has a length */
         for (i = 1; i <= nsect; i++) if (G[gidx[i]].type != T_CM) ntext++;
         for (i = 1; i <= ntext; i++) if (G[gidx[i]].type != T_CM && G[gidx[i]].len) lastfull = i;
-        if (ntext && !lastfull) {                      /* IEWL: IEW0143 NO TEXT */
-            fprintf(stderr, "ld370: no text: every control section is empty; no module written\n");
+        if (!lastfull) {                               /* IEWL: IEW0143 NO TEXT */
+            fprintf(stderr, "ld370: no text: every control section is empty or common; "
+                            "no module written\n");
             return 1;
         }
         while (sg <= ntext) {
@@ -2961,19 +2962,24 @@ int main(int argc, char **argv)
              * which names its one section only, it goes with the next section
              * that has text.  A common section at the end of the text counts as
              * empty here, too: an empty section at its origin can sort it among
-             * the text sections, and it has no text. */
+             * the text sections, and it has no text.  One that does not fit the
+             * block ends the list in front of it. */
             int full = 0;                              /* position of the block's last section with text */
+            int listed = 0;                            /* where the ID/length list ends, if before sg */
             while (sg <= ntext) {
                 const struct gsym *s = &G[gidx[sg]];
                 long send;
                 if (!s->len || s->type == T_CM) {
                     if (cend - cstart > MAXTEXT && s->org >= cend && sg < lastfull) break;
+                    if (!listed && sg < ntext && s->type == T_CM
+                        && s->org + roundup8(s->len) - cstart > MAXTEXT) listed = sg;
                     sg++; continue;
                 }
                 send = (sg < ntext) ? s->org + roundup8(s->len) : textend;
                 if (full && send - cstart > MAXTEXT) break;
                 cend = send; full = sg++;
             }
+            if (!listed) listed = sg;
             /* Emit the chunk [cstart,cend) as one or more text records, each
              * <= MAXTEXT.  A chunk of at most MAXTEXT is one record carrying
              * every section's (id,length).  A larger one holds a single section
@@ -2984,19 +2990,19 @@ int main(int argc, char **argv)
              * Oversized records would blow the RECV370 reload buffer
              * (U0200-13 .RECVBLK) and the IEBCOPY reload BLKSIZE. */
             {
-                int multi = cend - cstart <= MAXTEXT && (sg - first) > 1;
+                int multi = cend - cstart <= MAXTEXT && (listed - first) > 1;
                 int last_chunk = (sg > ntext);
                 long p = cstart;
                 do {
                     long rlen = cend - p; if (rlen > MAXTEXT) rlen = MAXTEXT;
                     int is_last = last_chunk && (p + rlen >= cend);
-                    idlen = multi ? 4 * (sg - first) : 4;
+                    idlen = multi ? 4 * (listed - first) : 4;
                     memset(cr, 0, (size_t)(16 + idlen));
                     cr[0] = (is_last && !have_rld) ? 0x0D : 0x01;   /* MODEND on the very last record */
                     mvs_put16(cr + 4, idlen); mvs_put16(cr + 6, 0);
                     cr[8] = 0x06; mvs_put24(cr + 9, p); cr[12] = 0x40; mvs_put16(cr + 14, (int)rlen);
                     if (multi) {
-                        for (g = first, k = 0; g < sg; g++, k++) {
+                        for (g = first, k = 0; g < listed; g++, k++) {
                             int gi = gidx[g];           /* gidx is origin-sorted: g is a POSITION */
                             long span = (g < ntext ? G[gi].org + roundup8(G[gi].len) : textend) - G[gi].org;
                             mvs_put16(cr + 16 + 4 * k, G[gi].gid);    /* ID/length list = the CSECT's CESD-ID */

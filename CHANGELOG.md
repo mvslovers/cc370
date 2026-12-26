@@ -34,8 +34,9 @@ neither number is mistaken for the other.
   that is not completely in them, text in two records or a record of length 0
   is now an error with RC 1, and no module is written.
 - **A module with no text at all is an error.** When every control section is
-  empty, `ld370` reports `no text` and ends RC 1, as the linkage editor does
-  (`IEW0143`). Before, it wrote a module with an empty text record.
+  empty or common, `ld370` reports `no text` and ends RC 1, as the linkage
+  editor does (`IEW0143`). Before, it wrote a module with an empty text record,
+  or with no text record at all when there were only common sections.
 
 ## [1.6.5] - 2026-12-23
 
