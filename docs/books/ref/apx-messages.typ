@@ -188,7 +188,7 @@ MVS, and those of the driver itself.
   cc1 does not know the option. An option written #mc("--")#mv("name") is
   shown as #mc("-f")#mv("name"). Return code 1.
 ][Correct the option. Options for as370 and ld370 are passed with
-  #mc("-Wa,") and #mc("-Wl,"); see @cc370-passthru.]
+  #mc("-Wa,") and #mc("-Wl,")\; see @cc370-passthru.]
 
 #msg[#mv("file")#mc(":")#mv("line")#mc(": warning: external symbol `")#mv("name1")#mc("' collides with `")#mv("name2")#mc("': both map to the MVS name `")#mv("mvsname")#mc("'")][
   Two external names of one source file become the same name of at most
