@@ -20,6 +20,23 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Fixed
+- **`ld370` no longer leaves a control section out of a load module** (#1052).
+  A source with a statement in front of its first CSECT, an `EQU` for example,
+  carries an empty private section. The packer of the text records let it move
+  the end of a text block back. Depending on where the block ended, a CSECT
+  was then missing from the module (zero storage on MVS: S0C1 or wrong data),
+  written twice, or a control record with a text length of 0 was written; one
+  such module ended with S106-0F when it was loaded. `ld370` ended RC 0 and
+  said nothing. Modules that were complete before are unchanged, byte for
+  byte. A module linked with 1.6.5 or older can be affected: link it again.
+- **`ld370` checks its text records before it writes anything.** A section
+  that is not completely in them, text in two records or a record of length 0
+  is now an error with RC 1, and no module is written.
+- **A module with no text at all is an error.** When every control section is
+  empty, `ld370` reports `no text` and ends RC 1, as the linkage editor does
+  (`IEW0143`). Before, it wrote a module with an empty text record.
+
 ## [1.6.5] - 2026-12-23
 
 ### Fixed
