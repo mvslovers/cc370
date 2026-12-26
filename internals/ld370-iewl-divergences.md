@@ -83,6 +83,32 @@ Full write-ups: `knowledge/postmortems/PM-2026-002-ld370-text-truncation.md`,
 
 ---
 
+## Empty private sections
+
+A source with a statement in front of its first CSECT carries an empty private
+section (PC, length 0) at that CSECT's origin. Measured with
+`ld370/tests/run_iewl_emptypc_oracle.py` (BLKSIZE 19069):
+
+- IEWL drops it. Its CESD entry is gone, or is a null entry (type X'07'), and
+  no control record lists it.
+- ld370 keeps the CESD entry, and a block of at most maxtext bytes lists it
+  with length 0. A block that has to be split names the one CSECT only, as
+  IEWL does.
+- The text records have the same origin and length in both.
+
+A module in which every section is empty or common is an error for both: IEWL
+ends with `IEW0143 NO TEXT` (RC 12), ld370 with RC 1 and no module.
+
+The empty section used to move the end of a text block back and so cut the
+CSECT in front of it out of the module (#1052). Since then ld370 checks its
+own text records before it writes.
+
+One oddity is left alone: an empty section at the very end of the text has the
+origin of the first common section, which can then sort among the text
+sections and appear in the last ID/length list, with a length that is not in
+the text record. This happens only when the common fits the block; one that
+does not ends the list in front of it.
+
 ## Reviewed and sound — no action
 
 Recorded so nobody re-derives them.
