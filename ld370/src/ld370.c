@@ -2030,9 +2030,49 @@ static const char *with_suffix(char *buf, size_t n, const char *base, const char
     return buf;
 }
 
-/* The module address of a defined external -- a section (SD/PC) or an LD entry
- * inside one.  Shared by --entry and --alias, so an alias resolves a name
- * exactly the way the entry point does.  Returns 1 and sets *addr when found. */
+/* The self-check on the text records (#1052): ld370 once left whole CSECTs
+ * out of a module and ended rc 0.  Each control record is read back from the
+ * output -- load address and length, as program fetch takes them -- and marked
+ * in SEEN; a record of length 0 or one that carries a byte again is an error. */
+static int note_text(unsigned char *seen, long modlen, const unsigned char *cr)
+{
+    long at = mvs_be24(cr + 9), n = mvs_be16(cr + 14), k;
+    if (!n || at + n > modlen) {
+        fprintf(stderr, "ld370: internal error: text record of length %ld at %06lX in a module of "
+                        "length %06lX; no module written\n", n, at, modlen);
+        return 0;
+    }
+    for (k = at; k < at + n; k++) {
+        if (seen[k]) {
+            fprintf(stderr, "ld370: internal error: the text at %06lX is in two records; "
+                            "no module written\n", k);
+            return 0;
+        }
+        seen[k] = 1;
+    }
+    return 1;
+}
+
+/* Every byte of every section with a length is in a record.  Common sections
+ * have no text, and --sparse-text leaves out what no TXT card defined. */
+static int text_complete(const unsigned char *seen, const int *gidx, int nsect)
+{
+    int i;
+    for (i = 1; i <= nsect; i++) {
+        const struct gsym *s = &G[gidx[i]];
+        long k, lost = 0;
+        if (s->type == T_CM) continue;
+        for (k = s->org; k < s->org + s->len; k++)
+            if (!seen[k] && !(sparse_text && !moddef[k])) lost++;
+        if (lost) {
+            fprintf(stderr, "ld370: internal error: %ld of %ld byte(s) of section '%s' at %06lX are in no "
+                            "text record; no module written\n", lost, s->len, mvs_nm(s->name), s->org);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Each --alias names a directory entry of its own: not the member, and
  * not once more (#821).  0 with a message when one does. */
 /* Can PATH be written?  Says why when not.  An output that fails is found
@@ -2067,6 +2107,9 @@ static int aliases_ok(const char *member, const char *const *al, int nal)
     }
     return 1;
 }
+/* The module address of a defined external -- a section (SD/PC) or an LD entry
+ * inside one.  Shared by --entry and --alias, so an alias resolves a name
+ * exactly the way the entry point does.  Returns 1 and sets *addr when found. */
 static int find_symbol(const char *name, long *addr)
 {
     unsigned char en[8]; int gi;
@@ -4034,49 +4077,80 @@ int main(int argc, char **argv)
      * reload buffer (RECV370 U0200), so real modules are split. Sections are
      * gid 1..nsect in origin order; we pack whole sections per chunk, and split
      * a single section that is itself larger than MAXTEXT (see below). --- */
+    unsigned char *seen = NULL;                        /* module bytes some text record carries */
+    if (!(seen = calloc(modlen ? (size_t)modlen : 1, 1))) { fprintf(stderr, "ld370: out of memory\n"); return 1; }
     {
         int sg = 1, nchunk = 0;
         int ntext = 0;                                 /* the text sections; the CMs sort behind them */
+        int lastfull = 0;                              /* position of the last one that has a length */
         for (i = 1; i <= nsect; i++) if (G[gidx[i]].type != T_CM) ntext++;
+        for (i = 1; i <= ntext; i++) if (G[gidx[i]].type != T_CM && G[gidx[i]].len) lastfull = i;
+        if (!lastfull) {                               /* IEWL: IEW0143 NO TEXT */
+            fprintf(stderr, "ld370: no text: every control section is empty or common; "
+                            "no module written\n");
+            return 1;
+        }
         while (sg <= ntext) {
             long cstart = G[gidx[sg]].org, cend = cstart; int first = sg, g, k, idlen;
             static unsigned char *cr = NULL; static long crcap;   /* one ID per section in the chunk */
             cr = grow_arr(cr, &crcap, 16 + 4 * (nsect + 1), 1);
-            while (sg <= ntext) {                      /* greedily pack whole sections, >= 1 */
-                long send = (sg < ntext) ? G[gidx[sg]].org + roundup8(G[gidx[sg]].len) : textend;
-                if (sg > first && send - cstart > MAXTEXT) break;
-                cend = send; sg++;
+            /* Greedily pack whole sections, at least one that has text.  An EMPTY
+             * section -- the private code an EQU in front of the first CSECT
+             * makes -- has the origin of its neighbour and must neither start,
+             * end nor split a block: it used to move cend back and so cut the
+             * CSECT in front of it out of the module (#1052).  It is listed
+             * with the block it falls into; behind a block that has to be split,
+             * which names its one section only, it goes with the next section
+             * that has text.  A common section at the end of the text counts as
+             * empty here, too: an empty section at its origin can sort it among
+             * the text sections, and it has no text.  One that does not fit the
+             * block ends the list in front of it. */
+            int full = 0;                              /* position of the block's last section with text */
+            int listed = 0;                            /* where the ID/length list ends, if before sg */
+            while (sg <= ntext) {
+                const struct gsym *s = &G[gidx[sg]];
+                long send;
+                if (!s->len || s->type == T_CM) {
+                    if (cend - cstart > MAXTEXT && s->org >= cend && sg < lastfull) break;
+                    if (!listed && sg < ntext && s->type == T_CM
+                        && s->org + roundup8(s->len) - cstart > MAXTEXT) listed = sg;
+                    sg++; continue;
+                }
+                send = (sg < ntext) ? s->org + roundup8(s->len) : textend;
+                if (full && send - cstart > MAXTEXT) break;
+                cend = send; full = sg++;
             }
+            if (!listed) listed = sg;
             /* Emit the chunk [cstart,cend) as one or more text records, each
-             * <= MAXTEXT.  A multi-section chunk is always <= MAXTEXT (the
-             * greedy loop guarantees it) -> one record carrying every section's
-             * (id,length).  A single section larger than MAXTEXT is split into
+             * <= MAXTEXT.  A chunk of at most MAXTEXT is one record carrying
+             * every section's (id,length).  A larger one holds a single section
+             * with text, which is split into
              * MAXTEXT-sized records (intra-section split), each control record
              * carrying that one section's PARTIAL length -- byte-for-byte the
              * layout IEWL emits (a 40000-byte CSECT -> 18432/18432/3136).
              * Oversized records would blow the RECV370 reload buffer
              * (U0200-13 .RECVBLK) and the IEBCOPY reload BLKSIZE. */
             {
-                int multi = (sg - first) > 1;
+                int multi = cend - cstart <= MAXTEXT && (listed - first) > 1;
                 int last_chunk = (sg > ntext);
                 long p = cstart;
                 do {
                     long rlen = cend - p; if (rlen > MAXTEXT) rlen = MAXTEXT;
                     int is_last = last_chunk && (p + rlen >= cend);
-                    idlen = multi ? 4 * (sg - first) : 4;
+                    idlen = multi ? 4 * (listed - first) : 4;
                     memset(cr, 0, (size_t)(16 + idlen));
                     cr[0] = (is_last && !have_rld) ? 0x0D : 0x01;   /* MODEND on the very last record */
                     mvs_put16(cr + 4, idlen); mvs_put16(cr + 6, 0);
                     cr[8] = 0x06; mvs_put24(cr + 9, p); cr[12] = 0x40; mvs_put16(cr + 14, (int)rlen);
                     if (multi) {
-                        for (g = first, k = 0; g < sg; g++, k++) {
+                        for (g = first, k = 0; g < listed; g++, k++) {
                             int gi = gidx[g];           /* gidx is origin-sorted: g is a POSITION */
                             long span = (g < ntext ? G[gi].org + roundup8(G[gi].len) : textend) - G[gi].org;
                             mvs_put16(cr + 16 + 4 * k, G[gi].gid);    /* ID/length list = the CSECT's CESD-ID */
                             mvs_put16(cr + 18 + 4 * k, (int)span);
                         }
                     } else {                            /* one section (whole or a split piece) */
-                        mvs_put16(cr + 16, G[gidx[first]].gid); mvs_put16(cr + 18, (int)rlen);
+                        mvs_put16(cr + 16, G[gidx[full]].gid); mvs_put16(cr + 18, (int)rlen);
                     }
                     /* --sparse-text: a record no TXT card ever covered carries
                      * nothing the module actually said, so drop it and let the
@@ -4092,12 +4166,16 @@ int main(int argc, char **argv)
                     }
                     emit(cr, 16 + idlen);               /* control record */
                     emit(mod + p, rlen);                /* text record (<= MAXTEXT) */
+                    if (!note_text(seen, modlen, out + olen - rlen - idlen - 16)) return 1;
                     nchunk++; p += rlen;
                 } while (p < cend);
             }
         }
         trace("  control+text:    %d chunk(s) over %ld-byte text", nchunk, modlen);
     }
+    /* Nothing is written yet: a module that lost text must not reach disk. */
+    if (!text_complete(seen, gidx, nsect)) return 1;
+    free(seen);
 
     /* --- RLD records: emit RLD items in records of <= RLDMAX bytes of RLD
      * data.  IEWL caps each RLD record at 236 so the whole record (16-byte
