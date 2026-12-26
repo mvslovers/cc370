@@ -247,7 +247,7 @@ upper case: #cmd("-o upcase.lm") gives the member #cmd("UPCASE"). Without
 not cut: when a transport file or a load map needs it, a name that is not a
 valid member name on MVS, such as #cmd("-o verylongname1") or
 #cmd("-o my_prog"), is refused by ld370 and the build ends with return code
-1. Always give #cmd("-o"), with a name that is valid on MVS, or pass the
+1\. Always give #cmd("-o"), with a name that is valid on MVS, or pass the
 member name with #cmd("-Wl,--name,")#var("member").
 
 #idx("-flinker-output")
@@ -337,7 +337,7 @@ links none of it. No option chooses between the two.
 #idx("entry point", "offset in the module")
 The object modules named on the command line come first in the load module,
 and #cmd("@@CRT0") lies wherever the library search puts it, not at offset
-0. The directory entry of the member points to it, and the first line of the
+0\. The directory entry of the member points to it, and the first line of the
 load map names it with its offset: the map of UPCASE begins
 #cmd("ENTRY @@CRT0 0001F8"), because the code of #cmd("upcase.c"), at offset
 0, is #cmd("X'1F8'") bytes long.

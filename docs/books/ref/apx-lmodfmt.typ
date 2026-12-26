@@ -534,7 +534,7 @@ the record is a list of text units:
       in the first #cmd("INMR02") and in #cmd("INMR03"), of the whole
       unloaded form in the second #cmd("INMR02").],
     [INMNUMF], [#cmd("X'102F'")], [The number of files in the transmission:
-      1. In #cmd("INMR01").],
+      1\. In #cmd("INMR01").],
   )
 ] <apx-lmodfmt-keys>
 

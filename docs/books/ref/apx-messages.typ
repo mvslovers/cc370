@@ -480,8 +480,7 @@ IFOX00. The severity is given with each.
 ][Divide the macro instruction or the #mc("DC") statement.]
 
 When more than 128 messages of one kind occur, the rest are not shown but
-counted, in a line such as #mc("... and ")#mv("k")#mc(" further
-undefined-symbol diagnostics"). They still count towards the summary line
+counted, in a line such as #mc("... and ")#mv("k")#mc(" further undefined-symbol diagnostics"). They still count towards the summary line
 and the return code.
 
 === Continuation Cards <apx-messages-as370-cont>
@@ -562,7 +561,7 @@ the card in error and then the message, which ends with
 #msg[#mc("as370: section location counter past 24 bits (")#mv("n")#mc(" > 16777216); a section cannot be addressed beyond 16MB")][
   A control section would grow beyond 16 megabytes, the limit of 24-bit
   addressing. The assembly stops; no object module is written. Return code
-  2. A dummy section (#mc("DSECT")) is not subject to the limit.
+  2\. A dummy section (#mc("DSECT")) is not subject to the limit.
 ][Correct the #mc("DS"), #mc("DC") or #mc("ORG") statement that makes the
   section so long.]
 
