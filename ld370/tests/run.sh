@@ -1524,6 +1524,8 @@ src1052 cb    "CBLK     COM" "         DS    10F"
 src1052 bss   "ONLY     CSECT"
 src1052 bss2  "TWO      CSECT"
 src1052 sp    "R1       EQU   1" "SP       CSECT" "         DC    X'66'" "         DS    40000X" "         DC    X'66'"
+src1052 mt    "MAIN     CSECT" "         DC    V(TAIL)"
+src1052 cbig  "CBLK     COM" "         DS    5000F"
 src1052 com   "R1       EQU   1" "CM       CSECT" "         DC    F'1'" "CBLK     COM" "         DS    100F"
 # c1052 LABEL "REC / REC / ..." "LD370 OPTIONS" "OBJECT..." [text_check argument...]
 c1052() {
@@ -1577,13 +1579,26 @@ c1052 "a common in front of an empty section at the end adds no text" \
       "@000000 13312 2:13312 / @003400 6688 2:6688" "-e BIGA" "cb biga bss"
 c1052 "a common among the text sections of a small block, as before" \
       "@000000 112 2:8,3:104,1:40,4:0" "-e NOREF" "cb noref tail bss bss2" TAIL=22
+# A common that does not fit the block ends the list of that block.  1.6.5 put
+# it into a record of length 0, which --sparse-text left out.
+c1052 "a large common in front of empty sections at the end is not listed" \
+      "@000000 112 2:8,3:104" "-e MAIN" "cbig mt tail bss bss2" TAIL=22
+c1052 "--sparse-text: the same module, as 1.6.5 wrote it" \
+      "@000000 112 2:8,3:104" "--sparse-text -e MAIN" "cbig mt tail bss bss2" TAIL=22
 # A module in which every section is empty has no text at all: IEWL says
 # IEW0143 NO TEXT and ends rc 12; ld370 wrote it with a record of length 0.
 "$LD" -o "$TMP/e1052no.lm" -e ONLY "$TMP/e1052bss.o" 2>"$TMP/e1052.err"; r=$?
-if [ "$r" = 1 ] && [ ! -f "$TMP/e1052no.lm" ] && grep -q 'no text: every control section is empty' "$TMP/e1052.err"; then
+if [ "$r" = 1 ] && [ ! -f "$TMP/e1052no.lm" ] && grep -q 'no text: every control section is empty or common' "$TMP/e1052.err"; then
     echo "  OK: nothing but empty sections is an error, no module"
 else
     echo "  FAIL: empty module rc $r"; cat "$TMP/e1052.err"; fails=$((fails + 1))
+fi
+# Nothing but common sections: no text either, and no end-of-module record.
+"$LD" -o "$TMP/e1052no.lm" "$TMP/e1052cb.o" 2>"$TMP/e1052.err"; r=$?
+if [ "$r" = 1 ] && [ ! -f "$TMP/e1052no.lm" ] && grep -q 'no text: every control section is empty or common' "$TMP/e1052.err"; then
+    echo "  OK: nothing but common sections is an error, no module"
+else
+    echo "  FAIL: common-only module rc $r"; cat "$TMP/e1052.err"; fails=$((fails + 1))
 fi
 rm -f "$TMP"/e1052*
 

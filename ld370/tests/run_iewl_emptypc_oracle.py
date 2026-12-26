@@ -43,6 +43,7 @@ SRC = {
     "small": ["R1       EQU   1", "SMALL    CSECT", "         DC    100X'33'"],
     "mid":   ["MID      CSECT", "         DC    18400X'44'"],
     "bss":   ["ONLY     CSECT"],
+    "com":   ["CBLK     COM", "         DS    100F"],
 }
 
 CASES = {                       # name: (entry, objects in link order)
@@ -54,6 +55,7 @@ CASES = {                       # name: (entry, objects in link order)
     "TWOBIG":  ("BIGA", ["biga", "big"]),
     "SMALL":   ("MAIN", ["msm", "small", "mid"]),
     "NOTEXT":  ("ONLY", ["bss"]),
+    "COMONLY": (None, ["com"]),
 }
 
 
@@ -141,8 +143,7 @@ def main():
                {"Content-Type": "application/octet-stream", "X-IBM-Data-Type": "binary"})
         jcl += ["//%-8s EXEC PGM=IEWL,PARM='LIST,MAP,NCAL',COND=EVEN" % name,
                 "//SYSLIN   DD DSN=%s,DISP=SHR" % obj,
-                "//         DD *",
-                " ENTRY %s" % CASES[name][0],
+                *(["//         DD *", " ENTRY %s" % CASES[name][0]] if CASES[name][0] else []),
                 "//SYSLMOD  DD DSN=%s(%s),DISP=SHR" % (load, name),
                 "//SYSUT1   DD UNIT=SYSDA,SPACE=(CYL,(5,2))",
                 "//SYSPRINT DD SYSOUT=*"]
@@ -155,7 +156,7 @@ def main():
         entry, objs = CASES[name]
         lm = os.path.join(work, name + ".ld")
         ld = subprocess.run([os.path.join(REPO, "ld370", "ld370"), "-o", lm, "--name", name,
-                             "--blocksize", str(BLKSIZE), "-e", entry]
+                             "--blocksize", str(BLKSIZE)] + (["-e", entry] if entry else [])
                             + [os.path.join(work, o + ".o") for o in objs],
                             capture_output=True, text=True)
         print("\n=== %s: %s" % (name, " ".join(objs)))
