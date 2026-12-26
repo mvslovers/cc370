@@ -1504,6 +1504,89 @@ c807 "--sparse-text with --pack is warned"     0 "--sparse-text is ignored by --
     || { echo "  FAIL: -v trace: $("$LD" -v -o "$TMP/x" -e E807 "$TMP/s807.o" 2>&1 | grep 'CESD:')"; fails=$((fails + 1)); }
 rm -f "$TMP"/s807.* "$TMP"/c807.* "$TMP"/hello807.c "$TMP"/P807* "$TMP"/q* "$TMP"/x "$TMP"/very_long_name "$TMP"/T807 "$TMP"/app.v1.lm*
 
+echo "== an empty private section does not cut a CSECT out of the text (#1052)"
+# A statement in front of the first CSECT (an EQU) gives a source an empty
+# private section at that CSECT's origin.  The packer let it move the end of a
+# text block back: the CSECT in front of it was lost, written twice, or a text
+# record of length 0 appeared -- rc 0 in every case.  text_check.py reads the
+# member itself and pins the records, one "@origin length id:length" each.
+src1052() { n=$1; shift; printf '%s\n' "$@" '         END' > "$TMP/e1052$n.s"; "$AS" -o "$TMP/e1052$n.o" "$TMP/e1052$n.s" || { echo "  assemble $n failed"; fails=$((fails + 1)); }; }
+src1052 main  "MAIN     CSECT" "         DC    V(BIG)"
+src1052 big   "R1       EQU   1" "BIG      CSECT" "         DC    20000X'11'"
+src1052 tail  "TAIL     CSECT" "         DC    100X'22'"
+src1052 msm   "MAIN     CSECT" "         DC    V(SMALL)"
+src1052 small "R1       EQU   1" "SMALL    CSECT" "         DC    100X'33'"
+src1052 mid   "MID      CSECT" "         DC    13300X'44'"
+src1052 biga  "BIGA     CSECT" "         DC    20000X'55'"
+src1052 tailq "R1       EQU   1" "TAIL     CSECT" "         DC    100X'22'"
+src1052 noref "NOREF    CSECT" "         DC    F'0'"
+src1052 cb    "CBLK     COM" "         DS    10F"
+src1052 bss   "ONLY     CSECT"
+src1052 bss2  "TWO      CSECT"
+src1052 sp    "R1       EQU   1" "SP       CSECT" "         DC    X'66'" "         DS    40000X" "         DC    X'66'"
+src1052 com   "R1       EQU   1" "CM       CSECT" "         DC    F'1'" "CBLK     COM" "         DS    100F"
+# c1052 LABEL "REC / REC / ..." "LD370 OPTIONS" "OBJECT..." [text_check argument...]
+c1052() {
+    label=$1; want=$2; opts=$3; objs=""
+    for x in $4; do objs="$objs $TMP/e1052$x.o"; done
+    shift 4
+    rm -f "$TMP/e1052.lm"
+    # shellcheck disable=SC2086
+    "$LD" -o "$TMP/e1052.lm" --name E1052 $opts $objs 2>"$TMP/e1052.err"; r=$?
+    got=""
+    if [ -f "$TMP/e1052.lm" ]; then
+        got=$(python3 ld370/tests/text_check.py "$TMP/e1052.lm" "$@" 2>"$TMP/e1052.chk"); c=$?
+        got=$(printf '%s' "$got" | awk '{printf "%s%s %s %s", s, $1, $2, $3; s=" / "}')
+    else
+        c=1; : > "$TMP/e1052.chk"
+    fi
+    if [ "$r" = 0 ] && [ "$c" = 0 ] && [ "$got" = "$want" ]; then
+        echo "  OK: $label"
+    else
+        echo "  FAIL: $label (rc $r): $got"; cat "$TMP/e1052.err" "$TMP/e1052.chk"; fails=$((fails + 1))
+    fi
+}
+# the check arguments: --sparse, or NAME=HH for what a section has to hold
+split="@000008 13312 2:13312 / @003408 6688 2:6688"
+c1052 "small big tail: BIG complete (the report)" \
+      "@000000 8 1:8 / $split / @004E28 104 4:104" "-e MAIN" "main big tail" BIG=11 TAIL=22
+c1052 "small big: empty section last, BIG once" \
+      "@000000 8 1:8 / $split" "-e MAIN" "main big" BIG=11
+c1052 "big tail: no record of length 0" \
+      "@000000 13312 2:13312 / @003400 6688 2:6688 / @004E20 104 3:104" "-e BIG" "big tail" BIG=11 TAIL=22
+c1052 "big alone: no record of length 0" \
+      "@000000 13312 2:13312 / @003400 6688 2:6688" "-e BIG" "big" BIG=11
+c1052 "a small CSECT in front of a section that does not fit" \
+      "@000000 112 1:8,2:104,3:0 / @000070 13304 4:13304" "-e MAIN" "msm small mid" SMALL=33 MID=44
+c1052 "two large CSECTs, the empty section between them" \
+      "@000000 13312 1:13312 / @003400 6688 1:6688 / @004E20 13312 3:13312 / @008220 6688 3:6688" \
+      "-e BIGA" "biga big" BIGA=55 BIG=11
+# Modules that were complete before keep their records, byte for byte.
+c1052 "behind a large CSECT the empty section goes with the next one" \
+      "@000000 13312 1:13312 / @003400 6688 1:6688 / @004E20 104 2:0,3:104" "-e BIGA" "biga tailq" BIGA=55 TAIL=22
+c1052 "a fitting block in front still lists the empty section" \
+      "@000000 8 1:8,2:0 / @000008 13312 3:13312 / @003408 6688 3:6688 / @004E28 104 4:104" \
+      "-e NOREF" "noref big tail" BIG=11 TAIL=22
+c1052 "--sparse-text: elided records are not gaps" \
+      "@000000 13312 2:13312 / @009C00 72 2:72" "--sparse-text -e SP" "sp" --sparse
+c1052 "a common section is not a gap" \
+      "@000000 8 1:0,2:8" "-e CM" "com"
+# An empty CSECT at the end of the text has the origin of the common behind it,
+# which then sorts among the text sections: 40 bytes of list, but no text.
+c1052 "a common in front of an empty section at the end adds no text" \
+      "@000000 13312 2:13312 / @003400 6688 2:6688" "-e BIGA" "cb biga bss"
+c1052 "a common among the text sections of a small block, as before" \
+      "@000000 112 2:8,3:104,1:40,4:0" "-e NOREF" "cb noref tail bss bss2" TAIL=22
+# A module in which every section is empty has no text at all: IEWL says
+# IEW0143 NO TEXT and ends rc 12; ld370 wrote it with a record of length 0.
+"$LD" -o "$TMP/e1052no.lm" -e ONLY "$TMP/e1052bss.o" 2>"$TMP/e1052.err"; r=$?
+if [ "$r" = 1 ] && [ ! -f "$TMP/e1052no.lm" ] && grep -q 'no text: every control section is empty' "$TMP/e1052.err"; then
+    echo "  OK: nothing but empty sections is an error, no module"
+else
+    echo "  FAIL: empty module rc $r"; cat "$TMP/e1052.err"; fails=$((fails + 1))
+fi
+rm -f "$TMP"/e1052*
+
 printf '\n'
 if [ "$fails" -eq 0 ]; then
     echo "ld370 regression: ALL GREEN"

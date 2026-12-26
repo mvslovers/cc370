@@ -426,6 +426,10 @@ is not an object deck, a B<-l> library or B<--include> member was not found, a
 file named as an archive is not one, references stayed unresolved (without
 B<--allow-unresolved>), the B<--entry> symbol was not found, a member to pack
 holds a block larger than B<--blocksize>, or an output could not be written.
+Also: every control section of the module is empty, so it has no text (IEWL:
+C<IEW0143 NO TEXT>); or the check B<ld370> makes of its own text records
+failed, which reports a section that is not completely in them, text in two
+records or a record of length 0. Neither writes a module.
 
 =item B<2>
 
