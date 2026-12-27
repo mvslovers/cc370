@@ -158,7 +158,10 @@ neither number is mistaken for the other.
   written twice, or a control record with a text length of 0 was written; one
   such module ended with S106-0F when it was loaded. `ld370` ended RC 0 and
   said nothing. Modules that were complete before are unchanged, byte for
-  byte. A module linked with 1.6.5 or older can be affected: link it again.
+  byte, with one exception: with `--sparse-text`, 1.6.5 could record the text
+  of a CSECT under the ID of the empty private section. `ld370` now records it
+  under the CSECT, so such a module differs although its text is the same.
+  A module linked with 1.6.5 or older can be affected: link it again.
 - **`ld370` checks its text records before it writes anything.** A section
   that is not completely in them, text in two records or a record of length 0
   is now an error with RC 1, and no module is written.
