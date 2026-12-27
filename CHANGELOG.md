@@ -20,6 +20,8 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+## [1.6.6] - 2026-12-27
+
 ### Fixed
 - **`ld370` no longer leaves a control section out of a load module** (#1052).
   A source with a statement in front of its first CSECT, an `EQU` for example,
