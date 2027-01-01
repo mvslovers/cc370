@@ -3194,11 +3194,30 @@ dead_or_predicable (basic_block test_bb, basic_block merge_bb,
   /* Move the insns out of MERGE_BB to before the branch.  */
   if (head != NULL)
     {
+      rtx insn;
+
       if (end == BB_END (merge_bb))
 	BB_END (merge_bb) = PREV_INSN (head);
 
       if (squeeze_notes (&head, &end))
 	return TRUE;
+
+      /* A REG_EQUAL or REG_EQUIV note may have been true only behind the
+	 branch: cse turns "x = 0" on the arm where y is zero into "x = y"
+	 with REG_EQUAL 0.  Ahead of the branch that note is false, and
+	 local-alloc would replace x by 0 on both arms (cc370#1062).  */
+      for (insn = head; ; insn = NEXT_INSN (insn))
+	{
+	  if (INSN_P (insn))
+	    {
+	      rtx note;
+
+	      while ((note = find_reg_equal_equiv_note (insn)) != 0)
+		remove_note (insn, note);
+	    }
+	  if (insn == end)
+	    break;
+	}
 
       reorder_insns (head, end, PREV_INSN (earliest));
     }
