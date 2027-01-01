@@ -22,14 +22,16 @@ neither number is mistaken for the other.
 
 ### Fixed
 - **`cc370` no longer drops a test and always takes the same branch** (#1062).
-  With `-Os` or `-O2` a condition such as `!(flags & 0x10)` in an inlined or
-  `static` function could be compiled as if it were zero: the load and the
+  A condition such as `!(flags & 0x10)` in an inlined or `static` function
+  could be compiled as if it were zero (seen with `-Os` and `-O2`): the load
+  and the
   `AND` were gone, what was left was `SLR r,r` / `LTR r,r`, and the function
   returned a wrong result. `cc370` said nothing. The if-conversion pass moved
   an instruction ahead of a branch and kept a note about its value that was
   true only behind the branch. `-fno-gcse` avoided the case that was reported,
   but the fault is not in GCSE. The code of that pass is the same in every
-  earlier release. Where a program was affected, compile it again.
+  earlier release. Where a program was affected, compile it again. The fix
+  also changes the register use of other functions, at `-O1` as well.
 
 ## [1.6.6] - 2026-12-27
 
