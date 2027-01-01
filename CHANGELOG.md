@@ -24,14 +24,21 @@ neither number is mistaken for the other.
 - **`cc370` no longer drops a test and always takes the same branch** (#1062).
   A condition such as `!(flags & 0x10)` in an inlined or `static` function
   could be compiled as if it were zero (seen with `-Os` and `-O2`): the load
-  and the
-  `AND` were gone, what was left was `SLR r,r` / `LTR r,r`, and the function
-  returned a wrong result. `cc370` said nothing. The if-conversion pass moved
-  an instruction ahead of a branch and kept a note about its value that was
-  true only behind the branch. `-fno-gcse` avoided the case that was reported,
-  but the fault is not in GCSE. The code of that pass is the same in every
-  earlier release. Where a program was affected, compile it again. The fix
-  also changes the register use of other functions, at `-O1` as well.
+  and the `AND` were gone, what was left was `SLR r,r` / `LTR r,r`, and the
+  function returned a wrong result. `cc370` said nothing. The if-conversion
+  pass moved an instruction ahead of a branch and kept a note about its value
+  that was true only behind the branch. `-fno-gcse` avoided the case that was
+  reported, but the fault is not in GCSE. The code of that pass is the same in
+  every earlier release. Where a program was affected, compile it again. The
+  fix also changes the register use of other functions, at `-O1` as well.
+- **The generated code no longer depends on the C library of the host** (#1064).
+  Two sorts in `cc1`, over the operands of a sum and over the bit tests of a
+  `switch`, left the order of equal entries to the host's `qsort()`. A `cc1`
+  built on glibc and the static one of the Linux tarballs could therefore
+  compile the same source into different code. Both were correct, but a program
+  could not be rebuilt byte for byte with the other compiler. Equal entries now
+  stay in the order they were in. Compared with 1.6.6, the order of such
+  operands can therefore differ, depending on the `cc1` you used.
 
 ## [1.6.6] - 2026-12-27
 

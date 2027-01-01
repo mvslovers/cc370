@@ -229,6 +229,7 @@ test-listref: as370/as370
 test-cc370: compiler runtime as370/as370 ld370/ld370
 	@sh cc370/tests/run.sh
 	@sh cc370/tests/helpers.sh
+	@HOSTCC='$(HOSTCC)' sh cc370/tests/qsort-ties.sh
 	@$(MAKE) --no-print-directory test-sysroot
 	@$(MAKE) --no-print-directory test-driver
 

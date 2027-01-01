@@ -2316,6 +2316,7 @@ struct simplify_plus_minus_op_data
 {
   rtx op;
   int neg;
+  int pos;	/* Position before the sort, to break ties.  */
 };
 
 static int
@@ -2323,9 +2324,16 @@ simplify_plus_minus_op_data_cmp (const void *p1, const void *p2)
 {
   const struct simplify_plus_minus_op_data *d1 = p1;
   const struct simplify_plus_minus_op_data *d2 = p2;
+  int diff;
 
-  return (commutative_operand_precedence (d2->op)
+  diff = (commutative_operand_precedence (d2->op)
 	  - commutative_operand_precedence (d1->op));
+  if (diff)
+    return diff;
+
+  /* qsort is not stable, and the order of equal entries differs from one
+     host C library to another.  It shows in the generated code.  */
+  return d1->pos - d2->pos;
 }
 
 static rtx
@@ -2504,6 +2512,8 @@ simplify_plus_minus (enum rtx_code code, enum machine_mode mode, rtx op0,
   n_ops = i;
 
   /* Sort the operations based on swap_commutative_operands_p.  */
+  for (i = 0; i < n_ops; i++)
+    ops[i].pos = i;
   qsort (ops, n_ops, sizeof (*ops), simplify_plus_minus_op_data_cmp);
 
   /* Create (minus -C X) instead of (neg (const (plus X C))).  */

@@ -5219,6 +5219,7 @@ struct case_bit_test
   HOST_WIDE_INT lo;
   rtx label;
   int bits;
+  int pos;	/* Position before the sort, to break ties.  */
 };
 
 /* Determine whether "1 << x" is relatively cheap in word_mode.  */
@@ -5250,7 +5251,12 @@ int case_bit_test_cmp (const void *p1, const void *p2)
   const struct case_bit_test *d1 = p1;
   const struct case_bit_test *d2 = p2;
 
-  return d2->bits - d1->bits;
+  if (d2->bits != d1->bits)
+    return d2->bits - d1->bits;
+
+  /* qsort is not stable, and the order of equal entries differs from one
+     host C library to another.  It shows in the generated code.  */
+  return d1->pos - d2->pos;
 }
 
 /*  Expand a switch statement by a short sequence of bit-wise
@@ -5311,6 +5317,8 @@ emit_case_bit_tests (tree index_type, tree index_expr, tree minval,
 	  test[i].lo |= (HOST_WIDE_INT) 1 << j;
     }
 
+  for (i = 0; i < count; i++)
+    test[i].pos = i;
   qsort (test, count, sizeof(*test), case_bit_test_cmp);
 
   index_expr = fold (build (MINUS_EXPR, index_type,
