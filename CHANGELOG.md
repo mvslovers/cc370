@@ -20,6 +20,16 @@ neither number is mistaken for the other.
 
 ## [Unreleased]
 
+### Fixed
+- **The generated code no longer depends on the C library of the host** (#1064).
+  Two sorts in `cc1`, over the operands of a sum and over the bit tests of a
+  `switch`, left the order of equal entries to the host's `qsort()`. A `cc1`
+  built on glibc and the static one of the Linux tarballs could therefore
+  compile the same source into different code. Both were correct, but a program
+  could not be rebuilt byte for byte with the other compiler. Equal entries now
+  stay in the order they were in. Compared with 1.6.6, the order of such
+  operands can therefore differ, depending on the `cc1` you used.
+
 ## [1.6.6] - 2026-12-27
 
 ### Fixed
