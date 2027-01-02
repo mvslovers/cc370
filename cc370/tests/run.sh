@@ -1162,5 +1162,90 @@ for opt in -O0 -O1 -Os; do
     fi
 done
 
+# --- issue #1062: a note that is true behind a branch moves ahead of it -----
+# cse turns "ret = 0" on the arm where "flags & 0x10" is zero into "ret = reg"
+# with REG_EQUAL 0.  The if-conversion pass after combine moved that insn ahead
+# of the branch and kept the note, and the register allocator then put 0 in for
+# the register: load and AND gone, SLR r,r / LTR r,r, the branch always taken.
+# Seen at -Os and -O2, in the second of two inlined copies (is_kw inline) and
+# in a single out-of-line one (is_kw not inline).
+cat > "$WORK/eq.c" <<'EOF'
+typedef unsigned int size_t;
+size_t strlen(const char *); int memcmp(const void *, const void *, size_t);
+struct tok { unsigned char type, flags; short col; int line; const char *text;
+             unsigned short len; const char *upper; };
+struct prs { struct tok *toks; int count; int pos; };
+extern int end_after(struct prs *, int);
+extern void adv(struct prs *), clause_end(struct prs *);
+static inline const struct tok *cur(struct prs *p)
+{ if (p->pos < 0 || p->pos >= p->count) return 0; return &p->toks[p->pos]; }
+static inline int sym(const struct tok *t, const char *name)
+{
+    size_t n = strlen(name), i;
+    if (t == 0 || t->type != 1) return 0;
+    if (!(t->flags & 0x10)) return 0;
+    if ((size_t)t->len != n) return 0;
+    if (t->upper != 0) return memcmp(t->upper, name, n) == 0;
+    for (i = 0; i < n; i++) if (t->text[i] != name[i]) return 0;
+    return 1;
+}
+static inline int op(const struct tok *t, int type, char c)
+{ return t != 0 && t->type == type && t->len == 1 && t->text[0] == c; }
+static KW_INLINE int is_kw(struct prs *p, int pos, const char *kw)
+{
+    const struct tok *t, *a, *b;
+    if (pos < 0 || pos >= p->count) return 0;
+    t = &p->toks[pos];
+    if (!sym(t, kw)) return 0;
+    a = pos + 1 < p->count ? &p->toks[pos + 1] : 0;
+    b = pos + 2 < p->count ? &p->toks[pos + 2] : 0;
+    if (op(a, 7, '=') && !op(b, 7, '=')) return 0;
+    return 1;
+}
+int skip(struct prs *p)
+{
+    const struct tok *t;
+    while (cur(p) != 0 && cur(p)->type == 0x90) adv(p);
+    t = cur(p);
+    if (t == 0 || t->type == 0x11) return 0;
+    if (is_kw(p, p->pos, "DO") || is_kw(p, p->pos, "SELECT"))
+    {
+        int e = end_after(p, p->pos + 1);
+        if (e < 0) return 20;
+        p->pos = e;
+        return 0;
+    }
+    clause_end(p);
+    return 0;
+}
+EOF
+# The defect's signature: a register cleared and tested at once.
+zerotest () {
+    awk '$1 == "LTR" && prev == "SLR" { split($2, f, ","); if (f[1] == reg && f[2] == reg) n++ }
+         { prev = $1; reg = ""; if ($1 == "SLR") { split($2, g, ","); if (g[1] == g[2]) reg = g[1] } }
+         END { print n + 0 }' "$1"
+}
+# (1) positive control: the scanner must see the pre-fix sequence.
+printf '         SLR   2,2\n         LTR   2,2\n         BE    @@L81\n' > "$WORK/eq-bad.s"
+if [ "$(zerotest "$WORK/eq-bad.s")" = 1 ]; then
+    echo "note-hoist-control: OK (the scanner flags the pre-fix sequence)"
+else
+    echo "note-hoist-control: FAIL (scanner misses the canned bad sequence)"; fail=1
+fi
+# (2) two inlined copies need two flag tests, the out-of-line copy needs one.
+for opt in -Os -O2; do
+    for form in "inline 2" " 1"; do
+        kw=${form% *}; want=${form#* }
+        compile eq "$WORK/eq.c" "-std=gnu99 $opt -DKW_INLINE=$kw"
+        bad=$(zerotest "$WORK/eq.s")
+        n=$(grep -c "N     [0-9]*,=F'16'" "$WORK/eq.s")
+        if [ "$bad" != 0 ] || [ "$n" -lt "$want" ]; then
+            echo "note-hoist $opt ${kw:-no-inline}: FAIL ($n flag tests, want $want; $bad tests of a cleared register)"; fail=1
+        else
+            echo "note-hoist $opt ${kw:-no-inline}: OK ($n flag tests, no test of a cleared register)"
+        fi
+    done
+done
+
 [ $fail = 0 ] && echo "ALL CC370 TESTS PASSED" || echo "FAILURES"
 exit $fail

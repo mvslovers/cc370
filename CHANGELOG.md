@@ -21,6 +21,17 @@ neither number is mistaken for the other.
 ## [Unreleased]
 
 ### Fixed
+- **`cc370` no longer drops a test and always takes the same branch** (#1062).
+  A test such as `flags & 0x10` could be compiled as if its result were always
+  zero, so that `!(flags & 0x10)` was always true (seen with `-Os` and `-O2`):
+  the load and the `AND` were gone, what was left was `SLR r,r` / `LTR r,r`,
+  and the function returned a wrong result. `cc370` said nothing. The
+  if-conversion pass moved an instruction ahead of a branch and kept a note
+  about its value that was true only behind the branch. `-fno-gcse` avoided
+  the case that was reported, but the fault is not in GCSE. The code of that
+  pass is the same in every earlier release. Where a program was affected,
+  compile it again. The fix also changes the register use of other functions,
+  at `-O1` as well.
 - **The generated code no longer depends on the C library of the host** (#1064).
   Two sorts in `cc1`, over the operands of a sum and over the bit tests of a
   `switch`, left the order of equal entries to the host's `qsort()`. A `cc1`
