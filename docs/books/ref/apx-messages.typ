@@ -229,7 +229,7 @@ MVS, and those of the driver itself.
   cc1 does not know the option. An option written #mc("--")#mv("name") is
   shown as #mc("-f")#mv("name"). Return code 1.
 ][Correct the option. Options for as370 and ld370 are passed with
-  #mc("-Wa,") and #mc("-Wl,"); see @cc370-passthru.]
+  #mc("-Wa,") and #mc("-Wl,")\; see @cc370-passthru.]
 
 #msg[#mv("file")#mc(":")#mv("line")#mc(": warning: external symbol `")#mv("name1")#mc("' collides with `")#mv("name2")#mc("': both map to the ")#mv("system")#mc(" name `")#mv("mvsname")#mc("'")][
   Two external names of one source file become the same name of at most
@@ -523,8 +523,7 @@ IFOX00. The severity is given with each.
 ][Divide the macro instruction or the #mc("DC") statement.]
 
 When more than 128 messages of one kind occur, the rest are not shown but
-counted, in a line such as #mc("... and ")#mv("k")#mc(" further
-undefined-symbol diagnostics"). They still count towards the summary line
+counted, in a line such as #mc("... and ")#mv("k")#mc(" further undefined-symbol diagnostics"). They still count towards the summary line
 and the return code.
 
 === Continuation Cards <apx-messages-as370-cont>
@@ -605,7 +604,7 @@ the card in error and then the message, which ends with
 #msg[#mc("as370: section location counter past 24 bits (")#mv("n")#mc(" > 16777216); a section cannot be addressed beyond 16MB")][
   A control section would grow beyond 16 megabytes, the limit of 24-bit
   addressing. The assembly stops; no object module is written. Return code
-  2. A dummy section (#mc("DSECT")) is not subject to the limit.
+  2\. A dummy section (#mc("DSECT")) is not subject to the limit.
 ][Correct the #mc("DS"), #mc("DC") or #mc("ORG") statement that makes the
   section so long.]
 
@@ -656,7 +655,7 @@ warning or note does not change the return code (see @ld370-rc).
   their names, the counterpart of an MVS partitioned data set of object
   modules. It was named like an object module, and ld370 does not look into
   it. Return code 1.
-][Name object modules, and libraries with #mc(".a") or #mc("-l"); name a
+][Name object modules, and libraries with #mc(".a") or #mc("-l")\; name a
   CMS TXTLIB with #mc(".txtlib") and link with #mc("--cms-module").]
 
 #msg[#mc("ld370: ")#mv("file")#mc(": not an archive or a CMS TXTLIB")][
@@ -746,6 +745,21 @@ file.]
 #msg[#mc("ld370: module length ")#mv("n")#mc(" exceeds 24-bit addressing (")#mv("m")#mc("); the text records' load addresses would wrap")][
   The module would be longer than 16 megabytes. Return code 1.
 ][Divide the program.]
+
+#msg[#mc("ld370: no text: every control section is empty or common; no module written")][
+  No control section of the link has text. IEWL reports
+  #mc("IEW0143 NO TEXT") for such a link. Return code 1; no module is
+  written.
+][Name the object module that holds the program.]
+
+#msg[#mc("ld370: internal error: ")#mv("n")#mc(" of ")#mv("m")#mc(" byte(s) of section '")#mv("name")#mc("' at ")#mv("addr")#mc(" are in no text record; no module written") \
+#mc("ld370: internal error: the text at ")#mv("addr")#mc(" is in two records; no module written") \
+#mc("ld370: internal error: text record of length ")#mv("n")#mc(" at ")#mv("addr")#mc(" in a module of length ")#mv("len")#mc("; no module written")][
+  The check that ld370 makes of its own text records failed: the module
+  would have been incomplete or damaged. This is a defect in ld370. Return
+  code 1; no module is written.
+][Report it to the issue tracker of the mvslovers/cc370 repository, with the
+  command and the object modules.]
 
 #msg[#mc("usage: ld370 ...")][
   No object module and no #mc("--include") was named. The usage text is
@@ -903,7 +917,7 @@ writes nothing; a link that fails ends with 1.
   into storage. ld370 records the choice in the MODULE as the commands
   would. The opposites of the #mc("--cms-load") words are #mc("map"),
   #mc("auto"), #mc("libe"), #mc("notype"), #mc("rep"), #mc("inv") and
-  #mc("dup"); #mc("clear") and #mc("noclear") are also accepted and have no
+  #mc("dup")\; #mc("clear") and #mc("noclear") are also accepted and have no
   effect, as the image is always cleared. Return code 2.
 ][Correct the word.]
 
@@ -1038,7 +1052,7 @@ writes nothing; a link that fails ends with 1.
   two more, need more than the 3276 entries that one record of the loader
   table holds. Return code 1; nothing is written.
 ][Divide the program, load it at a lower address, or leave out
-  #mc("trans"); for the fourth form, link fewer or larger sections.]
+  #mc("trans")\; for the fourth form, link fewer or larger sections.]
 
 #msg[#mc("ld370: --cms-module: ")#mv("where")#mc(": '")#mv("name")#mc("' is an ESD item of type ")#mv("n")#mc(", which the CMS loader table has no entry for") \
 #mc("ld370: --cms-module: ")#mv("where")#mc(": the Q-type constant at ")#mv("addr")#mc(" names no pseudo-register") \
