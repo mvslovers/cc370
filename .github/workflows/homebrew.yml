@@ -76,13 +76,21 @@ jobs:
   # command line, and libc370 depends on maclib370 from the same tap
   # (libc370#491), which an untrusted tap refuses.  Until a libc370 with that
   # dependency is released this ran without `brew trust' too (measured).
+  #
+  # The macOS leg is macos-15-intel, not macos-latest (arm64): in the 1.6.4
+  # and 1.6.5 release runs the arm64 pool handed out no runner for 15 and
+  # 20 minutes, and GitHub cancelled the job ("not acquired by Runner of type
+  # hosted"). A cancelled job fails the release run, although every asset was
+  # published. The Intel pool gave its `install' leg a runner in both runs
+  # (cc370#1041). The arm64 install stays covered by `install' (brew
+  # macos-latest), where libc370 comes in as cc370's dependency.
   libc370-alone:
     name: brew libc370 alone (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, ubuntu-latest]
+        runner: [macos-15-intel, ubuntu-latest]
     steps:
       - name: Homebrew on PATH (the Linux runners carry it unlinked)
         run: |

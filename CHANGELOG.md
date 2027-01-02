@@ -150,6 +150,34 @@ neither number is mistaken for the other.
   tarball without `mvs/macros/`.
 
 ### Fixed
+- **`cc370` no longer drops a test and always takes the same branch** (#1062).
+  A test such as `flags & 0x10` could be compiled as if its result were always
+  zero, so that `!(flags & 0x10)` was always true (seen with `-Os` and `-O2`):
+  the load and the `AND` were gone, what was left was `SLR r,r` / `LTR r,r`,
+  and the function returned a wrong result. `cc370` said nothing. The
+  if-conversion pass moved an instruction ahead of a branch and kept a note
+  about its value that was true only behind the branch. `-fno-gcse` avoided
+  the case that was reported, but the fault is not in GCSE. The code of that
+  pass is the same in every earlier release. Where a program was affected,
+  compile it again. The fix also changes the register use of other functions,
+  at `-O1` as well.
+- **The generated code no longer depends on the C library of the host** (#1064).
+  Two sorts in `cc1`, over the operands of a sum and over the bit tests of a
+  `switch`, left the order of equal entries to the host's `qsort()`. A `cc1`
+  built on glibc and the static one of the Linux tarballs could therefore
+  compile the same source into different code. Both were correct, but a program
+  could not be rebuilt byte for byte with the other compiler. Equal entries now
+  stay in the order they were in. Compared with 1.6.6, the order of such
+  operands can therefore differ, depending on the `cc1` you used.
+- **`ld370 --cms-module -vmarc` with an invalid `LDDATE` or `LDTIME`** (#969)
+  returned RC 2 but left an empty `OUT` and `OUT.vmarc` behind. The date is
+  now resolved before any output file is opened, so nothing is written.
+  `LDDATE=26366` (day 366 of a common year) is accepted and written as
+  `26/12/31`, the clamp `-xmit` applies too; this is documented now.
+
+## [1.6.6] - 2026-12-27
+
+### Fixed
 - **`ld370` no longer leaves a control section out of a load module** (#1052).
   A source with a statement in front of its first CSECT, an `EQU` for example,
   carries an empty private section; an empty CSECT has the same effect. The
@@ -170,6 +198,10 @@ neither number is mistaken for the other.
   empty or common, `ld370` reports `no text` and ends RC 1, as the linkage
   editor does (`IEW0143`). Before, it wrote a module with an empty text record,
   or with no text record at all when there were only common sections.
+
+## [1.6.5] - 2026-12-23
+
+### Fixed
 - **A 64-bit compare against zero no longer branches on the sign** (#1031).
   `tstsi` printed `LTR r,r` whatever jump followed, and `LTR` sets the
   condition code by the sign of the word. A `long long` compare that GCC
@@ -182,11 +214,6 @@ neither number is mistaken for the other.
   false. A test ahead of an unsigned order branch is now `CL r,=F'0'`; ahead
   of `BE`/`BNE` and of the signed branches it stays `LTR`. Present in 1.6.3
   and 1.6.4 at `-O0`, `-O1` and `-Os`.
-- **`ld370 --cms-module -vmarc` with an invalid `LDDATE` or `LDTIME`** (#969)
-  returned RC 2 but left an empty `OUT` and `OUT.vmarc` behind. The date is
-  now resolved before any output file is opened, so nothing is written.
-  `LDDATE=26366` (day 366 of a common year) is accepted and written as
-  `26/12/31`, the clamp `-xmit` applies too; this is documented now.
 
 ## [1.6.4] - 2026-12-22
 
