@@ -655,7 +655,7 @@ warning or note does not change the return code (see @ld370-rc).
   their names, the counterpart of an MVS partitioned data set of object
   modules. It was named like an object module, and ld370 does not look into
   it. Return code 1.
-][Name object modules, and libraries with #mc(".a") or #mc("-l"); name a
+][Name object modules, and libraries with #mc(".a") or #mc("-l")\; name a
   CMS TXTLIB with #mc(".txtlib") and link with #mc("--cms-module").]
 
 #msg[#mc("ld370: ")#mv("file")#mc(": not an archive or a CMS TXTLIB")][
@@ -917,7 +917,7 @@ writes nothing; a link that fails ends with 1.
   into storage. ld370 records the choice in the MODULE as the commands
   would. The opposites of the #mc("--cms-load") words are #mc("map"),
   #mc("auto"), #mc("libe"), #mc("notype"), #mc("rep"), #mc("inv") and
-  #mc("dup"); #mc("clear") and #mc("noclear") are also accepted and have no
+  #mc("dup")\; #mc("clear") and #mc("noclear") are also accepted and have no
   effect, as the image is always cleared. Return code 2.
 ][Correct the word.]
 
@@ -1052,7 +1052,7 @@ writes nothing; a link that fails ends with 1.
   two more, need more than the 3276 entries that one record of the loader
   table holds. Return code 1; nothing is written.
 ][Divide the program, load it at a lower address, or leave out
-  #mc("trans"); for the fourth form, link fewer or larger sections.]
+  #mc("trans")\; for the fourth form, link fewer or larger sections.]
 
 #msg[#mc("ld370: --cms-module: ")#mv("where")#mc(": '")#mv("name")#mc("' is an ESD item of type ")#mv("n")#mc(", which the CMS loader table has no entry for") \
 #mc("ld370: --cms-module: ")#mv("where")#mc(": the Q-type constant at ")#mv("addr")#mc(" names no pseudo-register") \
