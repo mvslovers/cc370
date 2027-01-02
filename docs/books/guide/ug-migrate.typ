@@ -267,6 +267,24 @@ moved there from the C library.
   writes no module. IEWL reports #cmd("IEW0143 NO TEXT") for such a link.
   Earlier releases wrote a module with an empty text record, or with none at
   all, and ended with return code 0.
+- *A test that was dropped* (cc370\#1062). Up to 1.6.6, cc370 could take the
+  result of a test such as #cmd("flags & 0x10") to be zero in every case, so
+  that #cmd("!(flags & 0x10)") was always true. The load and the #cmd("AND")
+  were missing from the code, the program gave a wrong result, and the compiler
+  reported nothing. It was seen with #cmd("-Os") and #cmd("-O2"). Rebuild with
+  1.6.7 or later a program, or a library of your own, that was compiled with one
+  of these options. The step of the compiler that was at fault also runs at
+  #cmd("-O1"), where the fault has not been seen\; rebuild such a program too if
+  you want to be sure.
+- *Code that depended on the workstation* (cc370\#1064). Up to 1.6.6, the order
+  of the operands of some sums, and of the bit tests of some #cmd("switch")
+  statements, depended on the C library the compiler was built with. Both
+  results were correct, but the compiler of a Linux tarball and one built from
+  the sources could write different code for the same source. Since 1.6.7 the
+  order no longer depends on that library.
+- *Other code for unchanged sources.* Because of these two fixes, 1.6.7 can
+  write other code than 1.6.6 for a function that had neither fault, at
+  #cmd("-O1") too: the use of registers and the order of operands can differ.
 
 == Notes for GCCMVS Users <ug-migrate-gccmvs>
 
